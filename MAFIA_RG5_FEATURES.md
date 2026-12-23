@@ -1,0 +1,163 @@
+# MAFIA RG5: full feature list (v0.15.2)
+
+**For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
+
+---
+
+## 1. What it is
+A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends join with a room code and talk on Discord. Players physically walk, open doors, sleep, sneak and sit, and what they leave behind becomes evidence.
+
+- 6 to 12 players; bots can fill empty seats
+- Tech: Three.js (client), Node.js + Socket.IO (server), Vite
+- The server decides everything that matters: roles, kills, votes, movement limits
+- Name: MAFIA RG5 (Ragala Group 5)
+
+## 2. Match flow
+| # | Phase | What happens | Default time |
+|---|---|---|---|
+| 1 | Lobby | Join by code, choose a character, press ready, add bots, change settings | none |
+| 2 | Role reveal | Everyone is placed on a chair with a face-down card. Only you see your card. You cannot stand until everyone confirms | 30 s max |
+| 3 | Go home | Walk to your own house, get into bed. Late players are put to bed | 50 s |
+| 4 | Night | One role wakes at a time, in a random order each night | 45 s per role |
+| 5 | Dawn | Everyone wakes at home, **walks to the table and sits down themselves**. Anyone still standing when time runs out is seated by force. If all are seated early, the meeting starts early | 40 s |
+| 6 | Meeting | Discussion | 60 s |
+| 7 | Vote | Vote for a player or skip. A tie means nobody leaves. A vote cannot be changed | 30 s |
+| 8 | Sunset | Short break, then back to phase 3 | 9 s |
+| 9 | Results | Results screen with statistics, roles and night-by-night story if role reveal is on. Winners can dance | until host continues |
+
+**Winning:** the village wins when no Mafia are alive. The Mafia wins when they equal or outnumber everyone else. The Jester wins if voted out.
+
+## 3. Roles
+| Role | Team | Ability |
+|---|---|---|
+| Mafia | Mafia | Leaves home at night, enters a house, presses E at the bed to kill, then must return to their own bed. Knows teammates |
+| Doctor | Village | Protects one living player per night, self included |
+| Detective | Village | Checks one player and privately learns Mafia / not Mafia |
+| Civilian | Village | No ability |
+| Bodyguard | Village | Protects one other player. Expanded preset, 8+ players |
+| Jester | Solo | Wins by being voted out. Expanded preset, 10+ players |
+
+- 1 Mafia below 9 players, 2 Mafia from 9 up, unless the host sets another number (never more than a third of the others)
+- Roles are dealt at random every match
+- Mafia members see each other's pick. If they differ, one is chosen at random. If nobody picks, nobody dies
+- Votes and night choices cannot be changed
+- When every holder of a role is dead, that role still gets a fake turn of random length with the normal countdown, so nobody can tell
+
+## 4. Night details
+- The Mafia picks a name (number keys or click) and that player's house lights up, only on their screen, with a marker and distance. Victims are visible asleep in bed
+- Sleeping players see closed eyelids and only hear the world
+- They hear footsteps, running and doors depending on distance; rain, storm and wind make footsteps harder to hear
+- Waking up: eyelids flutter, you sit up, then stand. The Mafia also looks around the room
+- Being killed: you face the wall, hear steps, take the hit, and become a spectator
+- The body stays in bed until the next dusk
+- Emotes are disabled at night so they cannot reveal who is awake
+
+## 5. Evidence
+- **Doors:** all doors are shut at the start of the night. A door the Mafia forgets to close is still open at dawn. This is **never announced**; players must notice it
+- **Tap E** opens fast and loud. **Hold E** opens slowly and silently
+- **Muddy footprints** from anyone who walked upright at night are visible in the morning. Crouching leaves none
+- **Journal (N):** Evidence, Votes, Players and Roles tabs. Each clue has a type, place, time, whether it is new, and whether it can still be found. You can share a clue with everyone
+- **R** in the morning inspects open doors, footprints, disturbed beds, windows and lamps from that night. It never names anyone. Traces are gone at the next dusk
+- **Windows and lamps** can be opened, closed and switched
+- Name tags are visible only from about 4 m at dusk and at night
+- Bots close the doors they use at night about 60% of the time
+
+## 6. Narrator
+English computer voice (from the browser) with subtitles. It only says:
+- "Everyone, go to sleep." / "Everyone, wake up."
+- "Doctor, wake up." / "Doctor, go back to sleep." (same for Mafia, Detective, Bodyguard)
+- Who died, or that nobody died
+
+It never mentions doors, clues or suspicions. Vote results and the winner appear as text only. The voice can be turned off.
+
+## 7. World
+- Quiet synthesized ambience: wind, rain, thunder, crickets at night, birds by day
+- One house per player, arranged in a circle; the village rebuilds itself for the player count
+- Timber and stone houses with real interiors: bed, nightstand, lamp, cabinet, desk, chair, books, rug, shelf
+- Round meeting table with 12 chairs, noticeboard, well, street lamps, barrels, crates, forest
+- Day/night cycle with sun, moon, stars and glowing lamps
+- Weather chosen at random each night: clear, rain, fog, wind, storm, blackout (optional)
+- Your own house shows your name (only you see it), and a marker with distance leads you home and to the table
+
+## 8. Characters and emotes
+- 5 rigged 3D characters to choose from in the lobby: Guard, Woodsman, Scholar, Traveler, Stranger. The choice is remembered and has no link to roles
+- Animations: idle, walk, run, crouch, sit, lie down, sleep, get up, die, interact
+- **Emote wheel (hold B):** Wave, Cheer, Point, Hand up, and six dances with original music: Floss, Wiggle, Robot, Disco, Hype, Twist
+- Dance music gets quieter with distance; moving stops the dance
+
+## 9. Controls
+| Key | Action | Key | Action |
+|---|---|---|---|
+| W A S D | Move | B (hold) | Emote wheel |
+| Mouse | Look | N | Journal |
+| Shift | Run (uses stamina) | R | Inspect traces |
+| C | Crouch | H | Show controls |
+| E | Interact (hold on doors = quiet) | Tab | Free the cursor |
+| V | First / third person | Esc | Menu |
+| F | Lantern | 1–4 | Quick gestures |
+
+Spectators fly with W A S D, Space (up), C (down) and Shift (faster).
+
+## 10. Menus
+**Title screen:** name, create private room, join by code.
+
+**Tutorial:** six short cards the first time you enter, skippable, and available from "How to play".
+
+**Lobby screen:** room code with copy button, players with portraits and host, bot and ready tags, character picker, summary of the room settings, leave room, enter village. The host also gets start match, add/remove bot and game settings.
+
+**Host game settings**
+- Reveal roles after the match
+- Physical Mafia infiltration (off = the Mafia picks from a list)
+- Private evidence clues
+- Dynamic weather
+- Doctor may repeat a target
+- Number of Mafia: auto, 1, 2 or 3
+- Role preset: classic / expanded
+- Seconds for: night turn, going home, walking to the table, discussion, voting
+
+**In-game menu (Esc)**
+- Return to village
+- Lobby screen (before a match, without leaving the room)
+- End match, back to lobby (host only, for everyone, asks twice)
+- Leave game (asks twice)
+- Host controls: start match, skip timer, bots, settings
+- Graphics low / medium / high, shadows, narrator voice, mouse speed, field of view, five volume sliders, subtitles off / normal / large, reduce motion. All are remembered
+
+**In-game screen:** phase title with countdown, role badge, location, interaction prompt, house/table marker, action panel only when you must choose something.
+
+## 11. Multiplayer and fairness
+- Private rooms with 6-character codes, up to 12 players
+- Reconnecting within 60 seconds restores your place, role, house, journal and choices already made
+- Joining during a match makes you a spectator until the next one
+- Duplicate names get a number
+- If the host disconnects for 8 seconds, another human becomes host. If a player leaves mid-match, the match continues
+- Roles and investigation results are sent only to the right player
+- At night, a player who is awake is still reported as "in bed" to everyone else
+- Doors, windows, lamps and movement at night are sent only to players who could see them
+- The server checks speed, walls, closed doors, furniture, distance, turn, phase and target for every action
+- The host has no access to secret information
+
+**Bots:** walk home, sleep, use night roles, sneak and kill, walk to the table, vote, dance in the lobby and when they win. They remember who lives where, doors open at dawn, shared clues and votes, and decide from that with some randomness. They never receive secret roles.
+
+## 12. Decided, please do not suggest
+- No built-in voice chat (players use Discord)
+- No hiding places, secret passages or hidden rooms
+- No town hall building
+- The narrator must not give away clues
+- No copyrighted music, dances or characters
+- Must stay free and run in the browser with no install for players
+
+## 13. Known limits
+- Bots do not talk
+- In bot-only simulations the village wins only about 21% with 9 players and 2 Mafia (see `AUDIT_REPORT.md`)
+- No replay viewer; the match log for one exists
+- No text chat
+- It runs on the host's PC: same Wi-Fi, or a tunnel for the internet (see `README.md`)
+- No accounts, levels or statistics across matches
+- No phone or controller support
+- English interface only
+- The narrator voice differs between browsers
+- Not yet tested in a full match with 6 or more real people on separate PCs
+
+## 14. Project files
+See the table in `README.md`.
