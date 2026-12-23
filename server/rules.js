@@ -1,0 +1,76 @@
+// Pure game rules: no sockets, no timers, no room objects. Everything here is unit-tested.
+export const TEAM = { MAFIA: 'MAFIA', JESTER: 'JESTER' };                   // every other role is on the village team
+export const teamOf = (role) => TEAM[role] || 'TOWN';
+export const mafiaCount = (n) => (n >= 9 ? 2 : 1);
+
+export function shuffle(a, rng = Math.random) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+/** Host choice (0 = automatic). Any number works as long as the Mafia starts outnumbered; at half or more it would win before the first vote. */
+export const mafiaFor = (n, wanted = 0) => (wanted ? Math.max(1, Math.min(wanted, Math.floor((n - 1) / 2))) : mafiaCount(n));
+export function buildRoles(n, preset = 'classic', rng = Math.random, mafia = 0, jester = false) {
+  const list = [...Array(mafiaFor(n, mafia)).fill('MAFIA'), 'DOCTOR', 'DETECTIVE'];
+  if (preset === 'expanded' && n >= 8) list.push('BODYGUARD');
+  if (jester) list.push('JESTER'); // optional, takes the place of one Civilian
+  while (list.length < n) list.push('CIVILIAN');
+  return shuffle(list.slice(0, n), rng);
+}
+
+/** Same pick -> that player. Different picks -> random between the top picks. Dead/invalid picks are dropped. */
+export function resolveMafiaTarget(picks, alive, roles, rng = Math.random) {
+  const counts = new Map();
+  for (const t of picks.values()) if (alive.has(t) && roles.get(t) !== 'MAFIA') counts.set(t, (counts.get(t) || 0) + 1);
+  if (!counts.size) return null;
+  const top = Math.max(...counts.values()), best = [...counts].filter(([, c]) => c === top).map(([id]) => id);
+  return best[Math.floor(rng() * best.length)];
+}
+
+/**
+ * Resolves the whole night at once from the collected actions.
+ * One attack per night. Any valid protection on the target blocks it; if both protectors chose the
+ * target, both get credit. Nobody is told who protected or who attacked.
+ */
+export function resolveNight({ actions, alive, roles }, rng = Math.random) {
+  const target = resolveMafiaTarget(actions.mafia, alive, roles, rng);
+  const guard = (a) => Boolean(target && a && a.targetId === target);
+  const savedBy = [];
+  if (guard(actions.doctor)) savedBy.push('DOCTOR');
+  if (guard(actions.bodyguard) && actions.bodyguard.playerId !== target) savedBy.push('BODYGUARD');
+  return { target, killed: target && !savedBy.length ? target : null, savedBy };
+}
+
+/** Village: no Mafia left. Mafia: they equal or outnumber everyone else (the Jester counts as "everyone else"). */
+export function winnerOf(roles, alive) {
+  let mafia = 0; for (const id of alive) if (roles.get(id) === 'MAFIA') mafia++;
+  if (mafia === 0) return 'TOWN';
+  return mafia >= alive.size - mafia ? 'MAFIA' : null;
+}
+
+/** votes: Map voter -> target id or null (skip). A tie, or nobody voting for a player, eliminates nobody. */
+export function tallyVotes(votes, alive) {
+  const totals = new Map(); let skipped = 0;
+  for (const [voter, t] of votes) { if (!alive.has(voter)) continue; if (t === null) skipped++; else if (alive.has(t)) totals.set(t, (totals.get(t) || 0) + 1); }
+  const ranked = [...totals].sort((a, b) => b[1] - a[1]);
+  const tie = ranked.length > 1 && ranked[0][1] === ranked[1][1];
+  return { totals, skipped, tie, out: ranked.length && !tie ? ranked[0][0] : null, missing: [...alive].filter((id) => !votes.has(id)) };
+}
+
+/** Reason a night choice is not allowed, or null. Position checks happen in the server. */
+export function nightChoiceError({ role, turnRole, actorId, targetId, alive, roles, already, doctorRepeat = true, lastProtected = null }) {
+  if (!alive.has(actorId)) return 'You are out of the game.';
+  if (role !== turnRole) return 'It is not your turn. Stay asleep.';
+  if (already) return 'You have already chosen.';
+  if (typeof targetId !== 'string' || !alive.has(targetId)) return 'That target is no longer available.';
+  if (targetId === actorId && role !== 'DOCTOR') return 'You cannot choose yourself.';
+  if (role === 'MAFIA' && roles.get(targetId) === 'MAFIA') return 'You cannot target your own teammate.';
+  if (role === 'DOCTOR' && !doctorRepeat && targetId === lastProtected) return 'You cannot protect the same player two nights in a row.';
+  if (!['MAFIA', 'DOCTOR', 'DETECTIVE', 'BODYGUARD'].includes(role)) return 'Your role has no night ability.';
+  return null;
+}
+
+/** Match log entries carry a visibility: PUBLIC, PLAYER (to: id), ROLE (role) or SERVER. */
+export function visibleTo(entry, viewerId, role) {
+  if (entry.vis === 'PUBLIC') return true;
+  if (entry.vis === 'PLAYER') return entry.to === viewerId;
+  if (entry.vis === 'ROLE') return Boolean(role) && entry.role === role;
+  return false;
+}

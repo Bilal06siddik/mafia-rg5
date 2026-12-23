@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+
+const root = resolve(import.meta.dirname, '..');
+const server = readFileSync(resolve(root, 'server.js'), 'utf8');
+const client = readFileSync(resolve(root, 'src/main.js'), 'utf8');
+const html = readFileSync(resolve(root, 'index.html'), 'utf8');
+
+test('server and client JavaScript parse successfully', () => {
+  for (const file of ['server.js', 'src/main.js']) {
+    const result = spawnSync(process.execPath, ['--check', resolve(root, file)], { encoding: 'utf8' });
+    assert.equal(result.status, 0, `${file}: ${result.stderr}`);
+  }
+});
+
+test('secret roles are sent privately and excluded from public game state', () => {
+  assert.match(server, /io\.to\(playerId\)\.emit\('privateRole'/);
+  const publicState = server.match(/function publicGameState\(room\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+  assert.ok(publicState.length > 0);
+  assert.doesNotMatch(publicState, /roles\s*:/);
+  assert.doesNotMatch(publicState, /\.roles\.(?:get|entries|values)/);
+});
+
+test('night infiltration requires a sleeping target and bedroom proximity', () => {
+  assert.match(server, /g\.sleeping\.has\(targetId\)/);
+  assert.match(server, /nearHouseInterior\(actor,victim\.house,2\.6\)/);
+});
+
+test('night resolution protects targets atomically and a Mafia split still kills one of the top targets', () => {
+  assert.match(server, /resolveNightActions\(\{actions:g\.actions,alive:g\.alive,roles:g\.roles\}\)/); // behaviour itself: tests/rules.test.js
+  assert.match(server, /function nextNightTurn\(room\)/);
+});
+
+test('phases 4–8 systems have server/client event paths', () => {
+  for (const event of ['sleepAtHome', 'worldInteraction', 'playerGesture', 'updateSettings', 'inspectNearbyEvidence']) {
+    assert.ok(server.includes(`socket.on('${event}'`), `server handler missing: ${event}`);
+    assert.ok(client.includes(`emit('${event}'`), `client emitter missing: ${event}`);
+  }
+  for (const event of ['privateEvidence', 'weatherChanged', 'playerSleep', 'worldObjectState', 'hostAnnouncement']) {
+    assert.ok(server.includes(`'${event}'`), `server event missing: ${event}`);
+    assert.ok(client.includes(`'${event}'`), `client listener missing: ${event}`);
+  }
+});
+
+test('no in-game voice stack is present', () => {
+  const all = `${server}\n${client}\n${html}`;
+  assert.doesNotMatch(all, /getUserMedia|RTCPeerConnection|LiveKit|mediasoup|push-to-talk|microphone/i);
+});
+
+test('all literal client DOM selectors resolve to unique HTML IDs', () => {
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+  const idSet = new Set(ids);
+  assert.equal(idSet.size, ids.length, 'duplicate HTML id found');
+  const refs = [...client.matchAll(/(?:querySelector\('#|getElementById\(')([A-Za-z0-9_-]+)/g)].map(m => m[1]);
+  const missing = [...new Set(refs)].filter(id => !idSet.has(id));
+  assert.deepEqual(missing, []);
+});
+
+test('night position replication is viewer-scoped and radius-limited', () => {
+  assert.match(server, /function publicRoom\(room, viewerId=null\)/);
+  assert.match(server, /position: night && viewerId .*>16 \? null/);
+  assert.match(server, /function relayMove\(room,id,movement\)/); // behaviour: tests/integration.test.js I and L
+});
+
+test('public door/window state does not disclose the interacting player id', () => {
+  assert.match(server, /emit\('doorState',\{house,open,quiet:Boolean\(quiet\)\}\)/);
+  assert.match(server, /socket\.to\(code\)\.emit\('worldObjectState',\{kind:payload\.kind,house:payload\.house,side:payload\.side,open:payload\.open\}\)/);
+});
+
+test('house assignments are private; only Mafia receives the target-to-house map', () => {
+  const publicRoom = server.match(/function publicRoom\(room, viewerId=null\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+  assert.ok(publicRoom.length > 0);
+  assert.doesNotMatch(publicRoom, /house\s*:\s*p\.house/);
+  assert.match(server, /targetHomes=role==='MAFIA'/);
+  assert.match(server, /io\.to\(playerId\)\.emit\('privateRole'/);
+});
+
+test('rotated houses face the village and use oriented collision footprints', () => {
+  assert.match(client, /function buildVillage\(n\)/);
+  assert.match(client, /createHouse\(i\+1,Math\.sin\(a\)\*houseRadius,Math\.cos\(a\)\*houseRadius,a\+Math\.PI,layoutGroup\)/);
+  assert.match(client, /obb:true/);
+  assert.match(client, /function intersectCollider\(/);
+  assert.match(client, /function localHousePoint\(/);
+});
+
+test('interaction selection is facing-aware and checks obstruction', () => {
+  assert.match(client, /viewForward\.dot\(direction\)/);
+  assert.match(client, /if\(occluded\)continue/);
+  assert.match(client, /const doorPos=localHousePoint/);
+});

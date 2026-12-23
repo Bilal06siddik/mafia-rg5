@@ -1,4 +1,4 @@
-# MAFIA RG5: full feature list (v0.15.2)
+# MAFIA RG5: full feature list (v0.16.0)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
@@ -35,7 +35,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 | Detective | Village | Checks one player and privately learns Mafia / not Mafia |
 | Civilian | Village | No ability |
 | Bodyguard | Village | Protects one other player. Expanded preset, 8+ players |
-| Jester | Solo | Wins by being voted out. Expanded preset, 10+ players |
+| Jester | Solo | Wins alone by being voted out; loses if killed at night. Host option, off by default, replaces one Civilian at any player count |
 
 - 1 Mafia below 9 players, 2 Mafia from 9 up, unless the host sets another number (never more than a third of the others)
 - Roles are dealt at random every match
@@ -112,7 +112,10 @@ Spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 - Dynamic weather
 - Doctor may repeat a target
 - Number of Mafia: auto, 1, 2 or 3
-- Role preset: classic / expanded
+- Role preset: classic / expanded (Bodyguard at 8+ players)
+- Jester on / off
+- Mafia members: automatic or 1 to 5, always fewer than half of the players
+- Dead players see one pixelated, nameless figure during the Mafia turn. Its path outside is not the real one, so it never shows whose house it left
 - Seconds for: night turn, going home, walking to the table, discussion, voting
 
 **In-game menu (Esc)**
@@ -127,9 +130,11 @@ Spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 
 ## 11. Multiplayer and fairness
 - Private rooms with 6-character codes, up to 12 players
-- Reconnecting within 60 seconds restores your place, role, house, journal and choices already made
+- Reconnecting within 2 minutes restores your place, role, house, journal and choices already made
 - Joining during a match makes you a spectator until the next one
 - Duplicate names get a number
+- Coming back through a new link: type the same name and the room code. The host gets a yes/no question, and "yes" returns your seat, role and choices
+- All doors are shut when night starts, so a door found open in the morning was opened that night
 - If the host disconnects for 8 seconds, another human becomes host. If a player leaves mid-match, the match continues
 - Roles and investigation results are sent only to the right player
 - At night, a player who is awake is still reported as "in bed" to everyone else

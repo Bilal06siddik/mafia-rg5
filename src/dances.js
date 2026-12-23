@@ -1,0 +1,124 @@
+// Original procedural dance emotes for the KayKit rig (T-pose rest, character faces +Z, its left is +X).
+// Each dance is a function of time returning model-space rotation offsets per bone; they are baked into
+// looping AnimationClips so the AnimationMixer can cross-fade them like any authored animation.
+import * as THREE from 'three';
+
+const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+const D2R = Math.PI / 180;
+const q = (axis, deg) => new THREE.Quaternion().setFromAxisAngle(axis, deg * D2R);
+const mul = (...qs) => qs.reduce((a, b) => a.multiply(b), new THREE.Quaternion());
+const TAU = Math.PI * 2;
+const ease = (x) => x * x * (3 - 2 * x);
+
+// Arm helper: start from the T-pose, drop the arm by `down` degrees, then swing forward/back and across.
+// side = +1 left arm (+X), -1 right arm (-X).
+function arm(side, down, forward = 0, across = 0, twist = 0) {
+  return mul(q(Y, side * across), q(X, -forward), q(Z, -side * down), q(X, twist));
+}
+function elbow(side, bend) { return q(Y, -side * bend); } // bend forearm toward the front (+Z)
+
+const DANCES = {
+  // Swinging both straight arms side to side, one in front of the hips and one behind, hips countering.
+  FLOSS: { period: 0.9, pose(t) {
+    const p = t / 0.9 * TAU, sw = Math.sin(p), fb = Math.sign(Math.cos(p * 2)) * ease(Math.abs(Math.cos(p * 2)));
+    return {
+      hips: q(Z, -sw * 12), chest: q(Z, sw * 8),
+      upperarml: arm(1, 62 - sw * 42, 40 * fb), upperarmr: arm(-1, 62 + sw * 42, -40 * fb),
+      head: q(Z, -sw * 5), hipsY: -0.012 * Math.abs(Math.sin(p * 2)),
+    };
+  } },
+  // Bouncy shoulder-and-hip wiggle with bent arms pumping.
+  WIGGLE: { period: 0.6, pose(t) {
+    const p = t / 0.6 * TAU, s = Math.sin(p);
+    return {
+      hips: q(Y, s * 26), chest: q(Y, -s * 30), spine: q(Z, s * 6),
+      upperarml: arm(1, 50, 45 + s * 30), lowerarml: elbow(1, 95 + s * 25),
+      upperarmr: arm(-1, 50, 45 - s * 30), lowerarmr: elbow(-1, 95 - s * 25),
+      head: q(Z, -s * 8), hipsY: -0.03 * (0.5 + 0.5 * Math.cos(p * 2)),
+      upperlegl: q(X, -12 * Math.max(0, s)), lowerlegl: q(X, 22 * Math.max(0, s)),
+      upperlegr: q(X, -12 * Math.max(0, -s)), lowerlegr: q(X, 22 * Math.max(0, -s)),
+    };
+  } },
+  // Stiff, stepped robot moves: arms snap between poses, head ticks.
+  ROBOT: { period: 2.0, pose(t) {
+    const step = Math.floor(t / 0.25) % 8, k = ease(Math.min(1, (t % 0.25) / 0.08));
+    const L = [[0, 90], [40, 90], [40, 0], [0, 90], [-30, 90], [0, 90], [70, 20], [0, 90]];
+    const R = [[0, 90], [0, 90], [40, 90], [40, 0], [0, 90], [-30, 90], [0, 90], [70, 20]];
+    const prev = (step + 7) % 8, lerp = (a, b) => a + (b - a) * k;
+    const lf = lerp(L[prev][0], L[step][0]), le = lerp(L[prev][1], L[step][1]);
+    const rf = lerp(R[prev][0], R[step][0]), re = lerp(R[prev][1], R[step][1]);
+    const head = [0, 30, 30, 0, -30, -30, 0, 0];
+    return {
+      upperarml: arm(1, 80, lf), lowerarml: elbow(1, le), upperarmr: arm(-1, 80, rf), lowerarmr: elbow(-1, re),
+      head: q(Y, lerp(head[prev], head[step])), chest: q(Y, lerp(head[prev], head[step]) * 0.3), hipsY: -0.01 * (step % 2),
+    };
+  } },
+  // Disco point: right arm points up to the sky then down across the body, left hand on the hip.
+  DISCO: { period: 1.0, pose(t) {
+    const p = t / 1.0, up = p < 0.5 ? ease(p * 2) : ease((1 - p) * 2), s = Math.sin(p * TAU);
+    return {
+      hips: q(Z, s * 10), chest: q(Z, -s * 6),
+      upperarmr: arm(-1, -40 + up * 125, 20, -25 + up * 45), lowerarmr: elbow(-1, 5),
+      upperarml: arm(1, 70, -15), lowerarml: elbow(1, 110),
+      head: mul(q(Z, -s * 6), q(X, -12 * (1 - up))), hipsY: -0.02 * Math.abs(s),
+      upperlegl: q(X, -10 * Math.max(0, s)), lowerlegl: q(X, 18 * Math.max(0, s)),
+    };
+  } },
+  // Jumping crowd-hype: both arms pump to the sky with a bounce.
+  HYPE: { period: 0.86, pose(t) {
+    const p = t / 0.86 * TAU, up = 0.5 + 0.5 * Math.sin(p), s = Math.sin(p / 2 * 2);
+    return {
+      upperarml: arm(1, -30 - up * 45, 15), lowerarml: elbow(1, 35 - up * 30), upperarmr: arm(-1, -30 - up * 45, 15), lowerarmr: elbow(-1, 35 - up * 30),
+      chest: q(Z, s * 5), hips: q(Z, -s * 5), head: q(X, -10 * up), hipsY: 0.06 * up - 0.03,
+      upperlegl: q(X, -14 * (1 - up)), lowerlegl: q(X, 24 * (1 - up)), upperlegr: q(X, -14 * (1 - up)), lowerlegr: q(X, 24 * (1 - up)),
+    };
+  } },
+  // The old-school twist: hips and shoulders counter-rotate, knees low, elbows tucked.
+  TWIST: { period: 0.77, pose(t) {
+    const p = t / 0.77 * TAU, s = Math.sin(p);
+    return {
+      hips: q(Y, s * 32), chest: q(Y, -s * 38), head: q(Y, s * 12),
+      upperarml: arm(1, 48, 40 + s * 18), lowerarml: elbow(1, 80), upperarmr: arm(-1, 48, 40 - s * 18), lowerarmr: elbow(-1, 80),
+      hipsY: -0.05, upperlegl: q(X, -22), lowerlegl: q(X, 38), upperlegr: q(X, -22), lowerlegr: q(X, 38),
+    };
+  } },
+};
+export const DANCE_NAMES = Object.keys(DANCES);
+
+/** Build looping clips for a loaded KayKit scene (rest pose must be untouched). */
+export function buildDanceClips(scene) {
+  scene.updateMatrixWorld(true);
+  const bones = {}; scene.traverse((o) => { if (o.isBone) bones[o.name] = o; });
+  const rest = {}, parentW = {};
+  const inv = new THREE.Quaternion(), rootInv = scene.getWorldQuaternion(new THREE.Quaternion()).invert();
+  for (const [n, b] of Object.entries(bones)) {
+    rest[n] = b.quaternion.clone();
+    parentW[n] = rootInv.clone().multiply(b.parent.getWorldQuaternion(new THREE.Quaternion()));
+  }
+  const hipsRest = bones.hips?.position.clone();
+  // Height of the hips in model space → convert a model-space offset into the hips' local space.
+  const hipsParentWorld = bones.hips ? new THREE.Matrix4().copy(bones.hips.parent.matrixWorld).invert() : null;
+  const clips = {};
+  for (const [name, dance] of Object.entries(DANCES)) {
+    const fps = 30, frames = Math.round(dance.period * fps * (name === 'ROBOT' ? 1 : 2)), dur = frames / fps;
+    const times = [], tracks = {}, hipsPos = [];
+    for (let f = 0; f <= frames; f++) {
+      const t = f / fps; times.push(t);
+      const pose = dance.pose(t % dance.period);
+      for (const [bn, D] of Object.entries(pose)) {
+        if (bn === 'hipsY' || !bones[bn]) continue;
+        const W = parentW[bn]; inv.copy(W).invert();
+        const local = inv.clone().multiply(D).multiply(W).multiply(rest[bn]);
+        (tracks[bn] ||= []).push(local.x, local.y, local.z, local.w);
+      }
+      if (bones.hips && hipsParentWorld) {
+        const world = bones.hips.getWorldPosition(new THREE.Vector3()); world.y += (pose.hipsY || 0) * 2.4;
+        const local = world.applyMatrix4(hipsParentWorld); hipsPos.push(local.x, local.y, local.z);
+      }
+    }
+    const kf = Object.entries(tracks).map(([bn, v]) => new THREE.QuaternionKeyframeTrack(`${bones[bn].name}.quaternion`, times, v));
+    if (hipsPos.length) kf.push(new THREE.VectorKeyframeTrack(`${bones.hips.name}.position`, times, hipsPos));
+    clips[name] = new THREE.AnimationClip(`DANCE_${name}`, dur, kf);
+  }
+  return clips;
+}
