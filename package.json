@@ -13,7 +13,9 @@
     "test": "node --test",
     "test:mp": "node tests/mp_smoke.mjs",
     "play": "vite build && node server.js",
-    "balance": "node tools/balance.mjs"
+    "balance": "node tools/balance.mjs",
+    "test:cf": "SERVER=tests/cf-server.mjs node --test tests/integration.test.js",
+    "deploy": "vite build && wrangler deploy"
   },
   "dependencies": {
     "@fontsource/cinzel": "^5.3.1",
@@ -26,7 +28,8 @@
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
-    "vite": "^7.1.7"
+    "vite": "^7.1.7",
+    "wrangler": "^4.177.0"
   },
   "engines": {
     "node": ">=20.19"

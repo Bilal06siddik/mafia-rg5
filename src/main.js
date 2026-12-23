@@ -63,7 +63,7 @@ const resumeToken = getResumeToken();
 let activeRoom = null;
 let isRoomHost = false;
 const remotePlayers = new Map();
-let lastNetworkSend = 0;
+let lastNetworkSend = 0, lastPoseSent = "";
 let playerName = 'Guest';
 let started = false, paused = false, firstPerson = false, crouched = false, lanternOn = true, isSleeping = false, previousCameraMode = false;
 let stamina = 100, seated = false, seatedChair = null;
@@ -511,7 +511,11 @@ function move(dt){
  localSpeed=Math.hypot(player.position.x-before.x,player.position.z-before.z)/Math.max(dt,1e-4);
  staminaFill.style.width=`${stamina}%`;document.body.classList.toggle('tired',stamina<99);
  const now=performance.now();
- if(activeRoom&&socket.connected&&resumed&&now-lastNetworkSend>65){socket.volatile.emit('playerMove',{position:{x:player.position.x,y:0,z:player.position.z},yaw,facing:Math.round(player.rotation.y*100)/100,moving:movingNow,sprinting:Boolean(sprint),crouched});lastNetworkSend=now;}
+ if(activeRoom&&socket.connected&&resumed&&now-lastNetworkSend>65){
+  // Standing still sends one update a second instead of fifteen: free hosting counts every message.
+  const facing=Math.round(player.rotation.y*100)/100,pose=[player.position.x.toFixed(2),player.position.z.toFixed(2),yaw.toFixed(2),facing,movingNow,Boolean(sprint),crouched].join();
+  if(pose!==lastPoseSent||now-lastNetworkSend>1000){socket.volatile.emit('playerMove',{position:{x:player.position.x,y:0,z:player.position.z},yaw,facing,moving:movingNow,sprinting:Boolean(sprint),crouched});lastNetworkSend=now;lastPoseSent=pose;}
+ }
 }
 
 function updateRemote(r,dt){
