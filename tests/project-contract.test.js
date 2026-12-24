@@ -104,3 +104,15 @@ test('No code is switched off by a comment in the middle of a line', () => {
     readFileSync(resolve(root, f), 'utf8').split('\n').forEach((line, i) => { const m = /[;{}]\s*\/\/ (.*)$/.exec(line); if (m) assert.ok(!/[\w)\]]\s*=[^=>]|\w\(.*\);|;\s*\w+[.(]/.test(m[1]), `${f}:${i + 1} has code after a comment`); });
   assert.match(readFileSync(resolve(root, 'src/main.js'), 'utf8'), /^ localCharacter\.head\.visible=[^\n/]*localCharacter\.update\(dt,/m);
 });
+test('every character model has the full skeleton, valid weights and all the clips the game plays', () => {
+  const avatar = readFileSync(new URL('../src/avatar.js', import.meta.url), 'utf8'), names = [...avatar.match(/MODELS = \[(.*?)\]/)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
+  const clips = new Set([...avatar.matchAll(/'((?:Idle|Walking|Running|Sit|Lie|Death|Cheer|Throw|Interact|Hit|Use)\w*)'/g)].map((m) => m[1])); assert.equal(names.length, 5); assert.ok(clips.size > 10);
+  for (const n of names) {
+    const b = readFileSync(new URL(`../public/models/chars/${n}.glb`, import.meta.url)), len = b.readUInt32LE(12), g = JSON.parse(b.subarray(20, 20 + len)), bin = b.subarray(28 + len);
+    const have = new Set(g.animations.map((a) => a.name)); for (const c of clips) assert.ok(have.has(c), `${n} is missing ${c}`);
+    const bones = g.skins[0].joints.map((j) => g.nodes[j].name); for (const x of ['hips', 'spine', 'chest', 'head', 'upperarm.l', 'hand.r', 'upperleg.l', 'foot.r']) assert.ok(bones.includes(x), `${n} is missing bone ${x}`);
+    for (const p of g.meshes.flatMap((m) => m.primitives)) {
+      const a = g.accessors[p.attributes.WEIGHTS_0], o = g.bufferViews[a.bufferView].byteOffset; for (let i = 0; i < a.count; i++) assert.equal(bin[o + i * 4] + bin[o + i * 4 + 1] + bin[o + i * 4 + 2] + bin[o + i * 4 + 3], 255, `${n} has a loose vertex`);
+    }
+  }
+});

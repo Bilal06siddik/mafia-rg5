@@ -4,3 +4,5 @@ dist/
 .env.*
 !.env.example
 .wrangler/
+__pycache__/
+tools/characters/*.blend*
