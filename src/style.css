@@ -216,3 +216,13 @@ body.show-help .corner-keys,body.show-help .role-chip,body.show-help #hud .locat
 .dead-badge{position:absolute;z-index:4;left:50%;bottom:20px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 22px;border-radius:12px;background:#140b0be0;border:1px solid #7d3a33;pointer-events:none;text-align:center}
 .dead-badge strong{font:600 16px 'Cinzel';letter-spacing:.18em;color:#e27a68}.dead-badge span{font:12px 'DM Sans';color:#c9bfaa}
 body.show-help .dead-badge{opacity:0}
+.chat-panel{position:fixed;left:20px;bottom:72px;z-index:15;width:min(380px,calc(100vw - 40px));max-height:52vh;display:flex;flex-direction:column;background:#0b1110f2;border:1px solid #c4a66e44;border-radius:14px;box-shadow:0 20px 56px #000b;backdrop-filter:blur(10px);overflow:hidden}
+.chat-panel header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid #ffffff16;font:600 12px 'Cinzel',serif;letter-spacing:.14em;color:var(--gold)}
+.chat-panel header button{background:none;border:0;color:#b9b19d;font-size:20px;line-height:1;cursor:pointer;padding:0 4px}.chat-panel header button:hover{color:var(--paper)}
+.chat-messages{flex:1;min-height:150px;max-height:34vh;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px;font:13px/1.45 'DM Sans',sans-serif;color:#dfd7c4}
+.chat-msg{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding:6px 9px;border-radius:9px;background:#ffffff08}.chat-msg.me{background:#c4a66e18;border:1px solid #c4a66e2a}
+.chat-msg b{color:var(--paper);font-weight:600}.chat-msg time{color:#8d8674;font-size:11px;margin-left:auto}.chat-msg span{width:100%;word-break:break-word;color:#d6ceb9}
+.chat-form{display:flex;gap:8px;padding:10px 12px;border-top:1px solid #ffffff16;background:#080d0c}
+.chat-form input{flex:1;min-width:0;padding:8px 10px;border:1px solid #ffffff24;border-radius:8px;background:#121917;color:var(--paper);font:13px 'DM Sans',sans-serif;outline:none}.chat-form input:focus{border-color:var(--gold)}.chat-form input:disabled{opacity:.55;cursor:not-allowed}
+.chat-form button{flex:none;padding:0 14px;min-height:34px;font-size:12px}.chat-form button:disabled{opacity:.4;cursor:not-allowed}
+#chatBadge,#lobbyChatBadge{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 5px;margin-left:4px;border-radius:999px;background:#c0392b;color:#fff;font:600 11px 'DM Mono',monospace;font-style:normal}

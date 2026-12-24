@@ -32,8 +32,10 @@ export function fillRoleCard(role, s) { const t = $('#privateRoleGuide'); t.inne
 
 // ---- Journal -----------------------------------------------------------------------------------
 let hooks = {}, tab = 'evidence', records = [], history = [], view = { room: null, state: null, selfId: null, role: null }, unread = 0;
+let chatMessages = [], chatUnread = 0;
 export const journalOpen = () => document.body.classList.contains('show-notes');
-export const panelOpen = () => journalOpen() || ['#tutorialPanel', '#resultsPanel', '#seatAsk'].some((id) => !$(id).classList.contains('hidden'));
+export const chatOpen = () => !$('#chatPanel')?.classList.contains('hidden');
+export const panelOpen = () => journalOpen() || chatOpen() || ['#tutorialPanel', '#resultsPanel', '#seatAsk'].some((id) => !$(id).classList.contains('hidden'));
 export function toggleJournal(on = !journalOpen()) { document.body.classList.toggle('show-notes', on); if (on) { unread = 0; badge(); draw(); } else records.forEach((r) => { r.seen = true; }); return on; }
 function badge() { const b = $('#notesBadge'); b.textContent = unread; b.classList.toggle('hidden', !unread); }
 export function addEvidence(rec) {
@@ -44,7 +46,44 @@ export function addEvidence(rec) {
 export function expireEvidence() { for (const r of records) if (r.source !== 'result') r.available = false; if (journalOpen()) draw(); }
 export function clearJournal() { records = []; history = []; unread = 0; badge(); draw(); }
 export function setHistory(h) { history = h || []; if (journalOpen()) draw(); }
-export function setView(v) { Object.assign(view, v); if (journalOpen() && ['players', 'role'].includes(tab)) draw(); }
+export function setView(v) { Object.assign(view, v); if (journalOpen() && ['players', 'role'].includes(tab)) draw(); syncChatState(); }
+function chatBadge() { for (const id of ['#chatBadge', '#lobbyChatBadge']) { const b = $(id); if (!b) continue; b.textContent = chatUnread; b.classList.toggle('hidden', !chatUnread); } }
+function chatAllowed() {
+  const ph = view.state?.phase || 'LOBBY';
+  if (!['LOBBY', 'MORNING', 'DISCUSSION', 'VOTING', 'ROUND_COMPLETE', 'RESULTS'].includes(ph)) return [false, 'Chat is closed at night.'];
+  const me = view.room?.players?.find((p) => p.id === view.selfId);
+  if (!['LOBBY', 'RESULTS'].includes(ph) && (me?.spectator || me?.alive === false)) return [false, 'Eliminated players cannot chat during the match.'];
+  return [true, 'Message the room…'];
+}
+function syncChatState() {
+  const inp = $('#chatInput'), btn = $('#chatSend'); if (!inp || !btn) return;
+  const [ok, hint] = chatAllowed(); inp.disabled = !ok; btn.disabled = !ok; inp.placeholder = hint;
+}
+function drawChat() {
+  const box = $('#chatMessages'); if (!box) return; box.innerHTML = '';
+  if (!chatMessages.length) { box.append(el('p', 'j-empty', 'No messages yet. Press T anytime in the lobby or at the table to chat.')); return; }
+  for (const m of chatMessages) {
+    const row = el('div', 'chat-msg' + (m.senderId === view.selfId ? ' me' : ''));
+    row.append(el('b', '', m.name), el('time', '', new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })), el('span', '', m.text));
+    box.append(row);
+  }
+  box.scrollTop = box.scrollHeight;
+}
+export function toggleChat(on = !chatOpen()) {
+  const p = $('#chatPanel'); if (!p) return false;
+  p.classList.toggle('hidden', !on);
+  if (on) { chatUnread = 0; chatBadge(); syncChatState(); drawChat(); if (document.pointerLockElement) document.exitPointerLock(); setTimeout(() => { const i = $('#chatInput'); if (i && !i.disabled) i.focus(); }, 0); }
+  return on;
+}
+export function addChatMessage(msg) {
+  if (!msg?.text) return;
+  if (chatMessages.some((m) => m.id === msg.id)) return;
+  chatMessages.push(msg); if (chatMessages.length > 60) chatMessages.shift();
+  if (!chatOpen() && msg.senderId !== view.selfId) { chatUnread++; chatBadge(); }
+  if (chatOpen()) drawChat();
+}
+export function setChatHistory(list) { chatMessages = Array.isArray(list) ? list.slice(-60) : []; chatUnread = 0; chatBadge(); if (chatOpen()) drawChat(); }
+export function clearChat() { chatMessages = []; chatUnread = 0; chatBadge(); if (chatOpen()) drawChat(); }
 const KIND = { DOOR: 'Door', FOOTPRINT: 'Footprints', SOUND: 'Sound', INFILTRATION: 'Disturbed room', WINDOW: 'Window', LAMP: 'Lamp', INVESTIGATION: 'Investigation' };
 function draw() {
   const body = $('#journalBody'); if (!body) return; body.innerHTML = '';
@@ -151,6 +190,9 @@ function applyComfort() { document.body.classList.toggle('reduce-motion', comfor
 export function initUi(h) {
   hooks = h; applyComfort(); drawPicker(); draw();
   $('#journalTabs').addEventListener('click', (e) => { if (e.target.dataset.tab) { tab = e.target.dataset.tab; draw(); } }); $('#journalClose').onclick = () => { toggleJournal(false); hooks.closed?.(); };
+  $('#chatClose')?.addEventListener('click', () => { toggleChat(false); hooks.closed?.(); });
+  $('#chatForm')?.addEventListener('submit', (e) => { e.preventDefault(); const inp = $('#chatInput'), text = inp?.value.trim(); if (!text || inp.disabled) return; hooks.chat?.(text); inp.value = ''; });
+  $('#chatInput')?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); toggleChat(false); hooks.closed?.(); } });
   $('#resultsLobbyBtn').onclick = () => { hideResults(); hooks.toLobby(); }; $('#resultsClose').onclick = () => { hideResults(); hooks.closed?.(); };
   $('#tutNext').onclick = () => { if (step === STEPS.length - 1) endTutorial(); else { step++; drawStep(); } }; $('#tutBack').onclick = () => { step--; drawStep(); }; $('#tutSkip').onclick = endTutorial;
   document.querySelectorAll('.howto').forEach((b) => b.addEventListener('click', () => tutorial(true)));

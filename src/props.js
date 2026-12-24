@@ -22,3 +22,59 @@ export function place(parent, path, { x = 0, y = 0, z = 0, ry = 0, s = 0.77, sha
   return g;
 }
 export function preloadProps(paths) { return Promise.all(paths.map(loadProp)); }
+
+/**
+ * Batches many static placements of the same prop GLB into one THREE.InstancedMesh per sub-mesh.
+ * Cuts hundreds of tree, rock, chair and house-furniture draw calls down to a handful.
+ */
+export function createPropBatch(parent) {
+  const group = new THREE.Group();
+  parent.add(group);
+  const buckets = new Map();
+  let disposed = false;
+  return {
+    group,
+    add(path, { x = 0, y = 0, z = 0, ry = 0, s = 0.77, shadow = true } = {}) {
+      const key = `${path}|${shadow ? 1 : 0}`;
+      let list = buckets.get(key);
+      if (!list) { list = { path, shadow, items: [] }; buckets.set(key, list); }
+      list.items.push({ x, y, z, ry, s });
+    },
+    build() {
+      const mPlacement = new THREE.Matrix4(), mFinal = new THREE.Matrix4();
+      const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3(), eul = new THREE.Euler();
+      for (const { path, shadow, items } of buckets.values()) {
+        if (!items.length) continue;
+        loadProp(path).then((src) => {
+          if (disposed) return;
+          src.updateMatrixWorld(true);
+          const meshes = [];
+          src.traverse((o) => { if (o.isMesh) meshes.push(o); });
+          for (const mesh of meshes) {
+            const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, items.length);
+            inst.castShadow = shadow && mesh.castShadow;
+            inst.receiveShadow = mesh.receiveShadow;
+            for (let i = 0; i < items.length; i++) {
+              const it = items[i];
+              pos.set(it.x, it.y, it.z);
+              eul.set(0, it.ry, 0);
+              quat.setFromEuler(eul);
+              scl.setScalar(it.s);
+              mPlacement.compose(pos, quat, scl);
+              mFinal.multiplyMatrices(mPlacement, mesh.matrixWorld);
+              inst.setMatrixAt(i, mFinal);
+            }
+            inst.instanceMatrix.needsUpdate = true;
+            inst.computeBoundingSphere();
+            group.add(inst);
+          }
+        }).catch((e) => console.warn('prop batch failed', path, e));
+      }
+    },
+    dispose() {
+      disposed = true;
+      group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
+      parent.remove(group);
+    }
+  };
+}

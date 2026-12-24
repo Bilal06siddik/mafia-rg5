@@ -26,7 +26,7 @@ test('secret roles are sent privately and excluded from public game state', () =
 
 test('night infiltration requires a sleeping target and bedroom proximity', () => {
   assert.match(server, /g\.sleeping\.has\(targetId\)/);
-  assert.match(server, /nearHouseInterior\(actor,victim\.house,2\.6\)/);
+  assert.match(server, /nearHouseInterior\([^)]*actor,victim\.house,2\.6\)/);
 });
 
 test('night resolution protects targets atomically and a Mafia split still kills one of the top targets', () => {
