@@ -5,6 +5,17 @@ export const mafiaCount = (n) => (n >= 9 ? 2 : 1);
 
 export function shuffle(a, rng = Math.random) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
+/**
+ * Shortest length of a night turn in seconds, so a clock tells nothing: not whether a role is still alive, nor how far the Mafia walked.
+ * `alive` = somebody holds this role. Nobody acts for a dead role, so its whole length is made up here.
+ */
+export function turnFloor(role, alive, nightSeconds, walking = true, rng = Math.random) {
+  const cap = (s) => Math.min(nightSeconds, s);
+  if (role === 'MAFIA') return walking ? nightSeconds * (.75 + rng() * .25) : cap(6 + rng() * 8);
+  const base = 6 + rng() * 8; if (alive) return cap(base);
+  const luck = rng(); return luck < .15 ? nightSeconds : cap(luck < .5 ? base + rng() * 12 : base);
+}
+
 /** Host choice (0 = automatic). Any number works as long as the Mafia starts outnumbered; at half or more it would win before the first vote. */
 export const mafiaFor = (n, wanted = 0) => (wanted ? Math.max(1, Math.min(wanted, Math.floor((n - 1) / 2))) : mafiaCount(n));
 export function buildRoles(n, preset = 'classic', rng = Math.random, mafia = 0, jester = false) {

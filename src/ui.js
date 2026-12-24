@@ -19,7 +19,7 @@ export function roleGuide(role, s = {}) {
     DETECTIVE: { goal: 'Get every Mafia member voted out.', night: 'Choose one player. You learn at once whether they are Mafia.', tips: ['Only you see the result. It is kept in your journal.', s.jester && 'The Jester shows up as "not Mafia".', 'Claiming your role makes you a target.'].filter(Boolean) },
     BODYGUARD: { goal: 'Get every Mafia member voted out.', night: 'Choose another player to guard. You cannot guard yourself.', tips: ['Your guard blocks the attack and you both survive.', 'You are not told whether you saved someone.'] },
     JESTER: { goal: 'Get yourself voted out at the table. You win alone.', night: 'You have no night ability. Sleep and listen.', tips: ['Being killed at night does not count.', 'Look suspicious, but not so much that they see through you.'] },
-    CIVILIAN: { goal: 'Get every Mafia member voted out.', night: 'You have no night ability. Lie still and listen to the doors and steps.', tips: ['In the morning, press R near open doors, footprints and beds.', 'Compare what people say with who voted for whom.'] },
+    CIVILIAN: { goal: 'Get every Mafia member voted out.', night: 'You have no night ability. Lie still and listen to the doors and steps.', tips: [s.evidence !== false && 'In the morning, press R near open doors, footprints and beds.', 'Compare what people say with who voted for whom.'].filter(Boolean) },
   }[role];
 }
 function guideBlock(role, s, compact) {
@@ -52,7 +52,7 @@ function draw() {
   ({ evidence: drawEvidence, votes: drawVotes, players: drawPlayers, role: drawRole })[tab](body);
 }
 function drawEvidence(body) {
-  if (!records.length) { body.append(el('p', 'j-empty', 'Nothing yet. What you hear at night appears here. In the morning, press R near doors, footprints and beds.')); return; }
+  if (!records.length) { body.append(el('p', 'j-empty', view.state?.settings?.evidence === false ? 'Clues are switched off in this room.' : 'Nothing yet. What you hear at night appears here. In the morning, press R near doors, footprints and beds.')); return; }
   let round = null; const canShare = ['MORNING', 'DISCUSSION', 'VOTING'].includes(view.state?.phase) && view.state.players?.find((p) => p.id === view.selfId)?.alive;
   for (const r of records) {
     if (r.round !== round) { round = r.round; body.append(el('div', 'j-round', `Night ${round}`)); }
@@ -88,7 +88,7 @@ function drawPlayers(body) {
 }
 function drawRole(body) {
   const s = view.state?.settings || {}; if (view.role) { body.append(el('div', 'j-round', 'Your role'), guideBlock(view.role, s)); }
-  body.append(el('div', 'j-round', 'All roles in this room')); const list = ['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', ...(s.rolePreset === 'expanded' ? ['BODYGUARD'] : []), ...(s.jester ? ['JESTER'] : [])]; for (const r of list) if (r !== view.role) body.append(guideBlock(r, s));
+  body.append(el('div', 'j-round', 'All roles in this room')); const list = ['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', ...(s.rolePreset === 'expanded' && (view.room?.players?.length || 0) + (view.room?.left?.length || 0) >= 8 ? ['BODYGUARD'] : []), ...(s.jester ? ['JESTER'] : [])]; for (const r of list) if (r !== view.role) body.append(guideBlock(r, s));
 }
 
 // ---- Characters --------------------------------------------------------------------------------
@@ -110,7 +110,7 @@ export function drawLobby(room, selfId) {
     const tags = el('div', 'tags'); if (p.id === room.hostId) tags.append(el('small', 'host', 'HOST')); if (p.isBot) tags.append(el('small', 'bot', 'BOT')); else tags.append(el('small', '', p.connected === false ? 'RECONNECTING' : p.id === room.hostId ? '' : p.ready ? 'READY' : 'NOT READY')); row.append(tags); list.append(row);
   }
   const s = room.game?.settings || {}, sum = $('#lobbySummary'); sum.innerHTML = ''; const waiting = humans.filter((p) => p.id !== room.hostId && !p.ready && p.connected !== false).length, n = room.players.length;
-  const chips = [`${mafiaFor(n, s.mafiaCount)} Mafia in a game of ${n}`, s.rolePreset === 'expanded' ? (n >= 8 ? 'Bodyguard' : 'Bodyguard needs 8 players') : 'Classic roles', s.jester ? 'Jester on' : null, s.infiltration ? 'Mafia walks to the victim' : 'Mafia picks from a list', s.evidence ? 'Clues on' : 'Clues off', s.roleReveal ? 'Roles shown at the end' : 'Roles stay secret', s.doctorRepeat === false ? 'Doctor: no repeats' : null, `Night ${s.nightSeconds}s, talk ${s.discussionSeconds}s, vote ${s.votingSeconds}s`];
+  const chips = [`${mafiaFor(n, s.mafiaCount)} Mafia in a game of ${n}`, n >= 6 && mafiaFor(n, s.mafiaCount) * 2 >= n - 1 ? 'Careful: one night kill wins it for the Mafia' : null, s.rolePreset === 'expanded' ? (n >= 8 ? 'Bodyguard' : 'Bodyguard needs 8 players') : 'Classic roles', s.jester ? 'Jester on' : null, s.infiltration ? 'Mafia walks to the victim' : 'Mafia picks from a list', s.evidence ? 'Clues on' : 'Clues off', s.roleReveal ? 'Roles shown at the end' : 'Roles stay secret', s.doctorRepeat === false ? 'Doctor: no repeats' : null, `Night ${s.nightSeconds}s, talk ${s.discussionSeconds}s, vote ${s.votingSeconds}s`];
   chips.filter(Boolean).forEach((c) => sum.append(el('span', '', c))); $('#readyNote').textContent = humans.length < 2 ? '' : waiting ? `Waiting for ${waiting} to be ready` : 'Everyone is ready';
   const me = room.players.find((p) => p.id === selfId), btn = $('#readyBtn'); btn.classList.toggle('hidden', room.hostId === selfId || room.game?.phase !== 'LOBBY'); btn.textContent = me?.ready ? 'READY ✓' : "I'M READY"; btn.classList.toggle('on', Boolean(me?.ready));
 }
@@ -163,10 +163,14 @@ export function initUi(h) {
   setTimeout(() => renderPortraits().then((f) => { faces = f; drawPicker(); if (view.room && !$('#lobbyPanel').classList.contains('hidden')) drawLobby(view.room, view.selfId); }).catch(() => {}), 400);
 }
 
-// A player whose link died comes back with a new one: the host confirms it is really them.
-export function askSeat({ name }, answer) {
-  const bar = $('#seatAsk'); bar.innerHTML = ''; bar.append(el('p', '', `Someone says they are ${name}, back on a new link. Give them their seat and role back?`));
-  const done = (ok) => { bar.classList.add('hidden'); answer(ok); hooks.closed?.(); };
-  for (const [t, ok, c] of [["YES, IT'S THEM", true, 'primary-btn'], ['NO', false, 'secondary-btn']]) { const b = el('button', c, t); b.type = 'button'; b.onclick = () => done(ok); bar.append(b); }
-  bar.classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock();
+// A player whose link died comes back with a new one: two others confirm it is really them. Asks wait in line, one at a time.
+const asks = [];
+function nextAsk() {
+  const bar = $('#seatAsk'), ask = asks[0]; bar.innerHTML = ''; bar.classList.toggle('hidden', !ask); if (!ask) { hooks.closed?.(); return; }
+  bar.append(el('p', '', `Someone says they are ${ask.name}, back on a new link. Give them their seat and role back?${ask.need > 1 ? ' Two players must say yes.' : ''}`));
+  for (const [t, ok, c] of [["YES, IT'S THEM", true, 'primary-btn'], ['NO', false, 'secondary-btn']]) { const b = el('button', c, t); b.type = 'button'; b.onclick = () => { ask.answer(ok); closeSeat(ask.id); }; bar.append(b); }
+  if (document.pointerLockElement) document.exitPointerLock();
 }
+export function askSeat({ id, name, need }, answer) { if (asks.some((a) => a.id === id)) return; asks.push({ id, name, need, answer }); if (asks.length === 1) nextAsk(); }
+export function closeSeat(id) { const i = asks.findIndex((a) => a.id === id); if (i < 0) return; asks.splice(i, 1); if (i === 0) nextAsk(); }
+export function clearSeats() { if (!asks.length) return; asks.length = 0; nextAsk(); }

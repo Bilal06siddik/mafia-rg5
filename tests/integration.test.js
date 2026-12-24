@@ -140,11 +140,12 @@ test('L. Awake and sleeping players look the same from a bed; sounds have three 
   for (const x of me.log.filter((y) => y.e === 'roomUpdated' && y.d.game.phase === 'NIGHT_ACTIONS')) for (const c of m.cs) { if (c === me) continue; const p = x.d.players.find((q) => q.id === c.id), b = bed(c), far = Math.hypot(b.x - mine.x, b.z - mine.z) > 16; assert.equal(p.position === null, far, `${c.name} differs`); seen++; }
   assert.ok(seen > 10); assert.ok(m.cs.every((c) => c.got('nightSound').every((s) => [4, 10, 24].includes(s.distance)))); m.close();
 });
-test('M. New link: the host lets a player back into their own seat and role', async () => {
+test('M. New link: two players let someone back into their own seat and role; the old key still wins', async () => {
   const m = await match(six, { discussionSeconds: 6 }, { TEST_GRACE: '20000' }); await m.cs[0].until((c) => c.st.phase === 'NIGHT_ACTIONS'); m.cs[2].s.close(); await wait(150);
   const back = new Client(m.srv.port, 'P2'); await back.ready; const r = await back.ask('joinRoom', { name: 'p2', code: m.code, resumeToken: back.token }); assert.ok(r.pending); await wait(80); const q = m.cs[0].got('seatRequest')[0]; assert.equal(q.name, 'P2');
-  m.cs[1].s.emit('answerSeat', { id: q.id, ok: true }); await wait(80); assert.equal(back.got('seatGranted').length, 0, 'only the host may answer'); m.cs[0].s.emit('answerSeat', { id: q.id, ok: true }); await back.until((c) => c.got('seatGranted').length);
+  m.cs[1].s.emit('answerSeat', { id: q.id, ok: true }); await wait(80); m.cs[1].s.emit('answerSeat', { id: q.id, ok: true }); await wait(60); assert.equal(back.got('seatGranted').length, 0, 'one player is not enough'); m.cs[0].s.emit('answerSeat', { id: q.id, ok: true }); await back.until((c) => c.got('seatGranted').length);
   const s = await back.ask('resumeSession', { resumeToken: back.token }); assert.ok(s.ok); assert.equal(s.selfId, m.cs[2].id); await back.until((c) => c.role); assert.equal(back.role, 'DETECTIVE');
+  const owner = new Client(m.srv.port, 'P2'); await owner.ready; assert.ok((await owner.ask('resumeSession', { resumeToken: m.cs[2].token })).ok); await back.until((c) => c.got('replaced').length); owner.s.close();
   const no = new Client(m.srv.port, 'P5'); await no.ready; const t = await no.ask('joinRoom', { name: 'P5', code: m.code, resumeToken: no.token }); assert.ok(!t.pending && t.spectator, 'a connected player cannot be claimed'); back.s.close(); no.s.close(); m.close();
 });
 test('N. The last night kill is announced, and a victim who leaves still has a name', async () => {
@@ -175,4 +176,24 @@ test('Q. Jester option: off by default, ties and doctor saves keep them in, lose
   const m = await match(roles, { jester: true }); await m.night({ MAFIA: 3, DOCTOR: 3, DETECTIVE: 3 }); assert.ok(isAlive(m, 3), 'the Doctor can save the Jester'); assert.equal(m.cs[2].got('privateInvestigation')[0].result, 'NOT_MAFIA');
   await m.vote({ 0: 3, 1: 3, 2: 0, 3: 0 }); assert.ok(isAlive(m, 3) && isAlive(m, 0), 'a tie removes nobody'); await m.night({ MAFIA: 3 }); assert.ok(!isAlive(m, 3)); assert.notEqual(m.cs[0].st.phase, 'RESULTS'); assert.ok(!JSON.stringify(m.cs[4].log).includes('JESTER'), 'role not revealed');
   await m.vote({ 1: 0, 2: 0, 4: 0, 5: 0 }); await m.cs[0].until((c) => c.results); assert.equal(m.cs[0].results.winner, 'TOWN'); assert.equal(m.cs[0].results.players[3].won, false); m.close();
+});
+
+test('R. Host drops for a moment: nobody else becomes host or gets the seat alone', async () => {
+  const m = await match(six, {}, { TEST_GRACE: '20000' }); await m.cs[0].until((c) => c.st.phase === 'NIGHT_ACTIONS'); m.cs[0].s.close(); await wait(100);
+  const spy = new Client(m.srv.port, 'P0'); await spy.ready; await spy.ask('joinRoom', { name: 'P0', code: m.code, resumeToken: spy.token }); await wait(60); const q = m.cs[1].got('seatRequest')[0]; m.cs[1].s.emit('answerSeat', { id: q.id, ok: true }); await m.cs[1].ask('resumeSession', { resumeToken: m.cs[1].token }); await wait(80);
+  assert.equal(spy.got('seatGranted').length, 0); assert.equal(m.cs[1].room.hostId, m.cs[0].id, 'still the host'); assert.equal(m.cs[2].got('playerReconnected').length, 0);
+  const me = new Client(m.srv.port, 'P0'); await me.ready; const r = await me.ask('resumeSession', { resumeToken: m.cs[0].token }); assert.ok(r.ok); assert.equal(r.room.hostId, m.cs[0].id); me.s.close(); spy.s.close(); m.close();
+});
+test('S. Doctor, Detective and Bodyguard walk freely at night, leave doors open and make noise; holding E keeps a door silent', async () => {
+  const roles = ['MAFIA', 'DOCTOR', 'DETECTIVE', 'BODYGUARD', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN'], m = await match(roles, { infiltration: true, nightSeconds: 4, rolePreset: 'expanded' }, { QA_NO_SPEEDCHECK: '1' }), n = 8, walkers = { DOCTOR: 1, DETECTIVE: 2, BODYGUARD: 3 }, spot = {};
+  await m.night({}, async (r) => { const c = m.cs[walkers[r]]; if (!c) return; const h = c.home.house, go = async (x, z) => { c.s.emit('playerMove', { position: { ...toWorld(h, n, x, z), y: 0 }, moving: true }); await wait(120); };
+    const doors = () => m.cs.flatMap((x) => x.got('nightSound').filter((s) => s.kind === 'DOOR')).length, before = doors(); await go(0, 1.5); c.s.emit('doorState', { house: h, open: true, quiet: true }); await wait(60); assert.equal(doors(), before, `${r}: holding E is silent`);
+    c.s.emit('doorState', { house: h, open: false }); await wait(60); assert.ok(doors() > before, `${r}: a normal door is heard`); c.s.emit('doorState', { house: h, open: true }); for (const z of [3, 4.5, 6, 7.5]) await go(0, z); assert.equal(c.got('positionCorrection').length, 0, `${r} was held back`); spot[r] = h; });
+  assert.equal(Object.keys(spot).length, 3); const view = m.cs[5]; for (const h of Object.values(spot)) assert.equal(view.room.doors[h], true, 'the door is still open at dawn');
+  assert.ok(view.got('dawnClues')[0].footprints.length >= 3); assert.ok(m.cs.every((c) => c.st.players.find((p) => p.id === c.id).alive)); m.close();
+});
+
+test('T. When a suspect leaves during the vote, their voters may choose again', async () => {
+  const m = await match(six, { votingSeconds: 2 }); await m.night({}); await m.cs[1].until((c) => c.st.phase === 'VOTING'); for (const i of [0, 1, 2]) m.cs[i].s.emit('submitVote', { targetId: m.cs[5].id }); m.cs[3].s.emit('submitVote', { targetId: m.cs[4].id }); await wait(80);
+  m.cs[5].s.emit('leaveRoom'); await m.cs[0].until((c) => c.got('actionState').some((a) => !a.submitted)); for (const i of [0, 1, 2]) m.cs[i].s.emit('submitVote', { targetId: m.cs[3].id }); await m.cs[1].until((c) => c.st.phase !== 'VOTING'); await wait(60); assert.ok(!isAlive(m, 3)); assert.ok(isAlive(m, 4)); m.close();
 });

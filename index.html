@@ -27,7 +27,7 @@
         </div>
         <div class="room-actions">
           <button id="createRoomBtn" class="primary-btn">CREATE PRIVATE ROOM <span>↗</span></button>
-          <div class="join-row"><input id="roomCodeInput" maxlength="6" placeholder="ROOM CODE" autocomplete="off"/><button id="joinRoomBtn" class="secondary-btn">JOIN ROOM</button></div>
+          <div class="join-row"><input id="roomCodeInput" maxlength="20" placeholder="ROOM CODE" autocomplete="off"/><button id="joinRoomBtn" class="secondary-btn">JOIN ROOM</button></div>
           <div id="connectionHint" class="connection-hint">Connect to the MAFIA RG5 server to create or join a room.</div>
         </div>
         <div class="menu-foot"><button type="button" class="howto link-btn">HOW TO PLAY</button><span>USE YOUR OWN VOICE CALL</span></div>
@@ -68,14 +68,14 @@
       <div class="stamina"><div class="stamina-head"><span>STAMINA</span><span id="staminaValue">100%</span></div><div class="stamina-track"><div id="staminaFill"></div></div></div>
       <div class="crosshair"></div>
       <div id="interaction" class="interaction hidden"><kbd id="interactKey">E</kbd><span id="interactionText">Interact</span><small id="interactSub"></small></div>
-      <div class="bottom-hints"><span><kbd>HOLD E</kbd> OPEN SLOWLY</span><span><kbd>W A S D</kbd> MOVE</span><span><kbd>CLICK + MOUSE</kbd> LOOK</span><span><kbd>SHIFT</kbd> SPRINT</span><span><kbd>C</kbd> CROUCH</span><span><kbd>TAB</kbd> CURSOR</span><span><kbd>V</kbd> CAMERA</span><span><kbd>B</kbd> EMOTES</span><span><kbd>F</kbd> LANTERN</span><span><kbd>R</kbd> INSPECT</span></div>
+      <div class="bottom-hints"><span class="for-dead"><kbd>SPACE</kbd> FLY UP</span><span class="for-dead"><kbd>C</kbd> FLY DOWN</span><span class="for-living"><kbd>HOLD E</kbd> OPEN SLOWLY</span><span><kbd>W A S D</kbd> MOVE</span><span><kbd>CLICK + MOUSE</kbd> LOOK</span><span><kbd>SHIFT</kbd> SPRINT</span><span class="for-living"><kbd>C</kbd> CROUCH</span><span><kbd>TAB</kbd> CURSOR</span><span><kbd>V</kbd> CAMERA</span><span class="for-living"><kbd>B</kbd> EMOTES</span><span><kbd>F</kbd> LANTERN</span><span class="for-living"><kbd>R</kbd> INSPECT</span></div>
       <button id="pauseBtn" class="pause-btn" title="Menu (Esc)">☰</button>
       <div id="phaseBanner" class="phase-banner"><div class="pb-title" id="pbTitle">THE VILLAGE</div><div class="pb-sub" id="pbSub">Waiting for the host</div><div class="pb-timer hidden" id="pbTimer">0:00</div></div>
       <div id="roleChip" class="role-chip hidden"><i></i><div><small>YOUR ROLE</small><strong id="roleChipName">—</strong></div></div>
       <div id="deadBadge" class="dead-badge hidden"><strong>YOU ARE DEAD</strong><span id="deadHint"></span></div>
       <div id="homeMarker" class="home-marker hidden"><b></b><span>YOUR HOUSE</span><em id="homeMarkerDist">0 m</em></div>
       <div id="emoteWheel" class="emote-wheel hidden"><div class="ew-center" id="ewLabel">EMOTES</div></div>
-      <div class="corner-keys"><span><kbd>H</kbd> Controls</span><span><kbd>B</kbd> Emotes</span><span><kbd>N</kbd> Journal <em id="notesBadge" class="hidden">0</em></span></div>
+      <div class="corner-keys"><span><kbd>H</kbd> Controls</span><span class="for-living"><kbd>B</kbd> Emotes</span><span><kbd>N</kbd> Journal <em id="notesBadge" class="hidden">0</em></span></div>
     </main>
 
     <section id="gamePanel" class="game-panel hidden">

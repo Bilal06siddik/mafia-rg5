@@ -10,8 +10,11 @@ export class GameServer extends DurableObject {
   }
   // The clock only runs while someone is connected or a room is open, so an empty server can sleep and costs nothing.
   wake() {
+    this.idle = 0;
     this.ticker ??= setInterval(() => {
-      if (!this.io.sockets.sockets.size && !this.game.rooms.size) { clearInterval(this.ticker); this.ticker = null; return; }
+      // A new connection needs a moment before it counts, so stop only after 30 quiet seconds.
+      this.idle = this.io.sockets.sockets.size || this.game.rooms.size ? 0 : this.idle + 1;
+      if (this.idle > 300) { clearInterval(this.ticker); this.ticker = null; return; }
       this.game.tick();
     }, 100);
   }

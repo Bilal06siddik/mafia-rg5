@@ -69,3 +69,8 @@ test('Bots: Mafia never vote for or attack a teammate, Doctor respects the no-re
   }
   let hits = 0; for (let i = 0; i < 300; i++) { const b = newBrain(); sawPlayerAtHouse(b, 4, 'm1'); sawOpenDoor(b, 4, 1); if (chooseVote(b, { me: 'c1', role: 'CIVILIAN', alive: all() }) === 'm1') hits++; } assert.ok(hits > 150, String(hits));
 });
+
+test('Night turn length tells nothing about dead roles or how far the Mafia walked', async () => {
+  const { turnFloor } = await import('../server/rules.js'); const many = (...a) => Array.from({ length: 4000 }, () => turnFloor(...a)); const alive = many('DOCTOR', true, 45), dead = many('DOCTOR', false, 45), walk = many('MAFIA', true, 45);
+  assert.ok(Math.min(...alive) >= 6 && Math.max(...alive) <= 14); assert.ok(dead.filter((s) => s <= 14).length > 2000); assert.ok(Math.min(...walk) >= 33.7 && Math.max(...walk) <= 45); assert.ok(many('MAFIA', true, 45, false).every((s) => s <= 14));
+});

@@ -1,4 +1,4 @@
-# MAFIA RG5: full feature list (v0.16.0)
+# MAFIA RG5: full feature list (v0.17.1)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
@@ -37,7 +37,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 | Bodyguard | Village | Protects one other player. Expanded preset, 8+ players |
 | Jester | Solo | Wins alone by being voted out; loses if killed at night. Host option, off by default, replaces one Civilian at any player count |
 
-- 1 Mafia below 9 players, 2 Mafia from 9 up, unless the host sets another number (never more than a third of the others)
+- 1 Mafia below 9 players, 2 Mafia from 9 up, unless the host sets another number (1 to 5, always fewer than half of the players)
 - Roles are dealt at random every match
 - Mafia members see each other's pick. If they differ, one is chosen at random. If nobody picks, nobody dies
 - Votes and night choices cannot be changed
@@ -111,7 +111,7 @@ Spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 - Private evidence clues
 - Dynamic weather
 - Doctor may repeat a target
-- Number of Mafia: auto, 1, 2 or 3
+- Number of Mafia: auto, or 1 to 5. The lobby warns when one night kill would already win the match
 - Role preset: classic / expanded (Bodyguard at 8+ players)
 - Jester on / off
 - Mafia members: automatic or 1 to 5, always fewer than half of the players
@@ -133,7 +133,9 @@ Spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 - Reconnecting within 2 minutes restores your place, role, house, journal and choices already made
 - Joining during a match makes you a spectator until the next one
 - Duplicate names get a number
-- Coming back through a new link: type the same name and the room code. The host gets a yes/no question, and "yes" returns your seat, role and choices
+- Coming back through a new link: type the same name and the room code. The other players get a yes/no question, and two different players must say yes. That returns your seat, role and choices
+- Night turns have a minimum length, so a clock does not tell whether a role is still alive or how far the Mafia walked
+- The Doctor, Detective and Bodyguard may also walk outside on their turn, open doors and leave them open. It is a clue like any other
 - All doors are shut when night starts, so a door found open in the morning was opened that night
 - If the host disconnects for 8 seconds, another human becomes host. If a player leaves mid-match, the match continues
 - Roles and investigation results are sent only to the right player
