@@ -175,6 +175,19 @@ body[data-phase=NIGHT_ACTIONS] .confirm-choice { --edge: var(--go-dark); backgro
 .vote-outcome .top { background: var(--red-dark); } .vote-outcome .top span { color: #fff; }
 .game-panel:has(.vote-outcome:not(.hidden)) :is(#gameActionHint, .game-notice) { display: none; }
 
+/* The vote is the main moment of the match: a large window in the middle. The result uses the same place. */
+body:is([data-phase=VOTING], [data-phase=ROUND_COMPLETE]) .game-panel { right: auto; left: 50%; top: 104px; transform: translateX(-50%); width: min(680px, 94vw); max-height: calc(100vh - 124px); padding: 22px 26px 24px; border-radius: 20px; background: var(--panel); box-shadow: 0 16px 60px #0009; }
+body:is([data-phase=VOTING], [data-phase=ROUND_COMPLETE]) .game-panel-head strong { font-size: 32px; }
+body[data-phase=VOTING] #gameActionHint { font-size: 17px; }
+body[data-phase=VOTING] .game-target-list { grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+body[data-phase=VOTING] .game-target { min-height: 68px; padding: 6px 12px; gap: 10px; font-size: 17px; }
+body[data-phase=VOTING] .game-target .face { width: 48px; height: 48px; }
+body[data-phase=VOTING] .game-target.wide { min-height: 48px; }
+body[data-phase=VOTING] .confirm-choice { min-height: 58px; font-size: 21px; box-shadow: 0 3px 0 var(--edge), 0 30px 0 var(--panel); }
+body:is([data-phase=VOTING], [data-phase=ROUND_COMPLETE]) #subtitle { bottom: 8px; }
+body[data-phase=VOTING] #hostSkipBtn { margin-top: 10px; }
+body[data-phase=ROUND_COMPLETE] .vote-outcome { gap: 8px; font-size: 17px; } body[data-phase=ROUND_COMPLETE] .vote-outcome > strong { font-size: 22px; } body[data-phase=ROUND_COMPLETE] .vote-outcome span { font-size: 15px; }
+
 .roster { position: absolute; z-index: 4; left: 20px; top: 16px; width: 190px; padding: 10px 12px; border-radius: 14px; background: #1d2233e6; }
 .roster > strong { font: 400 19px var(--title); } .roster div { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: 14px; font-weight: 700; } .roster .face { width: 24px; height: 24px; border-radius: 7px; font-size: 12px; }
 .roster span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .roster em { font-style: normal; color: var(--muted); } .roster .out { opacity: .55; } .roster .out span { text-decoration: line-through; }
@@ -221,8 +234,11 @@ body.reduce-motion * { animation-duration: .01s !important; } body.reduce-motion
 .loading { position: absolute; z-index: 20; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--panel); transition: opacity .6s; } .loader-track { width: 200px; height: 8px; overflow: hidden; border-radius: 4px; background: var(--raised-2); } .loader-track i { display: block; height: 100%; background: var(--go); transform-origin: left; animation: load 1.2s ease-in-out; } @keyframes load { from { transform: scaleX(0); } }
 
 /* ---- Small windows ---- */
-@media (max-height: 700px) { .menu-box { gap: 7px; } .menu-box .logo { font-size: 52px; margin-bottom: 4px; } .char { height: 80px; } }
 @media (max-width: 860px) {
   .lobby-body, .settings-grid, .local-settings, .keys-card { grid-template-columns: 1fr; } .keys-card { overflow-y: auto; pointer-events: auto; }
-  .room-code { flex-wrap: wrap; } .r-stats { grid-template-columns: 1fr 1fr; } .roster { width: 160px; top: 100px; } .phase-banner { min-width: 0; } .game-panel { top: 96px; max-height: calc(100vh - 156px); }
+  .room-code { flex-wrap: wrap; } .r-stats { grid-template-columns: 1fr 1fr; } .roster { width: 160px; top: 100px; } .phase-banner { min-width: 0; } body:is([data-phase=VOTING], [data-phase=ROUND_COMPLETE]) .roster { display: none; } .game-panel { top: 96px; max-height: calc(100vh - 156px); }
 }
+@media (max-width: 600px) { body[data-phase=VOTING] .game-target-list { grid-template-columns: 1fr 1fr; } }
+@media (max-height: 700px) {
+  body:is([data-phase=VOTING], [data-phase=ROUND_COMPLETE]) .game-panel { top: 92px; max-height: calc(100vh - 100px); padding: 14px 20px 18px; } body[data-phase=VOTING] .game-target { min-height: 50px; font-size: 15px; } body[data-phase=VOTING] .game-target .face { width: 34px; height: 34px; } body[data-phase=VOTING] :is(.game-target.wide, .confirm-choice) { min-height: 42px; }
+  .menu-box { gap: 7px; } .menu-box .logo { font-size: 52px; margin-bottom: 4px; } .char { height: 80px; } }
