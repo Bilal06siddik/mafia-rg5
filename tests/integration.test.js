@@ -63,7 +63,7 @@ test('A. Mafia wins after enough kills; results, history and stats are correct',
   assert.equal(r.winner, 'MAFIA'); assert.equal(r.kills.length, 2); assert.equal(r.players.length, 6); assert.equal(r.players[0].won, true); m.close();
 });
 test('B. Village wins by voting out the Mafia, and the last vote is still announced', async () => {
-  const m = await match(six); await m.night({ MAFIA: 3, DOCTOR: 3 }); assert.equal(m.alive().length, 6, 'Doctor save'); assert.equal(m.cs[0].got('morningResult')[0].nobodyDied, true);
+  const m = await match(six); await m.night({ MAFIA: 3, DOCTOR: 3 }); assert.equal(m.alive().length, 6, 'Doctor save'); await m.cs[0].until((c) => c.got('morningResult').length); assert.equal(m.cs[0].got('morningResult')[0].nobodyDied, true);
   await m.vote({ 0: 1, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }); assert.equal(m.cs[1].got('voteResult')[0].final, true); await m.cs[0].until((c) => c.results); assert.equal(m.cs[0].results.winner, 'TOWN'); assert.equal(m.cs[0].results.doctorSaves, 1); m.close();
 });
 test('C. Two Mafia disagree: exactly one of the picks dies; teammates see each other\'s pick, others do not', async () => {
