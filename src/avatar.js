@@ -12,14 +12,19 @@ const SIT_SHIFT = 0.36;               // the sit clip keeps the hips behind the 
 const LIE_SHIFT = 0.42;               // lying pose's body sits this far toward the foot of the bed
 const loader = new GLTFLoader();
 const cache = new Map();
+let animPromise = null;
+function loadAnimations() {
+  if (!animPromise) animPromise = loader.loadAsync('/models/chars/animations.glb').then((g) => Object.fromEntries(g.animations.map((c) => [c.name, c])));
+  return animPromise;
+}
 export function loadModel(name) {
-  if (!cache.has(name)) cache.set(name, loader.loadAsync(`/models/chars/${name}.glb`).then((gltf) => {
+  if (!cache.has(name)) cache.set(name, Promise.all([loader.loadAsync(`/models/chars/${name}.glb`), loadAnimations()]).then(([gltf, sharedClips]) => {
+    gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
     // Weapons/shields that ship attached to the rig do not belong in a village of townsfolk.
     gltf.scene.traverse((o) => { if (/sword|shield|axe|staff|wand|crossbow|dagger|knife|spellbook|arrow|quiver|mug|throwable/i.test(o.name)) o.visible = false; });
-    const box = new THREE.Box3().setFromObject(gltf.scene); const h = box.max.y - box.min.y || 1;
     const dances = buildDanceClips(gltf.scene);
-    return { gltf, scale: WORLD_K, clips: { ...Object.fromEntries(gltf.animations.map((c) => [c.name, c])), ...Object.fromEntries(Object.values(dances).map((c) => [c.name, c])) } };
+    return { gltf, scale: WORLD_K, clips: { ...sharedClips, ...Object.fromEntries(gltf.animations.map((c) => [c.name, c])), ...Object.fromEntries(Object.values(dances).map((c) => [c.name, c])) } };
   }));
   return cache.get(name);
 }
@@ -86,7 +91,7 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
       const ca = ch.actions.Sit_Chair_Pose || ch.actions.Sit_Chair_Idle;
       if (ca) { if (ch.crouchW > .01) { if (!ca.isRunning()) { ca.reset(); ca.setLoop(THREE.LoopRepeat, Infinity); ca.play(); } ca.setEffectiveWeight(ch.crouchW); } else if (ca.isRunning() && ca !== ch.current) ca.stop(); }
       if (st.oneShot?.startsWith('DANCE_') && (!s.gesture || (s.speed || 0) > .4)) st.oneShot = null;
-      if (st.oneShot && now < st.oneShotUntil) { ch.mixer.update(dt); placeBody(key); return; }
+      if (st.oneShot && now < st.oneShotUntil) { ch.mixer.update(dt); placeBody(key, dt); return; }
       st.oneShot = null;
       let loop;
       if (key === 'stand') {
@@ -98,13 +103,17 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
         const ts = loop === 'walk' ? THREE.MathUtils.clamp(sp / 3.4, .6, 1.4) : loop === 'run' ? THREE.MathUtils.clamp(sp / 6.2, .8, 1.3) : loop === 'sneak' ? THREE.MathUtils.clamp(sp / 1.7, .6, 1.3) : 1;
         ch.play(LOOPS[loop], { timeScale: ts });
       } else ch.play(LOOPS[key], { fade: .3 });
-      ch.mixer.update(dt); placeBody(key);
+      ch.mixer.update(dt); placeBody(key, dt);
+    },
+    dispose() {
+      if (ch.mixer) { ch.mixer.stopAllAction(); if (ch.model) ch.mixer.uncacheRoot(ch.model); ch.mixer = null; }
+      label.material.map?.dispose(); label.material.dispose();
     },
   };
-  function placeBody(key) {
+  function placeBody(key, dt = 1 / 60) {
     // Lying happens on top of the mattress; everything else on the floor.
-    const ty = key === 'lie' ? BED_TOP : 0, tz = key === 'lie' ? LIE_SHIFT : key === 'sit' ? SIT_SHIFT : 0;
-    body.position.y += (ty - body.position.y) * .2; body.position.z += (tz - body.position.z) * .2;
+    const ty = key === 'lie' ? BED_TOP : 0, tz = key === 'lie' ? LIE_SHIFT : key === 'sit' ? SIT_SHIFT : 0, k = 1 - Math.exp(-Math.min(dt, .1) * 12);
+    body.position.y += (ty - body.position.y) * k; body.position.z += (tz - body.position.z) * k;
   }
   ch.setName(name);
   ch.setModel = (next) => { if (ch.model && ch.loaded === next) return; ch.modelName = next; loadModel(next).then(({ gltf, scale, clips }) => {

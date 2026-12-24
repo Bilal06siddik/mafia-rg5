@@ -44,7 +44,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 - When every holder of a role is dead, that role still gets a fake turn of random length with the normal countdown, so nobody can tell
 
 ## 4. Night details
-- During the Mafia turn, every possible victim's name floats over their house (seen through walls, only by the Mafia), with the same number as in the list. The list shows how far each house is
+- During the Mafia, Doctor and Bodyguard turns, every possible target's name floats over their house (seen through walls, only by the player whose turn it is), with the same number as in the list. The list shows how far each house is
 - The Mafia picks a name (number keys or click) and that player's house lights up, only on their screen, with a marker and distance. Victims are visible asleep in bed
 - Sleeping players see closed eyelids and only hear the world
 - They hear footsteps, running and doors depending on distance; rain, storm and wind make footsteps harder to hear
