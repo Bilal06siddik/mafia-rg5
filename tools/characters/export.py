@@ -17,7 +17,7 @@ for o in list(bpy.data.objects): bpy.data.objects.remove(o)
 win = bpy.data.window_managers[0].windows[0]; sc = win.scene
 for i, name in enumerate(names):
     path = os.path.join(CHARS, name + '.glb'); data = build.BUILDERS[name]().finish(48)
-    kit.write_glb(data, name, path, path)  # skeleton and clips come from the file being replaced
+    kit.write_glb(data, name, path, path)  # the skeleton comes from the file being replaced
     print(f"{name}: {len(data['t'])} triangles, {os.path.getsize(path) // 1024} KB")
     if blend:
         before, old_mats = set(bpy.data.objects), set(bpy.data.meshes)

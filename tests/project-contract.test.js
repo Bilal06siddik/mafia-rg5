@@ -26,7 +26,7 @@ test('secret roles are sent privately and excluded from public game state', () =
 
 test('night infiltration requires a sleeping target and bedroom proximity', () => {
   assert.match(server, /g\.sleeping\.has\(targetId\)/);
-  assert.match(server, /nearHouseInterior\(actor,victim\.house,2\.6\)/);
+  assert.match(server, /nearHouseInterior\([^)]*actor,victim\.house,2\.6\)/);
 });
 
 test('night resolution protects targets atomically and a Mafia split still kills one of the top targets', () => {
@@ -70,11 +70,11 @@ test('public door/window state does not disclose the interacting player id', () 
   assert.match(server, /socket\.to\(code\)\.emit\('worldObjectState',\{kind:payload\.kind,house:payload\.house,side:payload\.side,open:payload\.open\}\)/);
 });
 
-test('house assignments are private; only Mafia receives the target-to-house map', () => {
+test('house assignments are private; only walking night roles receive the target-to-house map', () => {
   const publicRoom = server.match(/function publicRoom\(room, viewerId=null\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
   assert.ok(publicRoom.length > 0);
   assert.doesNotMatch(publicRoom, /house\s*:\s*p\.house/);
-  assert.match(server, /targetHomes=role==='MAFIA'/);
+  assert.match(server, /targetHomes=\['MAFIA','DOCTOR','BODYGUARD'\]\.includes\(role\)/);
   assert.match(server, /io\.to\(playerId\)\.emit\('privateRole'/);
 });
 
@@ -104,12 +104,13 @@ test('No code is switched off by a comment in the middle of a line', () => {
     readFileSync(resolve(root, f), 'utf8').split('\n').forEach((line, i) => { const m = /[;{}]\s*\/\/ (.*)$/.exec(line); if (m) assert.ok(!/[\w)\]]\s*=[^=>]|\w\(.*\);|;\s*\w+[.(]/.test(m[1]), `${f}:${i + 1} has code after a comment`); });
   assert.match(readFileSync(resolve(root, 'src/main.js'), 'utf8'), /^ localCharacter\.head\.visible=[^\n/]*localCharacter\.update\(dt,/m);
 });
-test('every character model has the full skeleton, valid weights and all the clips the game plays', () => {
+test('every character model has the full skeleton and valid weights, and the shared file has all the clips the game plays', () => {
   const avatar = readFileSync(new URL('../src/avatar.js', import.meta.url), 'utf8'), names = [...avatar.match(/MODELS = \[(.*?)\]/)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
   const clips = new Set([...avatar.matchAll(/'((?:Idle|Walking|Running|Sit|Lie|Death|Cheer|Throw|Interact|Hit|Use)\w*)'/g)].map((m) => m[1])); assert.equal(names.length, 5); assert.ok(clips.size > 10);
+  const ab = readFileSync(new URL('../public/models/chars/animations.glb', import.meta.url)), have = new Set(JSON.parse(ab.subarray(20, 20 + ab.readUInt32LE(12))).animations.map((a) => a.name)); for (const c of clips) assert.ok(have.has(c), `animations.glb is missing ${c}`);
   for (const n of names) {
     const b = readFileSync(new URL(`../public/models/chars/${n}.glb`, import.meta.url)), len = b.readUInt32LE(12), g = JSON.parse(b.subarray(20, 20 + len)), bin = b.subarray(28 + len);
-    const have = new Set(g.animations.map((a) => a.name)); for (const c of clips) assert.ok(have.has(c), `${n} is missing ${c}`);
+    assert.ok(!g.animations, `${n} should use the clips in animations.glb`);
     const bones = g.skins[0].joints.map((j) => g.nodes[j].name); for (const x of ['hips', 'spine', 'chest', 'head', 'upperarm.l', 'hand.r', 'upperleg.l', 'foot.r']) assert.ok(bones.includes(x), `${n} is missing bone ${x}`);
     for (const p of g.meshes.flatMap((m) => m.primitives)) {
       const a = g.accessors[p.attributes.WEIGHTS_0], o = g.bufferViews[a.bufferView].byteOffset; for (let i = 0; i < a.count; i++) assert.equal(bin[o + i * 4] + bin[o + i * 4 + 1] + bin[o + i * 4 + 2] + bin[o + i * 4 + 3], 255, `${n} has a loose vertex`);

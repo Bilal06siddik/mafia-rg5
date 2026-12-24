@@ -85,3 +85,32 @@ export function visibleTo(entry, viewerId, role) {
   if (entry.vis === 'ROLE') return Boolean(role) && entry.role === role;
   return false;
 }
+
+/** Immediate left and right neighbor house numbers on a ring of `count` houses (1..count). */
+export function adjacentHouses(house, count) {
+  if (!Number.isInteger(house) || !Number.isInteger(count) || house < 1 || house > count || count < 2) return { left: null, right: null };
+  const left = house === 1 ? count : house - 1;
+  const right = count === 2 ? null : (house === count ? 1 : house + 1);
+  return { left, right };
+}
+
+/**
+ * Assigns dealt roles to player ids, giving players with a recent Civilian streak a higher
+ * (but never guaranteed) chance of receiving any non-Civilian role.
+ */
+export function assignRoles(ids, roleList, civStreak = new Map(), rng = Math.random) {
+  const specials = shuffle(roleList.filter((r) => r !== 'CIVILIAN'), rng);
+  const pool = [...ids];
+  const chosen = [];
+  while (chosen.length < specials.length && pool.length) {
+    const weights = pool.map((id) => 1 + (civStreak.get(id) || 0) * 2);
+    let r = rng() * weights.reduce((a, b) => a + b, 0);
+    let pick = pool.length - 1;
+    for (let i = 0; i < pool.length; i++) { r -= weights[i]; if (r <= 0) { pick = i; break; } }
+    chosen.push(pool.splice(pick, 1)[0]);
+  }
+  const map = new Map();
+  chosen.forEach((id, i) => map.set(id, specials[i]));
+  for (const id of pool) map.set(id, 'CIVILIAN');
+  return map;
+}

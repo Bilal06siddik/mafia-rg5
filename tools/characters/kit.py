@@ -324,8 +324,8 @@ def to_blender(d, name, arm):
 
 
 def write_glb(d, name, rig_glb, out):
-    """Put the new mesh on the untouched KayKit skeleton and animation data of rig_glb."""
-    raw = open(rig_glb, 'rb').read(); jl = struct.unpack_from('<I', raw, 12)[0]; J = json.loads(raw[20:20 + jl]); src = raw[28 + jl:]
+    """Put the new mesh on the untouched KayKit skeleton of rig_glb. The clips live in animations.glb, shared by every character."""
+    raw = open(rig_glb, 'rb').read(); jl = struct.unpack_from('<I', raw, 12)[0]; J = json.loads(raw[20:20 + jl]); src = raw[28 + jl:]; J.pop('animations', None)
     buf, views, accs = bytearray(), [], []
 
     def push(data, **acc):
@@ -342,8 +342,6 @@ def write_glb(d, name, rig_glb, out):
         return seen[i]
 
     skin = J['skins'][0]; skin['inverseBindMatrices'] = keep(skin['inverseBindMatrices'])
-    for an in J['animations']:
-        for s in an['samplers']: s['input'], s['output'] = keep(s['input']), keep(s['output'])
     # Drop the old meshes (and the weapons the game always hid); keep every other node.
     host = next(i for i, x in enumerate(J['nodes']) if 'skin' in x); parent = next(x for x in J['nodes'] if host in x.get('children', []))
     dead = {i for i, x in enumerate(J['nodes']) if 'mesh' in x}; order = [i for i in range(len(J['nodes'])) if i not in dead]; new = {o: k for k, o in enumerate(order)}
@@ -354,9 +352,6 @@ def write_glb(d, name, rig_glb, out):
             if not x['children']: del x['children']
     joints = [J['nodes'][j]['name'] for j in skin['joints']]; skin['joints'] = [new[j] for j in skin['joints']]
     if 'skeleton' in skin: skin['skeleton'] = new[skin['skeleton']]
-    for an in J['animations']:
-        an['channels'] = [c for c in an['channels'] if c['target']['node'] in new]
-        for c in an['channels']: c['target']['node'] = new[c['target']['node']]
     J['nodes'] = [J['nodes'][i] for i in order]; J['nodes'].append(dict(name=name + '_Model', mesh=0, skin=0)); J['nodes'][new[parent_i]].setdefault('children', []).append(len(J['nodes']) - 1)
     for s in J['scenes']: s['nodes'] = [new[i] for i in s['nodes'] if i in new]
     top = np.argsort(-d['w'], 1)[:, :4]; w = np.take_along_axis(d['w'], top, 1); w /= w.sum(1, keepdims=True); jmap = np.array([joints.index(b) for b in d['bones']]); ji = jmap[top]; ji[w == 0] = 0
