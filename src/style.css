@@ -217,7 +217,7 @@ body.show-help .corner-keys,body.show-help .role-chip,body.show-help #hud .locat
 .dead-badge strong{font:600 16px 'Cinzel';letter-spacing:.18em;color:#e27a68}.dead-badge span{font:12px 'DM Sans';color:#c9bfaa}
 body.show-help .dead-badge{opacity:0}
 
-.game-target-list{grid-template-columns:repeat(2,minmax(0,1fr))!important}.game-target{min-width:0;overflow-wrap:anywhere}
+.game-target-list{grid-template-columns:repeat(2,minmax(0,1fr))!important}.game-target{min-width:0;overflow-wrap:anywhere}.game-target em{display:block;margin-top:2px;font:500 10px 'DM Mono';letter-spacing:0;color:#d9ccaa}
 #confirmRoleBtn{position:sticky;bottom:-6px;background:#1c1a14!important;z-index:1;min-height:40px;flex-shrink:0}
 .results-card>.exit-row{position:sticky;bottom:0;background:#0d1312;padding:10px 0;z-index:1}
 #hud .bottom-hints span{white-space:nowrap;line-height:2.1}

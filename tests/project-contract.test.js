@@ -97,3 +97,9 @@ test('No code is switched off by a comment in the middle of a line', () => {
     readFileSync(resolve(root, f), 'utf8').split('\n').forEach((line, i) => { const m = /[;{}]\s*\/\/ (.*)$/.exec(line); if (m) assert.ok(!/[\w)\]]\s*=[^=>]|\w\(.*\);|;\s*\w+[.(]/.test(m[1]), `${f}:${i + 1} has code after a comment`); });
   assert.match(readFileSync(resolve(root, 'src/main.js'), 'utf8'), /^ localCharacter\.head\.visible=[^\n/]*localCharacter\.update\(dt,/m);
 });
+
+test('Mafia sees victim names over the houses, only while hunting, with the same key as the list', () => {
+  assert.match(client, /const on=isHunting\(\)&&!cine;for\(const l of huntLabels\)/);
+  assert.match(client, /addHuntLabel\(p\.id,p\.name,key,b\)/);
+  assert.doesNotMatch(client, /· HOUSE \$\{/);
+});

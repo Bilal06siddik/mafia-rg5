@@ -1,4 +1,4 @@
-# MAFIA RG5: full feature list (v0.17.2)
+# MAFIA RG5: full feature list (v0.17.3)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
@@ -44,6 +44,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 - When every holder of a role is dead, that role still gets a fake turn of random length with the normal countdown, so nobody can tell
 
 ## 4. Night details
+- During the Mafia turn, every possible victim's name floats over their house (seen through walls, only by the Mafia), with the same number as in the list. The list shows how far each house is
 - The Mafia picks a name (number keys or click) and that player's house lights up, only on their screen, with a marker and distance. Victims are visible asleep in bed
 - Sleeping players see closed eyelids and only hear the world
 - They hear footsteps, running and doors depending on distance; rain, storm and wind make footsteps harder to hear
