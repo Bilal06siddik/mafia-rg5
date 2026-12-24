@@ -11,6 +11,8 @@ function graph(ac) {
 }
 /** Where a sound should be plugged in: out(ac, 'effects' | 'ambience' | 'music'). */
 export const out = (ac, kind = 'effects') => graph(ac)[kind];
+/** The effects bus, heard from one side: -1 is left, 1 is right. */
+export function sided(ac, pan = 0) { const to = out(ac, 'effects'); if (!pan || !ac.createStereoPanner) return to; const p = ac.createStereoPanner(); p.pan.value = pan; p.connect(to); return p; }
 export const narratorLevel = () => Math.min(1, volume.narrator * volume.master);
 export function setVolume(k, v) {
   volume[k] = v; try { localStorage.setItem('rg5.vol.' + k, String(v)); } catch { /* private mode */ }

@@ -16,7 +16,7 @@ import './style.css';
 import { createMaterials, scaleBoxUV } from './art.js';
 import { createCharacter, wrapAngle, damp } from './avatar.js';
 import { HOUSE, WALL, BED, FURNITURE, TABLE_R, SEAT_R, SEAT_COUNT, wellSpot, houseAt } from '../shared/world.js';
-import { out as bus, updateAmbience, thunder } from './audio.js';
+import { out as bus, sided, updateAmbience, thunder } from './audio.js';
 import * as ui from './ui.js';
 
 const world = document.querySelector('#world');
@@ -323,11 +323,11 @@ function soundOccluded(from,to){const delta=to.clone().sub(from),distance=delta.
 function canSeeAtNight(at){const from=player.position,d=from.distanceTo(at);if(d>16)return false;const mine=houseAt(currentHouseCount,from.x,from.z);if(mine&&mine===houseAt(currentHouseCount,at.x,at.z))return true;
  const ray=new THREE.Ray(new THREE.Vector3(from.x,1,from.z),new THREE.Vector3(at.x-from.x,0,at.z-from.z).normalize()),hit=new THREE.Vector3();
  for(const c of colliders){if((c.height??3)<1.9)continue;const p=intersectCollider(ray,c,hit);if(p&&Math.hypot(p.x-from.x,p.z-from.z)<d-.3)return false;}return true;}
-function playFootstep(distance=0,sprinting=false,isCrouched=false,surface='GRASS',occluded=false){const ac=ensureAudio();if(!ac||!audioEnabled)return;const now=ac.currentTime,gain=ac.createGain(),osc=ac.createOscillator(),filter=ac.createBiquadFilter();osc.type='triangle';const base=surface==='STONE'?112:surface==='WOOD'?82:surface==='GRAVEL'?96:58;osc.frequency.setValueAtTime(base*(sprinting?1.2:1),now);osc.frequency.exponentialRampToValueAtTime(34,now+.09);filter.type='lowpass';filter.frequency.value=260;gain.gain.setValueAtTime(Math.max(.002,(isCrouched?.018:sprinting?.09:.055)/(1+distance*.22)*(occluded?.28:1)),now);gain.gain.exponentialRampToValueAtTime(.001,now+.11);osc.connect(filter);filter.connect(gain);gain.connect(bus(ac));osc.start(now);osc.stop(now+.12);}
-function playDoorSound(vol=1,slow=false){const ac=ensureAudio();if(!ac)return;const now=ac.currentTime,len=slow?1.1:.42;
+function playFootstep(distance=0,sprinting=false,isCrouched=false,surface='GRASS',occluded=false,pan=0){const ac=ensureAudio();if(!ac||!audioEnabled)return;const now=ac.currentTime,gain=ac.createGain(),osc=ac.createOscillator(),filter=ac.createBiquadFilter();osc.type='triangle';const base=surface==='STONE'?112:surface==='WOOD'?82:surface==='GRAVEL'?96:58;osc.frequency.setValueAtTime(base*(sprinting?1.2:1),now);osc.frequency.exponentialRampToValueAtTime(34,now+.09);filter.type='lowpass';filter.frequency.value=260;gain.gain.setValueAtTime(Math.max(.002,(isCrouched?.018:sprinting?.09:.055)/(1+distance*.22)*(occluded?.28:1)),now);gain.gain.exponentialRampToValueAtTime(.001,now+.11);osc.connect(filter);filter.connect(gain);gain.connect(sided(ac,pan));osc.start(now);osc.stop(now+.12);}
+function playDoorSound(vol=1,slow=false,pan=0){const ac=ensureAudio();if(!ac)return;const to=sided(ac,pan),now=ac.currentTime,len=slow?1.1:.42;
  const o=ac.createOscillator(),lfo=ac.createOscillator(),lg=ac.createGain(),bp=ac.createBiquadFilter(),g=ac.createGain();o.type='sawtooth';o.frequency.setValueAtTime(slow?150:210,now);o.frequency.linearRampToValueAtTime(slow?205:330,now+len*.6);o.frequency.linearRampToValueAtTime(slow?170:240,now+len);lfo.frequency.value=slow?17:31;lg.gain.value=38;lfo.connect(lg).connect(o.frequency);bp.type='bandpass';bp.frequency.value=950;bp.Q.value=3.5;
- g.gain.setValueAtTime(.0001,now);g.gain.linearRampToValueAtTime(.075*vol,now+.05);g.gain.exponentialRampToValueAtTime(.0001,now+len);o.connect(bp).connect(g).connect(bus(ac));o.start(now);lfo.start(now);o.stop(now+len+.05);lfo.stop(now+len+.05);
- if(!slow){const t=ac.createOscillator(),tg=ac.createGain();t.frequency.setValueAtTime(130,now+.02);t.frequency.exponentialRampToValueAtTime(46,now+.16);tg.gain.setValueAtTime(.22*vol,now+.02);tg.gain.exponentialRampToValueAtTime(.0001,now+.22);t.connect(tg).connect(bus(ac));t.start(now+.02);t.stop(now+.25);}}
+ g.gain.setValueAtTime(.0001,now);g.gain.linearRampToValueAtTime(.075*vol,now+.05);g.gain.exponentialRampToValueAtTime(.0001,now+len);o.connect(bp).connect(g).connect(to);o.start(now);lfo.start(now);o.stop(now+len+.05);lfo.stop(now+len+.05);
+ if(!slow){const t=ac.createOscillator(),tg=ac.createGain();t.frequency.setValueAtTime(130,now+.02);t.frequency.exponentialRampToValueAtTime(46,now+.16);tg.gain.setValueAtTime(.22*vol,now+.02);tg.gain.exponentialRampToValueAtTime(.0001,now+.22);t.connect(tg).connect(to);t.start(now+.02);t.stop(now+.25);}}
 const nightVals={fog:new THREE.Color(0x26343a),hemi:1.35,amb:.38,moon:1.5,flash:0,dark:false};
 const DAY={top:new THREE.Color(0x4f86c6),bottom:new THREE.Color(0xc9dbe0),fog:new THREE.Color(0xb9ccd2),sun:new THREE.Color(0xfff1d6),sky:new THREE.Color(0xcfe4ff)};
 const NIGHT={top:new THREE.Color(0x0b1622),bottom:new THREE.Color(0x3a4a4c),moon:new THREE.Color(0xd9e4dc),sky:new THREE.Color(0xd9e6e0)};
@@ -728,7 +728,7 @@ function renderGameState(state){
   privateRoleCard.classList.toggle('hidden',phase!=='ROLE_CONFIRMATION'||!myRole);
   const need=(phase==='ROLE_CONFIRMATION'&&!confirmed)||turn||(phase==='VOTING'&&me?.alive&&!actionWasSubmitted)||phase==='RESULTS'||(phase==='ROUND_COMPLETE'&&(lastVote||isRoomHost))||(isRoomHost&&phase==='LOBBY');drawChoice();
   gamePanel.classList.toggle('hidden',!started||!need);if(document.pointerLockElement&&needsCursor())document.exitPointerLock();}
- updateTableCards();ui.setView({state,role:myRole});ui.drawRoster(activeRoom,state,selfId);if(phase!=='LOBBY')ui.endTutorial();if(phase==='LOBBY')ui.hideResults();
+ drawReady();updateTableCards();ui.setView({state,role:myRole});ui.drawRoster(activeRoom,state,selfId);if(phase!=='LOBBY')ui.endTutorial();if(phase==='LOBBY')ui.hideResults();
 }
 const ROLE_TURN_TEXT={MAFIA:'The Mafia is awake…',DOCTOR:'The Doctor is awake…',DETECTIVE:'The Detective is awake…',BODYGUARD:'The Bodyguard is awake…'};
 // Each name shows its number key and its face. `id` is the player, or null for "skip".
@@ -754,6 +754,16 @@ function choiceKeys(e){
  if(/^(Numpad)?Enter$/.test(e.code)&&choice!==undefined&&!e.repeat){e.preventDefault();confirmChoice();return true;}
  return false;
 }
+// The vote starts early when every living person at the table is ready.
+const readyVoteBtn=document.querySelector('#readyVoteBtn');
+function drawReady(){
+ const st=latestGameState,on=started&&st?.phase==='DISCUSSION'&&isLocalAlive();readyVoteBtn.classList.toggle('hidden',!on);if(!on)return;
+ const ready=st.readyToVote||[],mine=ready.includes(selfId),people=st.players.filter(p=>p.alive&&p.connected!==false&&!activeRoom?.players?.find(x=>x.id===p.id)?.isBot).length;
+ readyVoteBtn.innerHTML='<kbd>Enter</kbd> ';readyVoteBtn.append(`${mine?'Ready ✓':'Ready to vote'} (${ready.length} of ${people})`);readyVoteBtn.classList.toggle('on',mine);readyVoteBtn.setAttribute('aria-pressed',mine);
+}
+function toggleReady(){socket.emit('readyToVote',!latestGameState?.readyToVote?.includes(selfId));}
+readyVoteBtn.addEventListener('click',toggleReady);
+function readyKey(e){if(!/^(Numpad)?Enter$/.test(e.code)||e.repeat||paused||ui.panelOpen()||readyVoteBtn.classList.contains('hidden'))return false;e.preventDefault();toggleReady();return true;}
 // The Mafia picks a name first: that player's house glows (only on this screen) and a marker leads there.
 let prey=null;
 function isHunting(){return ['MAFIA','DOCTOR','BODYGUARD'].includes(myRole)&&latestGameState?.phase==='NIGHT_ACTIONS'&&latestGameState.nightTurn===myRole&&!isSleeping&&!actionWasSubmitted&&isLocalAlive()&&(activeRoom?.game?.settings||latestGameState?.settings||{}).infiltration!==false;}
@@ -943,7 +953,11 @@ socket.on('journalExpired',()=>ui.expireEvidence());
 socket.on('actionRejected',data=>{actionWasSubmitted=Boolean(data?.submitted);if(latestGameState)renderGameState(latestGameState);showToast(data?.message||'Action rejected.');});
 socket.on('privateHome',data=>{homeHouse=data.house;myBedPosition=data.bed;refreshPlaques();});
 let heardText='',heardUntil=0;
-socket.on('nightSound',d=>{const near=Math.max(0,1-(d.distance||8)/36);if(d.kind==='DOOR'){playDoorSound(.4+near);heardText=near>.8?'A door creaks open… very close.':'A door creaks somewhere outside.';}else{playFootstep((d.distance||6)*.35,d.kind==='RUN',false,'GRAVEL',d.distance>8);heardText=d.kind==='RUN'?'Someone is running outside!':near>.84?'Footsteps… right next to you.':'You hear footsteps outside.';}heardUntil=performance.now()+3500;});
+socket.on('nightSound',d=>{
+ const near=Math.max(0,1-(d.distance||8)/36),pan={left:-.85,right:.85}[d.side]||0,from={left:' To your left.',right:' To your right.',behind:' Behind you.',ahead:' Beyond the wall in front of you.'}[d.side]||'';
+ if(d.kind==='DOOR'){playDoorSound(.4+near,false,pan);heardText=near>.8?'A door creaks open… very close.':'A door creaks somewhere outside.';}
+ else{playFootstep((d.distance||6)*.35,d.kind==='RUN',false,'GRAVEL',d.distance>8,pan);heardText=d.kind==='RUN'?'Someone is running outside!':near>.84?'Footsteps… very close.':'You hear footsteps outside.';}
+ heardText+=from;heardUntil=performance.now()+3500;});
 socket.on('privateEvidence',addEvidence);
 socket.on('weatherChanged',data=>{setWeather(data.weather);showToast(`Weather: ${String(data.weather).toLowerCase()}`);});
 socket.on('environmentEvent',data=>{showToast(data.message||data.type);});
@@ -1004,7 +1018,7 @@ document.querySelector('#pauseBtn').addEventListener('click',pause);
 let ownUnlock=false,pausedAt=0;{const free=document.exitPointerLock?.bind(document);document.exitPointerLock=()=>{if(document.pointerLockElement)ownUnlock=true;free?.();};}
 function pause(){if(!started)return;paused=!paused;pausedAt=performance.now();if(paused)dockHostControls(true);document.querySelector('#pausePanel').classList.toggle('hidden',!paused);if(paused&&document.pointerLockElement)document.exitPointerLock();else if(!paused)requestMouseLock();}
 renderer.domElement.addEventListener('click',()=>{if(started&&!paused&&!document.pointerLockElement)requestMouseLock();});
-window.addEventListener('keydown',e=>{if(/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName)&&e.code!=='Escape')return;if(['Tab','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ControlLeft','ControlRight','AltLeft','AltRight'].includes(e.code)&&started&&!paused&&!ui.panelOpen())e.preventDefault();if(e.repeat&&['KeyE','KeyV','KeyF','Escape'].includes(e.code))return;keys[e.code]=true;if(e.code==='Escape'){if(ui.closeTop()){pausedAt=performance.now();return;}if(document.body.classList.contains('show-help')){document.body.classList.remove('show-help');return;}if(started&&(!paused||performance.now()-pausedAt>400))pause();}if(e.code==='KeyE'&&started&&!paused&&!isSleeping)pressInteract();if(started&&e.code==='KeyH'&&!e.repeat)document.body.classList.toggle('show-help');if(started&&e.code==='KeyN'&&!e.repeat){toggleJournal();}if(started&&e.code==='KeyT'&&!paused&&!isSleeping&&!e.repeat){e.preventDefault();toggleChat();}if(e.code==='KeyB'&&!e.repeat)openWheel();if(e.code==='KeyV'&&started&&!isSleeping){firstPerson=!firstPerson;head.visible=!firstPerson;showToast(firstPerson?'First person':'Third person');}if(e.code==='KeyC'&&!isSleeping){crouched=true;}if(e.code==='KeyF'&&started&&!isSleeping){lanternOn=!lanternOn;lantern.visible=lanternOn;lanternGlow.visible=lanternOn;showToast(`Lantern ${lanternOn?'on':'off'}`);}if(e.code==='KeyR'&&started&&activeRoom&&isLocalAlive()&&!isSleeping)socket.emit('inspectNearbyEvidence');if(e.code==='Tab'&&started&&!paused&&!ui.panelOpen()){e.preventDefault();if(document.pointerLockElement)document.exitPointerLock();else if(!paused)requestMouseLock();}if(started&&choiceKeys(e))return;if(started&&activeRoom&&isLocalAlive()&&!isSleeping&&['Digit1','Digit2','Digit3','Digit4'].includes(e.code)){const gesture=({'Digit1':'WAVE','Digit2':'POINT','Digit3':'RAISE_HAND','Digit4':'SHRUG'})[e.code];socket.emit('playerGesture',{gesture});}});
+window.addEventListener('keydown',e=>{if(/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName)&&e.code!=='Escape')return;if(['Tab','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ControlLeft','ControlRight','AltLeft','AltRight'].includes(e.code)&&started&&!paused&&!ui.panelOpen())e.preventDefault();if(e.repeat&&['KeyE','KeyV','KeyF','Escape'].includes(e.code))return;keys[e.code]=true;if(e.code==='Escape'){if(ui.closeTop()){pausedAt=performance.now();return;}if(document.body.classList.contains('show-help')){document.body.classList.remove('show-help');return;}if(started&&(!paused||performance.now()-pausedAt>400))pause();}if(e.code==='KeyE'&&started&&!paused&&!isSleeping)pressInteract();if(started&&e.code==='KeyH'&&!e.repeat)document.body.classList.toggle('show-help');if(started&&e.code==='KeyN'&&!e.repeat){toggleJournal();}if(started&&e.code==='KeyT'&&!paused&&!isSleeping&&!e.repeat){e.preventDefault();toggleChat();}if(e.code==='KeyB'&&!e.repeat)openWheel();if(e.code==='KeyV'&&started&&!isSleeping){firstPerson=!firstPerson;head.visible=!firstPerson;showToast(firstPerson?'First person':'Third person');}if(e.code==='KeyC'&&!isSleeping){crouched=true;}if(e.code==='KeyF'&&started&&!isSleeping){lanternOn=!lanternOn;lantern.visible=lanternOn;lanternGlow.visible=lanternOn;showToast(`Lantern ${lanternOn?'on':'off'}`);}if(e.code==='KeyR'&&started&&activeRoom&&isLocalAlive()&&!isSleeping)socket.emit('inspectNearbyEvidence');if(e.code==='Tab'&&started&&!paused&&!ui.panelOpen()){e.preventDefault();if(document.pointerLockElement)document.exitPointerLock();else if(!paused)requestMouseLock();}if(started&&(readyKey(e)||choiceKeys(e)))return;if(started&&activeRoom&&isLocalAlive()&&!isSleeping&&['Digit1','Digit2','Digit3','Digit4'].includes(e.code)){const gesture=({'Digit1':'WAVE','Digit2':'POINT','Digit3':'RAISE_HAND','Digit4':'SHRUG'})[e.code];socket.emit('playerGesture',{gesture});}});
 window.addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='KeyE')releaseInteract();if(e.code==='KeyB')closeWheel(true);if(e.code==='KeyC'){crouched=false;}});
 window.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;crouched=false;doorHold=null;closeWheel(false);});
 window.addEventListener('mousemove',e=>{if(wheelOpen){aimWheel(e);return;}if(document.pointerLockElement===renderer.domElement&&!paused&&!isSleeping&&!cine){yaw-=e.movementX*mouseSensitivity;pitch=Math.max(-1.25,Math.min(1.1,pitch-e.movementY*mouseSensitivity));}});

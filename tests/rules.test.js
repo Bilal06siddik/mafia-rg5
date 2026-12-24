@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { adjacentHouses, assignRoles, buildRoles, mafiaCount, nightChoiceError, resolveMafiaTarget, resolveNight, tallyVotes, visibleTo, winnerOf } from '../server/rules.js';
+import { adjacentHouses, assignRoles, buildRoles, soundSide, mafiaCount, nightChoiceError, resolveMafiaTarget, resolveNight, tallyVotes, visibleTo, winnerOf } from '../server/rules.js';
 import { canWalk, houseAt, houseOrigin, toLocal, toWorld, wellSpot, FURNITURE, HOUSE } from '../shared/world.js';
 import { chooseNight, chooseVote, newBrain, sawOpenDoor, sawPlayerAtHouse } from '../server/botbrain.js';
 
@@ -93,4 +93,12 @@ test('Civilian streak increases chance of getting a special role without making 
 test('Night turn length tells nothing about dead roles or how far the Mafia walked', async () => {
   const { turnFloor } = await import('../server/rules.js'); const many = (...a) => Array.from({ length: 4000 }, () => turnFloor(...a)); const alive = many('DOCTOR', true, 45), dead = many('DOCTOR', false, 45), walk = many('MAFIA', true, 45);
   assert.ok(Math.min(...alive) >= 6 && Math.max(...alive) <= 14); assert.ok(dead.filter((s) => s <= 14).length > 2000); assert.ok(Math.min(...walk) >= 33.7 && Math.max(...walk) <= 45); assert.ok(many('MAFIA', true, 45, false).every((s) => s <= 14));
+});
+test('A night sound comes from the side a sleeper would hear it on', () => {
+  const at = (x, z, yaw = 0) => soundSide({ x: 5, z: 5 }, yaw, { x: 5 + x, z: 5 + z }); // yaw 0 looks toward -z, so +x is on the right
+  assert.equal(at(3, 0), 'right'); assert.equal(at(-3, 0), 'left'); assert.equal(at(0, -3), 'ahead'); assert.equal(at(0, 3), 'behind');
+  assert.equal(at(3, 0, Math.PI), 'left'); assert.equal(at(0, 3, Math.PI), 'ahead'); assert.equal(at(0, -3, Math.PI / 2), 'right');
+});
+test('In bed, the next house number is on the left and the previous one on the right, as the journal says', () => {
+  for (const n of [6, 9, 12]) for (let h = 1; h <= n; h++) { const bed = toWorld(h, n, -2, -1.5), yaw = (h - 1) * Math.PI * 2 / n - Math.PI, nb = adjacentHouses(h, n); assert.equal(soundSide(bed, yaw, houseOrigin(nb.right, n)), 'left'); assert.equal(soundSide(bed, yaw, houseOrigin(nb.left, n)), 'right'); }
 });

@@ -63,7 +63,7 @@ test('A. Mafia wins after enough kills; results, history and stats are correct',
   assert.equal(r.winner, 'MAFIA'); assert.equal(r.kills.length, 2); assert.equal(r.players.length, 6); assert.equal(r.players[0].won, true); m.close();
 });
 test('B. Village wins by voting out the Mafia, and the last vote is still announced', async () => {
-  const m = await match(six); await m.night({ MAFIA: 3, DOCTOR: 3 }); assert.equal(m.alive().length, 6, 'Doctor save'); assert.equal(m.cs[0].got('morningResult')[0].nobodyDied, true);
+  const m = await match(six); await m.night({ MAFIA: 3, DOCTOR: 3 }); assert.equal(m.alive().length, 6, 'Doctor save'); await m.cs[0].until((c) => c.got('morningResult').length); assert.equal(m.cs[0].got('morningResult')[0].nobodyDied, true);
   await m.vote({ 0: 1, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }); assert.equal(m.cs[1].got('voteResult')[0].final, true); await m.cs[0].until((c) => c.results); assert.equal(m.cs[0].results.winner, 'TOWN'); assert.equal(m.cs[0].results.doctorSaves, 1); m.close();
 });
 test('C. Two Mafia disagree: exactly one of the picks dies; teammates see each other\'s pick, others do not', async () => {
@@ -188,7 +188,7 @@ test('S. Doctor, Detective and Bodyguard walk freely at night, leave doors open 
   await m.night({}, async (r) => { const c = m.cs[walkers[r]]; if (!c) return; const h = c.home.house, go = async (x, z) => { c.s.emit('playerMove', { position: { ...toWorld(h, n, x, z), y: 0 }, moving: true }); await wait(120); };
     const doors = () => m.cs.flatMap((x) => x.got('nightSound').filter((s) => s.kind === 'DOOR')).length, before = doors(); await go(0, 1.5); c.s.emit('doorState', { house: h, open: true, quiet: true }); await wait(60); assert.equal(doors(), before, `${r}: holding E is silent`);
     c.s.emit('doorState', { house: h, open: false }); await wait(60); assert.ok(doors() > before, `${r}: a normal door is heard`); c.s.emit('doorState', { house: h, open: true }); for (const z of [3, 4.5, 6, 7.5]) await go(0, z); assert.equal(c.got('positionCorrection').length, 0, `${r} was held back`); spot[r] = h; });
-  assert.equal(Object.keys(spot).length, 3); const view = m.cs[5]; for (const h of Object.values(spot)) assert.equal(view.room.doors[h], true, 'the door is still open at dawn');
+  assert.equal(Object.keys(spot).length, 3); const view = m.cs[5]; await view.until((c) => c.room.game.phase === 'MORNING' && c.got('dawnClues').length); for (const h of Object.values(spot)) assert.equal(view.room.doors[h], true, 'the door is still open at dawn');
   assert.ok(view.got('dawnClues')[0].footprints.length >= 3); assert.ok(m.cs.every((c) => c.st.players.find((p) => p.id === c.id).alive)); m.close();
 });
 
@@ -221,5 +221,17 @@ test('U. Hidden night turns, Doctor porch visit, Detective-last 3D trails, and a
   assert.ok(det.got('detectiveTrails').length === 1 && det.got('detectiveTrails')[0].footprints.length > 0, 'Detective received 3D night trails');
   for (const c of m.cs) if (c !== det) assert.equal(c.got('detectiveTrails').length, 0, `${c.name} must not receive detectiveTrails`);
   for (const c of m.cs) for (const e of c.journal.values()) if (e.source === 'heard') assert.doesNotMatch(e.clue, /mafia|doctor|detective|bodyguard/i, 'heard clues must not reveal roles');
+  m.close();
+});
+test('V. Sleepers hear which side a sound comes from; the vote opens early when everyone is ready', async () => {
+  const m = await match(six, { infiltration: true, nightSeconds: 3, discussionSeconds: 8 }, { QA_NO_SPEEDCHECK: '1' }), c = m.cs[3];
+  await m.night({}, async (r) => {
+    if (r !== 'MAFIA') return; const w = m.cs[0], h = w.home.house, p = toWorld(h, 6, 0, HOUSE.D / 2 - .9);
+    w.s.emit('playerMove', { position: { x: p.x, y: 0, z: p.z }, yaw: 0, facing: 0, moving: true }); await wait(80); w.s.emit('doorState', { house: h, open: true }); await wait(80);
+  });
+  const doors = [1, 2, 3, 4, 5].flatMap((i) => m.cs[i].got('nightSound')); assert.ok(doors.length); assert.ok(doors.every((s) => ['left', 'right', 'ahead', 'behind'].includes(s.side) && Object.keys(s).length === 3));
+  await c.until((x) => x.st.phase === 'DISCUSSION'); const t = Date.now(); m.cs.slice(0, 5).forEach((x) => x.s.emit('readyToVote', true)); m.cs[1].s.emit('readyToVote', false); await wait(300);
+  assert.equal(c.st.phase, 'DISCUSSION', 'one person can keep talking'); assert.equal(c.st.readyToVote.length, 4);
+  m.cs[1].s.emit('readyToVote', true); m.cs[5].s.close(); await c.until((x) => x.st.phase === 'VOTING'); assert.ok(Date.now() - t < 4000, 'someone who lost connection does not hold it up');
   m.close();
 });

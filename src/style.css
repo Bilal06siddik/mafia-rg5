@@ -257,3 +257,5 @@ body.reduce-motion * { animation-duration: .01s !important; } body.reduce-motion
 @media (max-height: 700px) {
   body:is([data-phase=VOTING], [data-phase=ROUND_COMPLETE]) .game-panel { top: 92px; max-height: calc(100vh - 100px); padding: 14px 20px 18px; } body[data-phase=VOTING] .game-target { min-height: 50px; font-size: 15px; } body[data-phase=VOTING] .game-target .face { width: 34px; height: 34px; } body[data-phase=VOTING] :is(.game-target.wide, .confirm-choice) { min-height: 42px; }
   .menu-box { gap: 7px; } .menu-box .logo { font-size: 52px; margin-bottom: 4px; } .char { height: 80px; } }
+
+.ready-vote { position: absolute; z-index: 4; top: 98px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border: 3px solid transparent; border-radius: 12px; background: #1d2233e6; font-size: 16px; font-weight: 800; pointer-events: auto; } .ready-vote.on { border-color: var(--go); }
