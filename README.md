@@ -26,7 +26,7 @@ Only the host needs the files. Friends open a link in Chrome or Edge.
 
 - **Same Wi-Fi:** the start window prints an address such as `http://192.168.1.20:3001`. Send that. If Windows Firewall asks, allow Node.js on private networks.
 - **Over the internet:** run a tunnel to port 3001 while the game is running, then send the https link it prints. For example, with Cloudflare's free tool: `cloudflared tunnel --url http://localhost:3001`. Anyone with the link can reach your game, so share it only with friends and close it when you finish.
-- **One permanent link, free, without your PC:** follow `ONLINE.md` (Cloudflare or Render).
+- **One permanent link, free, without your PC:** follow `ONLINE.md` (Render).
 - **On a server or VPS:** `npm install && npm run build && npm start`. Set `PORT` to change the port.
 
 Create a room, send the 6-character code, add bots if you are fewer than 6, and start.
@@ -44,7 +44,6 @@ Create a room, send the 6-character code, add bots if you are fewer than 6, and 
 ```bash
 npm run dev        # live reload at http://localhost:5173
 npm test           # unit, contract and full-match tests (about 3 minutes)
-npm run test:cf    # the full matches again, on Cloudflare's runtime
 npm run test:mp    # movement, seat and door checks; start `npm run server` first
 npm run test:app   # opens the desktop app, hosts a game and joins one; run `npm run build` first
 npm run balance    # win rates of thousands of bot matches
@@ -54,7 +53,6 @@ npm run balance    # win rates of thousands of bot matches
 | `server/game.js` | Rooms, phases, timers, bots walking, everything sent to players |
 | `server/host.js`, `server.js` | Normal host: web server and Socket.IO |
 | `desktop/`, `src/desktop.js` | Desktop app: window, hosting inside the app, choice of server |
-| `cloudflare/` | Cloudflare host: the same game in a Durable Object |
 | `server/rules.js` | Pure rules: roles, night result, votes, victory |
 | `server/botbrain.js` | How bots decide |
 | `shared/world.js` | House, wall, door and furniture geometry, used by both sides |
