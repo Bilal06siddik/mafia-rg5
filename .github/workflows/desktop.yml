@@ -29,12 +29,16 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
         with: { path: "~/.cargo/registry\nsrc-tauri/target", key: "desktop-${{ matrix.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}" }
+        id: cache
       - run: npm ci
       - name: Build the app with the check inside
         run: npx tauri build --debug --no-bundle --features check
         env: { VITE_CHECK: '1' }
+      - uses: actions/cache/save@v5
+        if: steps.cache.outputs.cache-hit != 'true'
+        with: { path: "~/.cargo/registry\nsrc-tauri/target", key: "desktop-${{ matrix.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}" }
       - name: Play through hosting and joining (Windows)
         if: runner.os == 'Windows'
         timeout-minutes: 5
@@ -50,8 +54,12 @@ jobs:
         run: |
           brew install cliclick
           src-tauri/target/debug/mafia-rg5 > check.log 2>&1 & app=$!
+          (sleep 40; screencapture -x screen.png) &
           while kill -0 $app 2>/dev/null; do cliclick -e 200 c:500,400 m:+7,+3 m:+5,+2 || true; sleep 1; done
           code=0; wait $app || code=$?; cat check.log; exit $code
+      - uses: actions/upload-artifact@v7
+        if: failure() && runner.os == 'macOS'
+        with: { name: screen, path: screen.png }
       - name: Add both Mac chips
         if: runner.os == 'macOS'
         run: rustup target add x86_64-apple-darwin aarch64-apple-darwin

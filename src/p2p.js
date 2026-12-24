@@ -37,7 +37,7 @@ export async function answerInvite(invite) {
 
 /** The game server inside this app. connect() gives a new connection to it, shaped like a data channel. */
 export function startHost() {
-  const worker = new Worker(new URL('./host.worker.js', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./host.worker.js', import.meta.url), { type: 'module' }); worker.onerror = (e) => console.warn(`the game server stopped: ${e.message}`);
   return { connect() {
     const { port1, port2 } = new MessageChannel(), pipe = new EventTarget(); let open = true; worker.postMessage(null, [port2]);
     const end = () => { if (open) { open = false; pipe.dispatchEvent(new Event('close')); } };

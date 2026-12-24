@@ -11,12 +11,13 @@
   // A friend that speaks the game's protocol by hand over a direct connection made with `reach`.
   const join = async (name, code, channel) => {
     let mine = false; channel.onmessage = ({ data }) => { if (data[0] === '0') channel.send('40'); else if (data.startsWith('40')) channel.send(`421${JSON.stringify(['joinRoom', { name, code, resumeToken: `app-check-token-${name}-0000000000` }])}`); else if (data === '2') channel.send('3'); else if (data.startsWith('431')) mine = JSON.parse(data.slice(3))[0]; };
-    await until(`${name} joins`, () => mine); if (!mine.ok) throw new Error(mine.error); await until(`${name} in the lobby`, () => $('#lobbyPlayers').textContent.includes(name)); channel.close();
+    await until(`${name} joins`, () => mine); if (!mine.ok) throw new Error(mine.error); await until(`${name} in the lobby`, () => $('#lobbyPlayers').textContent.includes(name)); // the connection stays open, so the friend plays along
   };
   // The workflow clicks the screen all the time (needed for the mouse lock at the end). Until then real clicks must not press buttons.
   let clicks = false; for (const kind of ['mousedown', 'mouseup', 'click', 'pointerdown', 'pointerup']) addEventListener(kind, (e) => { if (e.isTrusted && !clicks) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   try {
     say(navigator.userAgent);
+    const gl = document.createElement('canvas').getContext('webgl2'); say(`3D: ${gl ? gl.getParameter(gl.RENDERER) : 'not available on this machine'}`);
     await until('the game inside the app', () => $('#networkStatus').textContent === 'Ready', 60000); say('the game starts');
     $('#username').value = 'Host'; $('#createRoomBtn').click();
     const code = await until('a room', () => /^[A-Z0-9]{6}$/.exec($('#roomCodeDisplay').textContent)?.[0]); say(`hosting ${code}`);
@@ -32,5 +33,11 @@
     await until('the mouse lock', () => document.pointerLockElement, 30000); say('the mouse lock works');
     let moved = 0; addEventListener('mousemove', (e) => { moved += Math.abs(e.movementX) + Math.abs(e.movementY); }); await until('mouse movement', () => moved > 0, 15000); say('looking around works');
     done(true);
-  } catch (e) { say(`failed: ${e.message}`); done(false); }
+  } catch (e) {
+    say(`failed: ${e.message}`); say(`page: ${document.readyState}, visible: ${document.visibilityState}, loading screen: ${!$('#loading')?.classList.contains('hidden')}, picture: ${Boolean($('#world canvas'))}`);
+    for (const { name, responseStatus, duration } of performance.getEntriesByType('resource')) say(`  ${responseStatus} ${Math.round(duration)} ms ${name}`);
+    await import(document.querySelector('script[type=module]').src).then(() => say('the page script runs'), (x) => say(`the page script fails: ${x?.stack || x}`));
+    await new Promise((r) => { try { const w = new Worker(performance.getEntriesByType('resource').find((x) => /host\.worker/.test(x.name))?.name || '/none.js', { type: 'module' }); w.onerror = (x) => { say(`worker error: ${x.message}`); r(); }; const c = new MessageChannel(); c.port1.onmessage = () => { say('the worker answers'); r(); }; w.postMessage(null, [c.port2]); setTimeout(r, 5000); } catch (x) { say(`no worker: ${x}`); r(); } });
+ done(false);
+  }
 })();
