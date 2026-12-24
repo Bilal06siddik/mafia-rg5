@@ -1,7 +1,8 @@
 # Art credits (all CC0 / public domain — free for any use)
 
 - **Houses** (walls, roofs, doors, windows, shutters, chimneys, borders): *Medieval Village MegaKit* by **Quaternius** — https://quaternius.itch.io/medieval-village-megakit
-- **Characters + animations**: *KayKit Character Pack: Adventurers* by **Kay Lousberg** — https://kaylousberg.itch.io/kaykit-adventurers
+- **Characters**: original models made in Blender for this game (`tools/characters`).
+- **Character skeleton + animations**: *KayKit Character Pack: Adventurers* by **Kay Lousberg** — https://kaylousberg.itch.io/kaykit-adventurers
 - **Furniture** (beds, chairs, tables, lamps, rugs, cabinets): *KayKit Furniture Bits* by **Kay Lousberg**
 - **Trees, rocks, barrels, crates, well**: *KayKit Medieval Hexagon Pack* by **Kay Lousberg**
 
