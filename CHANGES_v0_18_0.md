@@ -13,9 +13,12 @@
 **In the match**
 - Votes and night choices need two steps: pick a name, then confirm. Number keys pick, Enter confirms.
 - After a vote everyone sees who voted for whom.
+- The vote and its result are a large window in the middle of the screen.
 - A list shows who is alive during the discussion and the vote.
 - Mafia members keep seeing their teammates' names beside their role.
 - The sleep screen shows the time left and makes sounds you hear easier to notice.
 - The camera sits higher, and indoors your own hat no longer blocks the view.
+
+- On a slow computer the Esc menu no longer opens by itself when the game frees the mouse.
 
 The rules and the server did not change.
