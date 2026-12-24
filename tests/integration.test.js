@@ -1,4 +1,4 @@
-// Plays real matches: a real server process and real Socket.IO clients. SERVER=tests/cf-server.mjs runs the same matches on Cloudflare's runtime. Roles are fixed and timers shortened with NODE_ENV=test.
+// Plays real matches: a real server process and real Socket.IO clients. Roles are fixed and timers shortened with NODE_ENV=test.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -9,7 +9,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const procs = []; after(() => procs.forEach((p) => p.kill()));
 let nextPort = Number(process.env.TEST_PORT) || 3400 + Math.floor(Math.random() * 300);
 async function server(roles, env = {}) {
-  const port = nextPort++, p = spawn(process.execPath, [process.env.SERVER || 'server.js'], { env: { ...process.env, NODE_ENV: 'test', PORT: port, TEST_ROLES: roles.join(','), MIN_PLAYERS: '4', TEST_GRACE: '1500', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const port = nextPort++, p = spawn(process.execPath, ['server.js'], { env: { ...process.env, NODE_ENV: 'test', PORT: port, TEST_ROLES: roles.join(','), MIN_PLAYERS: '4', TEST_GRACE: '1500', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   procs.push(p); p.errors = ''; p.stderr.on('data', (d) => p.errors += d); await new Promise((r) => p.stdout.once('data', r)); return { port, p };
 }
 class Client {
