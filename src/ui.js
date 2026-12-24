@@ -21,7 +21,7 @@ export function roleGuide(role, s = {}) {
     DETECTIVE: { goal: 'Get every Mafia member voted out.', night: walk ? 'You wake last. Step outside to see glowing 3D trails from everyone who walked upright tonight, then return to bed (E).' : 'Choose one player. You learn at once whether they are Mafia.', tips: walk ? ['All trails glow the same color—you see where people walked, not who they are.', 'Crouching hides trails, and anyone can claim to be the Detective at the table.', 'Remember who lives in which house during dusk and morning.'] : ['Only you see the result. It is kept in your journal.', s.jester && 'The Jester shows up as "not Mafia".', 'Claiming your role makes you a target.'].filter(Boolean) },
     BODYGUARD: { goal: 'Get every Mafia member voted out.', night: walk ? 'Walk to another player\'s front porch and press E to guard them, then return to bed.' : 'Choose another player to guard. You cannot guard yourself.', tips: ['Your guard blocks the attack and you both survive.', 'You are not told whether you saved someone.'] },
     JESTER: { goal: 'Get yourself voted out at the table. You win alone.', night: 'You have no night ability. Sleep and listen to your neighbors.', tips: ['Being killed at night does not count.', 'Look suspicious, or counter-claim Detective to draw votes.'] },
-    CIVILIAN: { goal: 'Get every Mafia member voted out.', night: 'You have no night ability. Lie still and listen for doors and footsteps at your left and right neighbors\' houses.', tips: [s.evidence !== false && 'Compare what you heard from adjacent houses with the rest of the table.', s.evidence !== false && 'In the morning, press R near open doors, footprints and beds.', 'Compare what people say with who voted for whom.'].filter(Boolean) },
+    CIVILIAN: { goal: 'Get every Mafia member voted out.', night: 'You have no night ability. Listen for doors and footsteps at your left and right neighbors\' houses.', tips: [s.evidence !== false && 'Compare what you heard from adjacent houses with the rest of the table.', s.evidence !== false && 'In the morning, press R near open doors, footprints and beds.', 'Compare what people say with who voted for whom.'].filter(Boolean) },
   }[role];
 }
 function guideBlock(role, s, compact) {
@@ -169,7 +169,7 @@ export function drawRoster(room, state, selfId) {
   const box = $('#roster'), on = Boolean(room) && ['DISCUSSION', 'VOTING', 'ROUND_COMPLETE'].includes(state?.phase); box.classList.toggle('hidden', !on); if (!on) return;
   const alive = new Map((state.players || []).map((p) => [p.id, p.alive])), list = room.players.filter((p) => !p.spectator && alive.has(p.id)), living = list.filter((p) => alive.get(p.id)).length;
   box.innerHTML = ''; box.append(el('strong', '', `${living} alive`));
-  for (const p of [...list].sort((a, b) => alive.get(b.id) - alive.get(a.id))) { const row = el('div', alive.get(p.id) ? '' : 'out'); row.append(portrait(p), el('span', '', p.name + (p.id === selfId ? ' (you)' : ''))); if (!alive.get(p.id)) row.append(el('em', '', 'out')); else if (p.connected === false) row.append(el('em', '', 'away')); box.append(row); }
+  for (const p of [...list].sort((a, b) => alive.get(b.id) - alive.get(a.id))) { const row = el('div', alive.get(p.id) ? '' : 'out'); row.append(portrait(p), el('span', '', p.name + (p.id === selfId ? ' (you)' : ''))); if (!alive.get(p.id)) row.append(el('em', '', 'out')); else if (p.connected === false) row.append(el('em', '', 'away')); else if (state.readyToVote?.includes(p.id)) row.append(el('em', '', 'ready')); box.append(row); }
 }
 /** The verdict: every name that got votes, and who gave them. */
 export function drawVoteOutcome(v) {
@@ -200,9 +200,9 @@ const STEPS = [
   ['Find the Mafia', 'Someone at the table is Mafia. The village wins by voting them out. The Mafia wins when they are no longer outnumbered. Talk to your friends on a normal call, because the game has no voice chat.'],
   ['Moving around', 'WASD to walk, mouse to look, Shift to run, C to crouch. E uses whatever you look at. Press H at any time to see all the keys.'],
   ['Go home to sleep', 'In the evening, follow the marker to the house with your name on it. Tap E to open the door. Hold E to open it slowly and quietly. Then press E at your bed.'],
-  ['The night', 'The narrator wakes one role at a time. If it is not you, your eyes are closed, but you can still hear doors and footsteps.'],
+  ['The night', 'One role wakes at a time, in secret. If it is not you, your eyes are closed, but you can still hear doors and footsteps, and which side they come from.'],
   ['The morning', 'Walk to the table and sit down with E. On the way, press R near open doors, footprints and beds to find clues. Your journal is on N, where you can also share a clue with everyone.'],
-  ['The vote', 'Discuss, then pick a name and confirm it, or skip. A confirmed vote cannot be changed. A tie means nobody goes. After the vote, everyone sees who voted for whom.'],
+  ['The vote', 'Discuss. When everyone presses Enter, the vote starts early. Then pick a name and confirm it, or skip. A confirmed vote cannot be changed. A tie means nobody goes. After the vote, everyone sees who voted for whom.'],
 ];
 let step = 0;
 export function tutorial(force) { if (!force && store.get('tutorial', '') === 'done') return; step = 0; drawStep(); $('#tutorialPanel').classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock(); }

@@ -78,6 +78,16 @@ export function nightChoiceError({ role, turnRole, actorId, targetId, alive, rol
   return null;
 }
 
+/**
+ * Which side of the bed a sound came from: 'left', 'right', 'behind' or 'ahead'. `yaw` is the way the sleeper looks (camera convention).
+ * Only four answers exist, so it hints at a direction without pointing at a house.
+ */
+export function soundSide(ear, yaw, source) {
+  const dx = source.x - ear.x, dz = source.z - ear.z, d = Math.hypot(dx, dz) || 1, right = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d;
+  if (Math.abs(right) > .38) return right > 0 ? 'right' : 'left';
+  return -Math.sin(yaw) * dx - Math.cos(yaw) * dz > 0 ? 'ahead' : 'behind';
+}
+
 /** Match log entries carry a visibility: PUBLIC, PLAYER (to: id), ROLE (role) or SERVER. */
 export function visibleTo(entry, viewerId, role) {
   if (entry.vis === 'PUBLIC') return true;
