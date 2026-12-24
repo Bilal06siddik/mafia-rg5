@@ -6,7 +6,7 @@ let root, lidTop, lidBot, blurEl, subtitle, shade, flash, deathText, lid = 0;
 export function initFx() {
   root = document.createElement('div'); root.id = 'fxLayer';
   root.innerHTML = `<div id="wakeBlur"></div><div class="lid top"></div><div class="lid bottom"></div>
-    <div id="deathShade"></div><div id="deathFlash"></div><div id="deathText"><small>THE NIGHT TOOK YOU</small><strong>You were killed</strong><span>You are now a spectator. Watch, but keep the secret.</span></div>
+    <div id="deathShade"></div><div id="deathFlash"></div><div id="deathText"><strong>You were killed</strong><span>You can keep watching, but don't tell the others what you see.</span></div>
     <div id="subtitle"></div>`;
   document.querySelector('#app').appendChild(root);
   lidTop = root.querySelector('.lid.top'); lidBot = root.querySelector('.lid.bottom'); blurEl = root.querySelector('#wakeBlur');

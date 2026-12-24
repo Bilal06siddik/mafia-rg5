@@ -3,94 +3,92 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#090d0d" />
-  <title>MAFIA RG5 — Ragala Group 5</title>
+  <meta name="theme-color" content="#1d2233" />
+  <title>Mafia RG5</title>
 </head>
 <body>
   <div id="app">
     <div id="world"></div>
     <div class="vignette"></div>
-    <header class="topbar">
-      <div class="brand"><span class="brand-mark">R</span><div><strong>MAFIA RG5</strong><small>RAGALA GROUP 5</small></div></div>
-      <div class="top-status"><span id="networkDot" class="status-dot"></span> <span id="networkStatus">CONNECTING</span></div>
-      <button id="soundBtn" class="icon-btn" title="Toggle environmental audio">♫</button>
-    </header>
-
     <section id="menu" class="menu-screen">
-      <div class="menu-copy">
-        <div class="eyebrow"><span></span> A VILLAGE WITH SECRETS</div>
-        <h1>TRUST IS A<br><em>dangerous</em> GAME.</h1>
-        <p>Night falls on the village. Every door left open is a clue. Every footstep might be the Mafia.</p>
-        <div class="profile-form">
-          <label for="username">YOUR IDENTITY</label>
-          <div class="name-row"><input id="username" maxlength="18" value="Guest" autocomplete="off"/><span class="avatar">G</span></div>
-        </div>
+      <div class="menu-box">
+        <h1 class="logo">MAFIA <span>RG5</span></h1>
+        <label for="username">Your name</label>
+        <input id="username" maxlength="18" placeholder="Type your name" autocomplete="off"/>
         <div class="room-actions">
-          <button id="createRoomBtn" class="primary-btn">CREATE PRIVATE ROOM <span>↗</span></button>
-          <div class="join-row"><input id="roomCodeInput" maxlength="20" placeholder="ROOM CODE" autocomplete="off"/><button id="joinRoomBtn" class="secondary-btn">JOIN ROOM</button></div>
-          <div id="connectionHint" class="connection-hint">Connect to the MAFIA RG5 server to create or join a room.</div>
+          <button id="createRoomBtn" class="primary-btn">Create game</button>
+          <div class="join-row"><input id="roomCodeInput" aria-label="Room code" maxlength="20" placeholder="Room code" autocomplete="off"/><button id="joinRoomBtn" class="secondary-btn">Join</button></div>
         </div>
-        <div class="menu-foot"><button type="button" class="howto link-btn">HOW TO PLAY</button><span>USE YOUR OWN VOICE CALL</span></div>
+        <div id="connectionHint" class="connection-hint" aria-live="polite"></div>
+        <div class="menu-links"><button type="button" class="howto secondary-btn">How to play</button><button type="button" class="open-settings secondary-btn">Settings</button><button id="soundBtn" type="button" class="secondary-btn sound-btn" aria-label="Sound on or off" title="Sound on or off">🔊</button></div>
+        <div class="net"><span id="networkDot" class="status-dot"></span><span id="networkStatus">Connecting…</span></div>
       </div>
-      <div class="menu-art"><div class="moon"></div><div class="art-label">MAFIA RG5<br><span>RAGALA GROUP 5</span></div><div class="art-line"></div></div>
     </section>
 
     <section id="lobbyPanel" class="lobby-panel hidden">
-      <div class="lobby-top"><div><div class="eyebrow">MAFIA RG5 / PRIVATE SESSION</div><h2>THE GATHERING.</h2><p>Share this code with your friends.</p></div><div class="room-code"><small>ROOM CODE</small><strong id="roomCodeDisplay">------</strong><button id="copyCodeBtn" class="secondary-btn">COPY</button></div></div>
-      <div class="lobby-list-head"><span>PLAYERS</span><span id="playerCount">0 / 12</span></div>
+      <header class="lobby-top"><h2>Lobby</h2><div class="room-code"><span>Room code</span><strong id="roomCodeDisplay">------</strong><button id="copyCodeBtn" class="secondary-btn">Copy code</button><button id="copyLinkBtn" class="secondary-btn">Copy invite link</button></div><button type="button" class="open-settings secondary-btn">Settings</button></header>
+      <div class="lobby-body">
+      <div class="lobby-col">
+      <div class="lobby-list-head"><h3>Players</h3><span id="playerCount">0 / 12</span></div>
       <div id="lobbyPlayers" class="lobby-players"></div>
-      <div class="lobby-list-head"><span>YOUR CHARACTER</span><span id="readyNote"></span></div>
+      <div id="botControls" class="bot-controls hidden"><button id="fillBotsBtn" class="secondary-btn">Fill with bots</button><button id="addBotBtn" class="secondary-btn">Add bot</button><button id="removeBotBtn" class="secondary-btn">Remove bot</button></div>
+      </div><div class="lobby-col">
+      <div class="lobby-list-head"><h3>Your character</h3></div>
       <div id="characterPicker" class="character-picker"></div>
+      <div class="lobby-list-head"><h3>Game rules</h3></div>
       <div id="lobbySummary" class="lobby-summary" aria-label="Room settings"></div>
-      <div class="lobby-bottom"><span id="hostLabel">YOU ARE THE HOST</span><div><button id="leaveRoomBtn" class="secondary-btn">LEAVE ROOM</button><button id="readyBtn" class="secondary-btn hidden">I'M READY</button><button id="startMatchBtn" class="secondary-btn" style="display:none">START MATCH</button><button id="enterWorldBtn" class="primary-btn lobby-enter">ENTER VILLAGE <span>↗</span></button></div></div>
-      <div id="botControls" class="bot-controls hidden"><span>BOTS FILL EMPTY SEATS</span><button id="addBotBtn" class="secondary-btn">+ ADD BOT</button><button id="removeBotBtn" class="secondary-btn">− REMOVE BOT</button></div>
-      <details id="hostSettings" class="host-settings hidden"><summary>Host game settings</summary><div class="settings-grid">
+      <details id="hostSettings" class="host-settings hidden"><summary>Change rules</summary><div class="settings-grid">
         <label><input id="settingRoleReveal" type="checkbox" checked> Reveal roles after match</label>
-        <label><input id="settingInfiltration" type="checkbox" checked> Physical Mafia infiltration</label>
-        <label><input id="settingEvidence" type="checkbox" checked> Private evidence clues</label>
-        <label><input id="settingWeather" type="checkbox" checked> Dynamic weather</label>
+        <label><input id="settingInfiltration" type="checkbox" checked> Mafia walks to the victim</label>
+        <label><input id="settingEvidence" type="checkbox" checked> Clues</label>
+        <label><input id="settingWeather" type="checkbox" checked> Changing weather</label>
         <label><input id="settingDoctorRepeat" type="checkbox" checked> Doctor may repeat a target</label>
-        <label>Role preset <select id="settingRolePreset"><option value="classic">Classic roles</option><option value="expanded">Expanded (Bodyguard at 8+)</option></select></label>
+        <label>Roles <select id="settingRolePreset"><option value="classic">Classic roles</option><option value="expanded">Expanded (Bodyguard at 8+)</option></select></label>
         <label><input id="settingJester" type="checkbox"> Jester (replaces one Civilian)</label>
         <label>Mafia members <select id="settingMafia"><option value="0">Auto (9+: 2)</option><option value="1">1</option><option value="2">2</option><option value="3">3 (needs 7 players)</option><option value="4">4 (needs 9 players)</option><option value="5">5 (needs 11 players)</option></select></label>
         <label>Night seconds <select id="settingNight"><option>30</option><option selected>45</option><option>60</option><option>90</option></select></label>
-        <label>Return-home seconds <select id="settingReturn"><option>30</option><option selected>50</option><option>60</option><option>90</option></select></label>
+        <label>Go-home seconds <select id="settingReturn"><option>30</option><option selected>50</option><option>60</option><option>90</option></select></label>
         <label>Walk-to-table seconds <select id="settingGather"><option>25</option><option selected>40</option><option>60</option><option>90</option></select></label>
         <label>Discussion seconds <select id="settingDiscussion"><option>30</option><option>45</option><option selected>60</option><option>90</option></select></label>
         <label>Voting seconds <select id="settingVoting"><option>20</option><option selected>30</option><option>45</option><option>60</option></select></label>
       </div><p class="settings-footnote">Settings lock when the match starts. The host cannot view private roles or investigations.</p></details>
+      </div></div>
+      <div class="lobby-bottom"><div class="lobby-status"><strong id="readyNote"></strong><span id="hostLabel">You are the host</span></div><div><button id="leaveRoomBtn" class="secondary-btn">Leave</button><button id="enterWorldBtn" class="secondary-btn">Walk around</button><button id="readyBtn" class="secondary-btn hidden">Ready</button><button id="startMatchBtn" class="secondary-btn" style="display:none">Start game</button></div></div>
     </section>
 
     <main id="hud" class="hidden">
-      <div class="location-card"><span class="location-icon">⌖</span><div><small>CURRENT LOCATION</small><strong id="locationName">Village Square</strong></div></div>
-      <div class="phase-card"><small>WORLD STATE</small><strong><span class="status-dot"></span> NIGHTFALL</strong></div>
-      <div class="player-card"><div class="avatar small" id="hudAvatar">G</div><div><small>PLAYER / <span id="onlineCount">1 ONLINE</span></small><strong id="hudName">Guest</strong></div></div>
-      <div class="stamina"><div class="stamina-head"><span>STAMINA</span><span id="staminaValue">100%</span></div><div class="stamina-track"><div id="staminaFill"></div></div></div>
+      <div class="stamina"><div class="stamina-track"><div id="staminaFill"></div></div></div>
       <div class="crosshair"></div>
       <div id="interaction" class="interaction hidden"><kbd id="interactKey">E</kbd><span id="interactionText">Interact</span><small id="interactSub"></small></div>
-      <div class="bottom-hints"><span class="for-dead"><kbd>SPACE</kbd> FLY UP</span><span class="for-dead"><kbd>C</kbd> FLY DOWN</span><span class="for-living"><kbd>HOLD E</kbd> OPEN SLOWLY</span><span><kbd>W A S D</kbd> MOVE</span><span><kbd>CLICK + MOUSE</kbd> LOOK</span><span><kbd>SHIFT</kbd> SPRINT</span><span class="for-living"><kbd>C</kbd> CROUCH</span><span><kbd>TAB</kbd> CURSOR</span><span><kbd>V</kbd> CAMERA</span><span class="for-living"><kbd>B</kbd> EMOTES</span><span><kbd>F</kbd> LANTERN</span><span class="for-living"><kbd>R</kbd> INSPECT</span></div>
-      <button id="pauseBtn" class="pause-btn" title="Menu (Esc)">☰</button>
-      <div id="phaseBanner" class="phase-banner"><div class="pb-title" id="pbTitle">THE VILLAGE</div><div class="pb-sub" id="pbSub">Waiting for the host</div><div class="pb-timer hidden" id="pbTimer">0:00</div></div>
-      <div id="roleChip" class="role-chip hidden"><i></i><div><small>YOUR ROLE</small><strong id="roleChipName">—</strong></div></div>
-      <div id="deadBadge" class="dead-badge hidden"><strong>YOU ARE DEAD</strong><span id="deadHint"></span></div>
-      <div id="homeMarker" class="home-marker hidden"><b></b><span>YOUR HOUSE</span><em id="homeMarkerDist">0 m</em></div>
-      <div id="emoteWheel" class="emote-wheel hidden"><div class="ew-center" id="ewLabel">EMOTES</div></div>
+      <div id="keysCard" class="keys-card" aria-label="Controls"><section><h3>Move</h3><div class="for-living"><kbd>W A S D</kbd><span>Walk</span></div><div class="for-dead"><kbd>W A S D</kbd><span>Fly</span></div><div class="for-living"><kbd>Shift</kbd><span>Run</span></div><div class="for-dead"><kbd>Shift</kbd><span>Fly faster</span></div><div class="for-living"><kbd>C</kbd><span>Crouch: quiet, no footprints</span></div><div class="for-dead"><kbd>Space</kbd><span>Fly up</span></div><div class="for-dead"><kbd>C</kbd><span>Fly down</span></div><div><kbd>Mouse</kbd><span>Look around</span></div></section><section><h3>Act</h3><div class="for-living"><kbd>E</kbd><span>Use, sit, stand up, sleep</span></div><div class="for-living"><kbd>Hold E</kbd><span>Open a door silently</span></div><div class="for-living"><kbd>R</kbd><span>Look for clues in the morning</span></div><div class="for-living"><kbd>1 – 0</kbd><span>Choose a player when asked</span></div><div class="for-living"><kbd>Enter</kbd><span>Confirm your choice</span></div><div class="for-living"><kbd>F</kbd><span>Lantern</span></div></section><section><h3>Talk</h3><div class="for-living"><kbd>B</kbd><span>Hold for emotes and dances</span></div><div class="for-living"><kbd>1 – 4</kbd><span>Wave, point, hand up, shrug</span></div><div><kbd>N</kbd><span>Journal: clues and votes</span></div></section><section><h3>Screen</h3><div class="for-living"><kbd>V</kbd><span>First or third person</span></div><div><kbd>Tab</kbd><span>Free the mouse</span></div><div><kbd>Esc</kbd><span>Close or open the menu</span></div><div><kbd>H</kbd><span>Hide this card</span></div></section></div>
+      <aside id="roster" class="roster hidden" aria-label="Players in this match"></aside>
+      <button id="pauseBtn" class="pause-btn" title="Menu (Esc)" aria-label="Menu">☰</button>
+      <div id="phaseBanner" class="phase-banner"><div class="pb-row"><div class="pb-title" id="pbTitle">Village</div><div class="pb-timer hidden" id="pbTimer">0:00</div></div><div class="pb-sub" id="pbSub">Waiting for the host</div></div>
+      <div class="corner-left"><strong id="locationName">Village</strong><div id="roleChip" class="role-chip hidden"><i id="roleChipIcon"></i><div><strong id="roleChipName">—</strong><span id="roleChipMates"></span></div></div></div>
+      <div id="deadBadge" class="dead-badge hidden"><strong>You are dead</strong><span id="deadHint"></span></div>
+      <div id="homeMarker" class="home-marker hidden"><b></b><span>Your house</span><em id="homeMarkerDist">0 m</em></div>
+      <div id="emoteWheel" class="emote-wheel hidden"><div class="ew-center" id="ewLabel">Emotes</div></div>
       <div class="corner-keys"><span><kbd>H</kbd> Controls</span><span class="for-living"><kbd>B</kbd> Emotes</span><span><kbd>N</kbd> Journal <em id="notesBadge" class="hidden">0</em></span></div>
     </main>
 
     <section id="gamePanel" class="game-panel hidden">
-      <div class="game-panel-head"><div><small id="gamePhaseLabel">LOBBY</small><strong id="gamePhaseTitle">MAFIA RG5</strong></div><span id="roundLabel">ROUND 0</span></div>
-      <div id="privateRoleCard" class="private-role-card hidden"><small>YOUR SECRET ROLE</small><strong id="privateRoleName">CIVILIAN</strong><span id="privateRoleExtra"></span><div id="privateRoleGuide"></div><button id="confirmRoleBtn" class="secondary-btn">I HAVE SEEN MY ROLE</button></div>
-      <div id="gameActionArea" class="game-action-area"><p id="gameActionHint">Waiting for the host to start the match.</p><div id="gameTargetList" class="game-target-list"></div><button id="startMatchWorldBtn" class="secondary-btn hidden">START MATCH</button><button id="nextRoundBtn" class="secondary-btn hidden">START NEXT NIGHT</button><button id="hostSkipBtn" class="secondary-btn hidden">HOST · SKIP TIMER ▸</button></div>
+      <div class="game-panel-head"><div><small id="gamePhaseLabel"></small><strong id="gamePhaseTitle"></strong></div><span id="roundLabel"></span></div>
+      <div id="privateRoleCard" class="private-role-card hidden"><small>You are the</small><strong id="privateRoleName">Civilian</strong><span id="privateRoleExtra"></span><div id="privateRoleGuide"></div><button id="confirmRoleBtn" class="primary-btn">Got it</button></div>
+      <div id="gameActionArea" class="game-action-area"><p id="gameActionHint">Waiting for the host to start the match.</p><div id="voteOutcome" class="vote-outcome hidden"></div><div id="gameTargetList" class="game-target-list"></div><button id="confirmChoiceBtn" type="button" class="primary-btn confirm-choice hidden"></button><button id="startMatchWorldBtn" class="secondary-btn hidden">Start game</button><button id="nextRoundBtn" class="secondary-btn hidden">Next night</button><button id="hostSkipBtn" class="secondary-btn hidden">Skip timer (host)</button></div>
       <div id="gameNotice" class="game-notice"></div><div id="hostLog" class="host-log hidden"></div>
     </section>
-    <section id="pausePanel" class="modal hidden"><div class="modal-card"><div class="eyebrow">MAFIA RG5 · MENU</div><h2>Paused</h2><p>The village keeps going without you.</p><div id="hostDock" class="host-dock hidden"><div class="hd-title">HOST CONTROLS</div><div class="hd-row"><button id="hdStart" class="primary-btn">START MATCH</button><button id="hdSkip" class="secondary-btn">SKIP TIMER</button></div><div id="hdSlot"></div></div><button id="resumeBtn" class="primary-btn">RETURN TO VILLAGE <span>↗</span></button><div class="exit-row"><button id="menuLobbyBtn" class="secondary-btn">LOBBY SCREEN</button><button id="menuEndBtn" class="secondary-btn hidden">END MATCH · BACK TO LOBBY</button><button id="menuLeaveBtn" class="secondary-btn danger">LEAVE GAME</button></div><div class="modal-note">H controls · V camera · B emotes · N journal</div><details class="game-settings"><summary>Settings</summary><div class="local-settings"><label>Graphics <select id="graphicsQuality"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label><label><input id="shadowsToggle" type="checkbox" checked> Shadows</label><label><input id="voiceToggle" type="checkbox" checked> Narrator voice</label><label>Mouse speed <input id="sensitivity" type="range" min="0.8" max="5" step="0.1"></label><label>Field of view <input id="fovRange" type="range" min="60" max="95"></label><label>Master volume <input id="vol-master" type="range" min="0" max="100"></label><label>Effects <input id="vol-effects" type="range" min="0" max="100"></label><label>Ambience <input id="vol-ambience" type="range" min="0" max="100"></label><label>Emote music <input id="vol-music" type="range" min="0" max="100"></label><label>Narrator <input id="vol-narrator" type="range" min="0" max="100"></label><label>Subtitles <select id="subsSelect"><option value="off">Off</option><option value="normal">Normal</option><option value="large">Large</option></select></label><label><input id="reduceToggle" type="checkbox"> Reduce motion</label></div></details><button type="button" class="howto link-btn">HOW TO PLAY</button></div></section>
-    <aside id="evidencePanel" class="journal" aria-label="Journal"><header><strong>JOURNAL</strong><button id="journalClose" type="button" aria-label="Close journal">×</button></header><nav id="journalTabs" role="tablist"><button type="button" role="tab" data-tab="evidence">Evidence</button><button type="button" role="tab" data-tab="votes">Votes</button><button type="button" role="tab" data-tab="players">Players</button><button type="button" role="tab" data-tab="role">Roles</button></nav><div id="journalBody"></div></aside>
+    <section id="pausePanel" class="modal hidden"><div class="modal-card"><h2>Menu</h2><p>The village keeps going while this is open.</p><button id="resumeBtn" class="primary-btn">Resume</button><div class="exit-row"><button type="button" class="open-settings secondary-btn">Settings</button><button type="button" class="howto secondary-btn">How to play</button><button id="menuLobbyBtn" class="secondary-btn">Lobby</button></div><div id="hostDock" class="host-dock hidden"><div class="hd-title">Host</div><div class="hd-row"><button id="hdStart" class="secondary-btn">Start game</button><button id="hdSkip" class="secondary-btn">Skip timer</button></div><div id="hdSlot"></div></div><div class="exit-row leave-row"><button id="menuEndBtn" class="secondary-btn danger hidden">End match</button><button id="menuLeaveBtn" class="secondary-btn danger">Leave game</button></div></div></section>
+    <section id="settingsPanel" class="modal hidden"><div class="modal-card"><h2>Settings</h2><p>Saved on this computer. Changes apply at once.</p>
+      <h3>Picture</h3><div class="local-settings"><label>Graphics <select id="graphicsQuality"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label><label><input id="shadowsToggle" type="checkbox" checked> Shadows</label><label>Field of view <input id="fovRange" type="range" min="60" max="95"></label><label><input id="reduceToggle" type="checkbox"> Reduce motion</label></div>
+      <h3>Mouse and text</h3><div class="local-settings"><label>Mouse speed <input id="sensitivity" type="range" min="0.8" max="5" step="0.1"></label><label>Subtitles <select id="subsSelect"><option value="off">Off</option><option value="normal">Normal</option><option value="large">Large</option></select></label></div>
+      <h3>Sound</h3><div class="local-settings"><label>Master volume <input id="vol-master" type="range" min="0" max="100"></label><label><input id="voiceToggle" type="checkbox" checked> Narrator voice</label><label>Effects <input id="vol-effects" type="range" min="0" max="100"></label><label>Narrator <input id="vol-narrator" type="range" min="0" max="100"></label><label>Ambience <input id="vol-ambience" type="range" min="0" max="100"></label><label>Emote music <input id="vol-music" type="range" min="0" max="100"></label></div>
+      <div class="exit-row"><button id="settingsClose" type="button" class="primary-btn">Done</button></div></div></section>
+    <aside id="evidencePanel" class="journal" aria-label="Journal"><header><strong>Journal</strong><button id="journalClose" type="button" aria-label="Close journal">×</button></header><nav id="journalTabs" role="tablist"><button type="button" role="tab" data-tab="evidence">Evidence</button><button type="button" role="tab" data-tab="votes">Votes</button><button type="button" role="tab" data-tab="players">Players</button><button type="button" role="tab" data-tab="role">Roles</button></nav><div id="journalBody"></div></aside>
     <div id="seatAsk" class="seat-ask hidden" role="alertdialog"></div>
-    <section id="resultsPanel" class="modal hidden"><div class="modal-card results-card"><div id="resultsBody"></div><div class="exit-row"><button id="resultsLobbyBtn" class="primary-btn">BACK TO LOBBY</button><span id="resultsWait">The host can take everyone back to the lobby.</span><button id="resultsClose" class="secondary-btn">STAY IN THE VILLAGE</button></div></div></section>
-    <section id="tutorialPanel" class="modal hidden"><div class="modal-card tut-card"><small id="tutCount"></small><h2 id="tutTitle"></h2><p id="tutText"></p><div class="exit-row"><button id="tutBack" class="secondary-btn">BACK</button><button id="tutSkip" class="secondary-btn">SKIP</button><button id="tutNext" class="primary-btn">NEXT</button></div></div></section><div id="toast" class="toast"></div>
-    <div id="sleepVeil" class="sleep-veil hidden"><strong>YOU ARE ASLEEP</strong><span id="sleepVeilText">Eyes closed…</span><small>You cannot see who is moving tonight — but listen carefully.</small></div>
-    <div id="loading" class="loading"><div class="loader-mark">R</div><span>PREPARING MAFIA RG5</span><div class="loader-track"><i></i></div></div>
+    <section id="resultsPanel" class="modal hidden"><div class="modal-card results-card"><div id="resultsBody"></div><div class="exit-row"><button id="resultsLobbyBtn" class="primary-btn">Back to lobby</button><span id="resultsWait">The host can take everyone back to the lobby.</span><button id="resultsClose" class="secondary-btn">Close</button></div></div></section>
+    <section id="tutorialPanel" class="modal hidden"><div class="modal-card tut-card"><small id="tutCount"></small><h2 id="tutTitle"></h2><p id="tutText"></p><div class="exit-row"><button id="tutBack" class="secondary-btn">Back</button><button id="tutSkip" class="secondary-btn">Skip</button><button id="tutNext" class="primary-btn">Next</button></div></div></section><div id="toast" class="toast"></div>
+    <div id="sleepVeil" class="sleep-veil hidden"><strong>You are asleep</strong><span id="sleepVeilText">Eyes closed…</span><em id="sleepTimer"></em><b id="sleepHeard" aria-live="polite"></b><small>You cannot see who is moving tonight, but you can hear them.</small></div>
+    <div id="loading" class="loading"><div class="logo">MAFIA <span>RG5</span></div><span>Loading…</span><div class="loader-track"><i></i></div></div>
   </div>
   <script type="module" src="/src/main.js"></script>
 </body>

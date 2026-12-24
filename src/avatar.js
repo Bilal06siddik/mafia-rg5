@@ -48,7 +48,7 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
     state: { mode: 'stand', loop: 'idle', oneShot: null, oneShotUntil: 0 }, crouchW: 0,
     setName(n) {
       const ctx = labelCanvas.getContext('2d'); const W = 512, H = 96, text = String(n).slice(0, 30);
-      ctx.clearRect(0, 0, W, H); ctx.font = '600 40px "DM Sans", system-ui, sans-serif'; const wide = ctx.measureText(text).width; if (wide > W - 60) ctx.font = `600 ${Math.floor(40 * (W - 60) / wide)}px "DM Sans", system-ui, sans-serif`;
+      ctx.clearRect(0, 0, W, H); ctx.font = '600 40px "Nunito", system-ui, sans-serif'; const wide = ctx.measureText(text).width; if (wide > W - 60) ctx.font = `600 ${Math.floor(40 * (W - 60) / wide)}px "Nunito", system-ui, sans-serif`;
       const tw = Math.min(W - 8, ctx.measureText(text).width + 52), x0 = (W - tw) / 2;
       ctx.fillStyle = 'rgba(8,12,11,.62)'; ctx.beginPath(); ctx.roundRect(x0, 14, tw, H - 28, (H - 28) / 2); ctx.fill();
       ctx.fillStyle = '#efe6d0'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, W / 2, H / 2 + 1);
