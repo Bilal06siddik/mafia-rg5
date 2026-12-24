@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { adjacentHouses, assignRoles, buildRoles, rateHunches, soundSide, mafiaCount, nightChoiceError, resolveMafiaTarget, resolveNight, tallyVotes, visibleTo, winnerOf } from '../server/rules.js';
+import { adjacentHouses, assignRoles, buildRoles, soundSide, mafiaCount, nightChoiceError, resolveMafiaTarget, resolveNight, tallyVotes, visibleTo, winnerOf } from '../server/rules.js';
 import { canWalk, houseAt, houseOrigin, toLocal, toWorld, wellSpot, FURNITURE, HOUSE } from '../shared/world.js';
 import { chooseNight, chooseVote, newBrain, sawOpenDoor, sawPlayerAtHouse } from '../server/botbrain.js';
 
@@ -98,10 +98,6 @@ test('A night sound comes from the side a sleeper would hear it on', () => {
   const at = (x, z, yaw = 0) => soundSide({ x: 5, z: 5 }, yaw, { x: 5 + x, z: 5 + z }); // yaw 0 looks toward -z, so +x is on the right
   assert.equal(at(3, 0), 'right'); assert.equal(at(-3, 0), 'left'); assert.equal(at(0, -3), 'ahead'); assert.equal(at(0, 3), 'behind');
   assert.equal(at(3, 0, Math.PI), 'left'); assert.equal(at(0, 3, Math.PI), 'ahead'); assert.equal(at(0, -3, Math.PI / 2), 'right');
-});
-test('Night suspicions are rated for the village only, best first', () => {
-  const marks = new Map([['c1', new Map([[1, 'c2'], [2, 'm1']])], ['doc', new Map([[1, 'm1'], [2, 'm2']])], ['m1', new Map([[1, 'm2']])], ['jes', new Map([[1, 'm1']])]]);
-  assert.deepEqual(rateHunches(marks, roles), [{ id: 'doc', right: 2, total: 2 }, { id: 'c1', right: 1, total: 2 }]);
 });
 test('In bed, the next house number is on the left and the previous one on the right, as the journal says', () => {
   for (const n of [6, 9, 12]) for (let h = 1; h <= n; h++) { const bed = toWorld(h, n, -2, -1.5), yaw = (h - 1) * Math.PI * 2 / n - Math.PI, nb = adjacentHouses(h, n); assert.equal(soundSide(bed, yaw, houseOrigin(nb.right, n)), 'left'); assert.equal(soundSide(bed, yaw, houseOrigin(nb.left, n)), 'right'); }

@@ -47,7 +47,6 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 - During the Mafia, Doctor and Bodyguard turns, every possible target's name floats over their house (seen through walls, only by the player whose turn it is), with the same number as in the list. The list shows how far each house is
 - The Mafia picks a name (number keys or click) and that player's house lights up, only on their screen, with a marker and distance. Victims are visible asleep in bed
 - Sleeping players see closed eyelids and only hear the world. Each sound has a rough distance and a side: left, right, behind or in front
-- While asleep, a player can note one suspect per night. It is private, kept in the journal, and changes nothing in the match. The results name the villager with the best instinct if role reveal is on
 - They hear footsteps, running and doors depending on distance; rain, storm and wind make footsteps harder to hear
 - Waking up: eyelids flutter, you sit up, then stand. The Mafia also looks around the room
 - Being killed: you face the wall, hear steps, take the hit, and become a spectator

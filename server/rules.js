@@ -88,12 +88,6 @@ export function soundSide(ear, yaw, source) {
   return -Math.sin(yaw) * dx - Math.cos(yaw) * dz > 0 ? 'ahead' : 'behind';
 }
 
-/** How often each village-side player's night suspicion was a Mafia member. `marks`: Map player -> Map round -> target. Best first. */
-export function rateHunches(marks, roles) {
-  return [...marks].filter(([id]) => roles.has(id) && teamOf(roles.get(id)) === 'TOWN').map(([id, byRound]) => ({ id, right: [...byRound.values()].filter((t) => roles.get(t) === 'MAFIA').length, total: byRound.size }))
-    .filter((h) => h.total).sort((a, b) => b.right - a.right || a.total - b.total);
-}
-
 /** Match log entries carry a visibility: PUBLIC, PLAYER (to: id), ROLE (role) or SERVER. */
 export function visibleTo(entry, viewerId, role) {
   if (entry.vis === 'PUBLIC') return true;

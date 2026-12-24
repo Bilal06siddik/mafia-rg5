@@ -223,17 +223,15 @@ test('U. Hidden night turns, Doctor porch visit, Detective-last 3D trails, and a
   for (const c of m.cs) for (const e of c.journal.values()) if (e.source === 'heard') assert.doesNotMatch(e.clue, /mafia|doctor|detective|bodyguard/i, 'heard clues must not reveal roles');
   m.close();
 });
-test('V. Sleepers hear a side and note suspects in private; the results rate them; the vote opens early when everyone is ready', async () => {
-  const m = await match(six, { infiltration: true, nightSeconds: 3, discussionSeconds: 8 }, { QA_NO_SPEEDCHECK: '1' }), c = m.cs[3], mark = (i, t) => m.cs[i].s.emit('markSuspect', { targetId: m.cs[t].id });
+test('V. Sleepers hear which side a sound comes from; the vote opens early when everyone is ready', async () => {
+  const m = await match(six, { infiltration: true, nightSeconds: 3, discussionSeconds: 8 }, { QA_NO_SPEEDCHECK: '1' }), c = m.cs[3];
   await m.night({}, async (r) => {
     if (r !== 'MAFIA') return; const w = m.cs[0], h = w.home.house, p = toWorld(h, 6, 0, HOUSE.D / 2 - .9);
-    mark(0, 3); mark(3, 4); mark(3, 0); mark(3, 3); mark(4, 5); c.s.emit('markSuspect', { targetId: 'nobody' }); c.s.emit('markSuspect'); // awake, changed, self and bad targets
     w.s.emit('playerMove', { position: { x: p.x, y: 0, z: p.z }, yaw: 0, facing: 0, moving: true }); await wait(80); w.s.emit('doorState', { house: h, open: true }); await wait(80);
   });
   const doors = [1, 2, 3, 4, 5].flatMap((i) => m.cs[i].got('nightSound')); assert.ok(doors.length); assert.ok(doors.every((s) => ['left', 'right', 'ahead', 'behind'].includes(s.side) && Object.keys(s).length === 3));
-  const notes = (x) => [...x.journal.values()].filter((e) => e.source === 'note'); assert.deepEqual(notes(c).map((e) => e.clue), ['You suspected P0.']); assert.equal(notes(m.cs[0]).length, 0, 'nobody notes while awake'); assert.ok(!JSON.stringify(m.cs[5].log).includes('suspected'), 'suspicions are private');
-  await c.until((x) => x.st.phase === 'DISCUSSION'); c.s.emit('shareEvidence', { id: notes(c)[0].id }); const t = Date.now(); m.cs.slice(0, 5).forEach((x) => x.s.emit('readyToVote', true)); m.cs[1].s.emit('readyToVote', false); await wait(300);
-  assert.equal(c.st.phase, 'DISCUSSION', 'one person can keep talking'); assert.equal(c.st.readyToVote.length, 4); assert.ok(!m.cs[5].got('notice').some((n) => /shared/.test(n.message)));
+  await c.until((x) => x.st.phase === 'DISCUSSION'); const t = Date.now(); m.cs.slice(0, 5).forEach((x) => x.s.emit('readyToVote', true)); m.cs[1].s.emit('readyToVote', false); await wait(300);
+  assert.equal(c.st.phase, 'DISCUSSION', 'one person can keep talking'); assert.equal(c.st.readyToVote.length, 4);
   m.cs[1].s.emit('readyToVote', true); m.cs[5].s.close(); await c.until((x) => x.st.phase === 'VOTING'); assert.ok(Date.now() - t < 4000, 'someone who lost connection does not hold it up');
-  await m.vote({ 0: 1, 1: 0, 2: 0, 3: 0, 4: 0 }); await c.until((x) => x.results); assert.deepEqual(c.results.hunches, [{ name: 'P3', right: 1, total: 1 }, { name: 'P4', right: 0, total: 1 }]); m.close();
+  m.close();
 });
