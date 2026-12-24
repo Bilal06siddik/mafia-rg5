@@ -38,7 +38,7 @@ async function match(roles, settings = {}, env) {
   /** choices: {ROLE: target index | [indexes for each holder]} */
   const night = async (choices = {}, onTurn) => {
     for (const c of cs) if (c.s.connected) await c.until((x) => x.st.phase === 'NIGHT_ACTIONS'); let last = null;
-    while (cs[0].st.phase === 'NIGHT_ACTIONS') { const role = cs[0].st.nightTurn;
+    while (cs[0].st.phase === 'NIGHT_ACTIONS') { const role = cs.find((c) => c.st?.nightTurn)?.st.nightTurn || null;
       if (role && role !== last) { last = role; await wait(40); await onTurn?.(role); const holders = alive().filter((c) => c.role === role && c.s.connected), pick = choices[role];
         holders.forEach((c, i) => { const t = Array.isArray(pick) ? pick[i] : pick; if (t != null) c.s.emit('submitNightAction', { targetId: typeof t === 'string' ? t : cs[t].id }); }); await wait(60); holders.forEach((c) => c.s.emit('sleepAtHome')); }
       await wait(15); }
@@ -175,4 +175,33 @@ test('Q. Jester option: off by default, ties and doctor saves keep them in, lose
   const m = await match(roles, { jester: true }); await m.night({ MAFIA: 3, DOCTOR: 3, DETECTIVE: 3 }); assert.ok(isAlive(m, 3), 'the Doctor can save the Jester'); assert.equal(m.cs[2].got('privateInvestigation')[0].result, 'NOT_MAFIA');
   await m.vote({ 0: 3, 1: 3, 2: 0, 3: 0 }); assert.ok(isAlive(m, 3) && isAlive(m, 0), 'a tie removes nobody'); await m.night({ MAFIA: 3 }); assert.ok(!isAlive(m, 3)); assert.notEqual(m.cs[0].st.phase, 'RESULTS'); assert.ok(!JSON.stringify(m.cs[4].log).includes('JESTER'), 'role not revealed');
   await m.vote({ 1: 0, 2: 0, 4: 0, 5: 0 }); await m.cs[0].until((c) => c.results); assert.equal(m.cs[0].results.winner, 'TOWN'); assert.equal(m.cs[0].results.players[3].won, false); m.close();
+});
+test('R. Hidden night turns, Doctor porch visit, Detective-last 3D trails, and adjacent-house clues', async () => {
+  const m = await match(['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN'], { infiltration: true, nightSeconds: 6, returnSeconds: 1, gatherSeconds: 1 }, { QA_NO_SPEEDCHECK: '1' });
+  const [maf, doc, det] = m.cs, victim = m.cs[3], n = 6, order = [];
+  const moveTo = (c, h, x, z) => c.s.emit('playerMove', { position: { ...toWorld(h, n, x, z), y: 0 }, moving: true });
+  await m.night({}, async (role) => {
+    order.push(role);
+    // Sleeping players never see nightTurn role names
+    for (const c of m.cs) if (c.role !== role) assert.equal(c.st.nightTurn, null, `${c.name} should not know ${role} is awake`);
+    if (role === 'MAFIA') {
+      moveTo(maf, maf.home.house, 0, 4); await wait(50);
+      moveTo(maf, victim.home.house, -0.9, -1); await wait(50);
+      maf.s.emit('submitNightAction', { targetId: victim.id }); await wait(60);
+      moveTo(maf, maf.home.house, -1, -1); await wait(50);
+    } else if (role === 'DOCTOR') {
+      // Far away from target porch should be rejected
+      doc.s.emit('submitNightAction', { targetId: victim.id }); await wait(60);
+      assert.ok(doc.got('actionRejected').some((r) => /porch|door/i.test(r.message)), 'Doctor must walk to porch');
+      moveTo(doc, victim.home.house, 0, HOUSE.D / 2 + 1.2); await wait(50);
+      doc.s.emit('submitNightAction', { targetId: victim.id }); await wait(60);
+      moveTo(doc, doc.home.house, -1, -1); await wait(50);
+    }
+  });
+  assert.equal(order.at(-1), 'DETECTIVE', 'Detective must wake last');
+  assert.equal(isAlive(m, 3), true, 'Doctor porch protection saved the victim');
+  assert.ok(det.got('detectiveTrails').length === 1 && det.got('detectiveTrails')[0].footprints.length > 0, 'Detective received 3D night trails');
+  for (const c of m.cs) if (c !== det) assert.equal(c.got('detectiveTrails').length, 0, `${c.name} must not receive detectiveTrails`);
+  for (const c of m.cs) for (const e of c.journal.values()) if (e.source === 'heard') assert.doesNotMatch(e.clue, /mafia|doctor|detective|bodyguard/i, 'heard clues must not reveal roles');
+  m.close();
 });
