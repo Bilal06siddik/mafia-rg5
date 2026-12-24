@@ -92,6 +92,13 @@ test('interaction selection is facing-aware and checks obstruction', () => {
   assert.match(client, /const doorPos=localHousePoint/);
 });
 
+test('Votes and night choices are only sent after a confirmation', () => {
+  const confirm = client.match(/function confirmChoice\(\)\{.*\}/)?.[0] ?? '';
+  assert.match(confirm, /submitVote\(choice\)/); assert.match(confirm, /submitNightAction\(choice\)/);
+  const calls = client.replace(confirm, '').replace("if(t.kind==='kill')", '').replace('submitNightAction(t.id)', '').match(/(?<!function )\b(?:submitVote|submitNightAction)\(/g) ?? [];
+  assert.deepEqual(calls, [], 'a choice is sent without a confirmation');
+});
+
 test('No code is switched off by a comment in the middle of a line', () => {
   for (const f of ['server.js', 'server/game.js', 'server/rules.js', 'server/botbrain.js', 'cloudflare/worker.js', 'cloudflare/io.js', 'shared/world.js', ...['main', 'ui', 'avatar', 'dances', 'audio', 'music', 'fx', 'house', 'props', 'art'].map((n) => `src/${n}.js`)])
     readFileSync(resolve(root, f), 'utf8').split('\n').forEach((line, i) => { const m = /[;{}]\s*\/\/ (.*)$/.exec(line); if (m) assert.ok(!/[\w)\]]\s*=[^=>]|\w\(.*\);|;\s*\w+[.(]/.test(m[1]), `${f}:${i + 1} has code after a comment`); });

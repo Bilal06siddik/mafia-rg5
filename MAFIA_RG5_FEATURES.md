@@ -1,4 +1,4 @@
-# MAFIA RG5: full feature list (v0.17.2)
+# MAFIA RG5: full feature list (v0.18.0)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
@@ -21,7 +21,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 | 4 | Night | One role wakes at a time, in a random order each night | 45 s per role |
 | 5 | Dawn | Everyone wakes at home, **walks to the table and sits down themselves**. Anyone still standing when time runs out is seated by force. If all are seated early, the meeting starts early | 40 s |
 | 6 | Meeting | Discussion | 60 s |
-| 7 | Vote | Vote for a player or skip. A tie means nobody leaves. A vote cannot be changed | 30 s |
+| 7 | Vote | Vote for a player or skip. A tie means nobody leaves. You pick, then confirm. A confirmed vote cannot be changed | 30 s |
 | 8 | Sunset | Short break, then back to phase 3 | 9 s |
 | 9 | Results | Results screen with statistics, roles and night-by-night story if role reveal is on. Winners can dance | until host continues |
 
@@ -40,7 +40,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 - 1 Mafia below 9 players, 2 Mafia from 9 up, unless the host sets another number (1 to 5, always fewer than half of the players)
 - Roles are dealt at random every match
 - Mafia members see each other's pick. If they differ, one is chosen at random. If nobody picks, nobody dies
-- Votes and night choices cannot be changed
+- Votes and night choices are picked, then confirmed (number keys and Enter also work). After that they cannot be changed
 - When every holder of a role is dead, that role still gets a fake turn of random length with the normal countdown, so nobody can tell
 
 ## 4. Night details
@@ -99,11 +99,11 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 Spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 
 ## 10. Menus
-**Title screen:** name, create private room, join by code.
+**Title screen:** name (remembered), create game, join by code or invite link, how to play, settings.
 
 **Tutorial:** six short cards the first time you enter, skippable, and available from "How to play".
 
-**Lobby screen:** room code with copy button, players with portraits and host, bot and ready tags, character picker, summary of the room settings, leave room, enter village. The host also gets start match, add/remove bot and game settings.
+**Lobby screen:** room code and invite link with copy buttons, players with portraits and host, bot and ready tags, character picker, summary of the room settings, leave, walk around. The host also gets start game, fill with bots, add/remove bot and game rules.
 
 **Host game settings**
 - Reveal roles after the match
@@ -119,14 +119,14 @@ Spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 - Seconds for: night turn, going home, walking to the table, discussion, voting
 
 **In-game menu (Esc)**
-- Return to village
+- Resume
 - Lobby screen (before a match, without leaving the room)
 - End match, back to lobby (host only, for everyone, asks twice)
 - Leave game (asks twice)
 - Host controls: start match, skip timer, bots, settings
-- Graphics low / medium / high, shadows, narrator voice, mouse speed, field of view, five volume sliders, subtitles off / normal / large, reduce motion. All are remembered
+- Settings, also on the title screen and in the lobby: graphics low / medium / high, shadows, narrator voice, mouse speed, field of view, five volume sliders, subtitles off / normal / large, reduce motion. All are remembered
 
-**In-game screen:** phase title with countdown, role badge, location, interaction prompt, house/table marker, action panel only when you must choose something.
+**In-game screen:** phase title with countdown, role badge, location, interaction prompt, house/table marker, action panel only when you must choose something, list of living players during the meeting, and who voted for whom after each vote.
 
 ## 11. Multiplayer and fairness
 - Private rooms with 6-character codes, up to 12 players
