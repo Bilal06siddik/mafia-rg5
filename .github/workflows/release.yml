@@ -1,0 +1,43 @@
+# Publishes the desktop app when main gets a new version number in package.json: builds both installers and puts them on the
+# Releases page. Installed apps look there for updates (src/window.js). Needs the secret TAURI_SIGNING_PRIVATE_KEY, whose public
+# half is in src-tauri/tauri.conf.json; apps refuse any update that was not signed with it.
+name: Release
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: release }
+jobs:
+  look:
+    name: Is this a new version?
+    runs-on: ubuntu-latest
+    outputs: { version: '${{ steps.look.outputs.version }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - id: look
+        env: { GH_TOKEN: '${{ github.token }}', KEY: '${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}' }
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ -z "$KEY" ] || [ -z "$(node -p "require('./src-tauri/tauri.conf.json').plugins.updater.pubkey")" ]; then echo "::notice::No release: the signing key for updates is not set up yet."
+          elif gh release view "v$version" >/dev/null 2>&1; then echo "Version $version is already out."
+          else echo "version=$version" >> "$GITHUB_OUTPUT"; fi
+  build:
+    needs: look
+    if: needs.look.outputs.version != ''
+    uses: ./.github/workflows/desktop.yml
+    with: { release: true }
+    secrets: inherit
+  publish:
+    needs: [look, build]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { path: built, merge-multiple: true }
+      - run: node tools/release.mjs built "$VERSION" "$GITHUB_REPOSITORY"
+        env: { VERSION: '${{ needs.look.outputs.version }}' }
+      - run: |
+          gh release create "v$VERSION" release/* --target "$GITHUB_SHA" --title "Mafia RG5 $VERSION" --notes "Windows: Mafia-RG5-Windows.exe. macOS: Mafia-RG5-Mac.dmg. Installed apps update themselves."
+        env: { GH_TOKEN: '${{ github.token }}', VERSION: '${{ needs.look.outputs.version }}' }

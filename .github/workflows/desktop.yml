@@ -4,12 +4,14 @@
 name: Desktop app
 on:
   workflow_dispatch:
+  workflow_call: # from release.yml
+    inputs: { release: { type: boolean, default: false } }
   pull_request:
     paths: ['src-tauri/**', 'src/desktop.js', 'src/p2p.js', 'src/relay.js', 'src/window.js', 'src/host.worker.js', 'server/worker-io.js', 'shared/invite.js', 'tests/app-check.js', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -17,8 +19,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Windows, os: windows-latest, args: '--bundles nsis', out: 'src-tauri/target/release/bundle/nsis/*.exe' }
-          - { name: Mac, os: macos-latest, args: '--bundles app,dmg --target universal-apple-darwin', out: 'src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg' }
+          - { name: Windows, os: windows-latest, args: '--bundles nsis', out: 'src-tauri/target/release/bundle/nsis/*.exe*' }
+          - { name: Mac, os: macos-latest, args: '--bundles app,dmg --target universal-apple-darwin', out: "src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg\nsrc-tauri/target/universal-apple-darwin/release/bundle/macos/*.tar.gz*" }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -52,6 +54,7 @@ jobs:
       - name: Add both Mac chips
         if: runner.os == 'macOS'
         run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
-      - run: npx tauri build ${{ matrix.args }}
+      - run: npx tauri build ${{ matrix.args }} ${{ inputs.release && '--config src-tauri/release.conf.json' || '' }}
+        env: { TAURI_SIGNING_PRIVATE_KEY: '${{ inputs.release && secrets.TAURI_SIGNING_PRIVATE_KEY || '''' }}', TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' }
       - uses: actions/upload-artifact@v7
         with: { name: 'Mafia-RG5-${{ matrix.name }}', path: '${{ matrix.out }}', if-no-files-found: error }
