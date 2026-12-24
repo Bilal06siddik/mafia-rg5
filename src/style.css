@@ -47,10 +47,11 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 7px; border-radius: 6
 .join-row input { flex: 1; text-transform: uppercase; }
 .join-row input::placeholder { text-transform: none; }
 .join-row button { min-width: 104px; font-size: 17px; }
-.menu-screen.invited .room-actions .join-row { order: -1; }
-.server-picker { display: flex; flex-direction: column; gap: 8px; }
-.server-picker #friendAddress { text-transform: none; }
-.server-note { font-size: 14px; text-shadow: 0 1px 4px #000; } .server-note:empty { display: none; }
+.menu-screen.invited .join-row { order: -1; }
+.join-row input.any-text { text-transform: none; }
+.update-note { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--panel); } .update-note span { flex: 1; }
+.invite-card, .invite-card #inviteBack { display: flex; flex-direction: column; gap: 10px; } .invite-card p { margin: 0; }
+.invite-card textarea { width: 100%; padding: 10px; border: 2px solid var(--line); border-radius: 10px; background: #141827; color: var(--text); font: 13px monospace; resize: none; overflow-wrap: anywhere; }
 .connection-hint { padding: 8px 12px; border-radius: 10px; background: var(--panel); }
 .connection-hint:empty { display: none; }
 .menu-links { display: flex; gap: 10px; margin-top: 8px; }

@@ -15,22 +15,19 @@
         <h1 class="logo">MAFIA <span>RG5</span></h1>
         <label for="username">Your name</label>
         <input id="username" maxlength="18" placeholder="Type your name" autocomplete="off"/>
-        <div id="serverPicker" class="server-picker hidden"><label for="serverChoice">Where to play</label>
-          <select id="serverChoice"><option value="here">This computer (I am the host)</option><option value="friend">A friend's computer</option></select>
-          <div id="friendRow" class="join-row hidden"><input id="friendAddress" aria-label="Friend's address" maxlength="200" placeholder="192.168.1.20:3001" autocomplete="off" spellcheck="false"/><button id="friendConnect" type="button" class="secondary-btn">Connect</button></div>
-          <div id="serverNote" class="server-note" aria-live="polite"></div></div>
         <div class="room-actions">
           <button id="createRoomBtn" class="primary-btn">Create game</button>
           <div class="join-row"><input id="roomCodeInput" aria-label="Room code" maxlength="20" placeholder="Room code" autocomplete="off"/><button id="joinRoomBtn" class="secondary-btn">Join</button></div>
         </div>
         <div id="connectionHint" class="connection-hint" aria-live="polite"></div>
         <div class="menu-links"><button type="button" class="howto secondary-btn">How to play</button><button type="button" class="open-settings secondary-btn">Settings</button><button id="soundBtn" type="button" class="secondary-btn sound-btn" aria-label="Sound on or off" title="Sound on or off">🔊</button></div>
+        <div id="updateNote" class="update-note hidden"><span id="updateText"></span><button id="updateBtn" type="button" class="secondary-btn hidden">Restart now</button></div>
         <div class="net"><span id="networkDot" class="status-dot"></span><span id="networkStatus">Connecting…</span></div>
       </div>
     </section>
 
     <section id="lobbyPanel" class="lobby-panel hidden">
-      <header class="lobby-top"><h2>Lobby</h2><div class="room-code"><span>Room code</span><strong id="roomCodeDisplay">------</strong><button id="copyCodeBtn" class="secondary-btn">Copy code</button><button id="copyLinkBtn" class="secondary-btn">Copy invite link</button></div><button type="button" class="open-settings secondary-btn">Settings</button></header>
+      <header class="lobby-top"><h2>Lobby</h2><div class="room-code"><span>Room code</span><strong id="roomCodeDisplay">------</strong><button id="copyCodeBtn" class="secondary-btn">Copy code</button><button id="copyLinkBtn" class="secondary-btn">Copy invite link</button><button id="inviteTextBtn" class="secondary-btn hidden">Invite by text</button></div><button type="button" class="open-settings secondary-btn">Settings</button></header>
       <div class="lobby-body">
       <div class="lobby-col">
       <div class="lobby-list-head"><h3>Players</h3><span id="playerCount">0 / 12</span></div>
@@ -82,6 +79,10 @@
       <div id="gameNotice" class="game-notice"></div><div id="hostLog" class="host-log hidden"></div>
     </section>
     <section id="pausePanel" class="modal hidden"><div class="modal-card"><h2>Menu</h2><p>The village keeps going while this is open.</p><button id="resumeBtn" class="primary-btn">Resume</button><div class="exit-row"><button type="button" class="open-settings secondary-btn">Settings</button><button type="button" class="howto secondary-btn">How to play</button><button id="menuLobbyBtn" class="secondary-btn">Lobby</button></div><div id="hostDock" class="host-dock hidden"><div class="hd-title">Host</div><div class="hd-row"><button id="hdStart" class="secondary-btn">Start game</button><button id="hdSkip" class="secondary-btn">Skip timer</button></div><div id="hdSlot"></div></div><div class="exit-row leave-row"><button id="menuEndBtn" class="secondary-btn danger hidden">End match</button><button id="menuLeaveBtn" class="secondary-btn danger">Leave game</button></div></div></section>
+    <section id="closePanel" class="modal hidden"><div class="modal-card"><h2>Close the game for everyone?</h2><p id="closeText"></p><div class="exit-row"><button id="closeStay" type="button" class="primary-btn">Keep playing</button><button id="closeLeave" type="button" class="secondary-btn">Close the game</button></div></div></section>
+    <section id="invitePanel" class="modal hidden"><div class="modal-card invite-card"><h2 id="inviteTitle"></h2><p id="inviteHelp"></p><textarea id="inviteOut" aria-label="Text to send" rows="4" readonly></textarea><button id="inviteCopy" type="button" class="secondary-btn">Copy</button>
+      <div id="inviteBack"><p>2. Your friend sends a reply. Paste it here.</p><textarea id="inviteIn" aria-label="Reply from your friend" rows="4" spellcheck="false"></textarea><button id="inviteAccept" type="button" class="primary-btn">Connect</button></div>
+      <p id="inviteState" aria-live="polite"></p><div class="exit-row"><button id="inviteClose" type="button" class="secondary-btn">Close</button></div></div></section>
     <section id="settingsPanel" class="modal hidden"><div class="modal-card"><h2>Settings</h2><p>Saved on this computer. Changes apply at once.</p>
       <h3>Picture</h3><div class="local-settings"><label>Graphics <select id="graphicsQuality"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label><label><input id="shadowsToggle" type="checkbox" checked> Shadows</label><label>Field of view <input id="fovRange" type="range" min="60" max="95"></label><label><input id="reduceToggle" type="checkbox"> Reduce motion</label></div>
       <h3>Mouse and text</h3><div class="local-settings"><label>Mouse speed <input id="sensitivity" type="range" min="0.8" max="5" step="0.1"></label><label>Subtitles <select id="subsSelect"><option value="off">Off</option><option value="normal">Normal</option><option value="large">Large</option></select></label></div>

@@ -5,12 +5,12 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
-const server = ['server.js', 'server/host.js', 'server/game.js'].map((f) => readFileSync(resolve(root, f), 'utf8')).join('\n');
+const server = ['server.js', 'server/game.js'].map((f) => readFileSync(resolve(root, f), 'utf8')).join('\n');
 const client = readFileSync(resolve(root, 'src/main.js'), 'utf8');
 const html = readFileSync(resolve(root, 'index.html'), 'utf8');
 
 test('server and client JavaScript parse successfully', () => {
-  for (const file of ['server.js', 'server/host.js', 'server/game.js', 'desktop/main.js', 'desktop/preload.cjs', 'src/desktop.js', 'src/main.js']) {
+  for (const file of ['server.js', 'server/game.js', 'server/worker-io.js', 'src/main.js', 'src/desktop.js', 'src/p2p.js', 'src/relay.js', 'src/window.js', 'src/host.worker.js']) {
     const result = spawnSync(process.execPath, ['--check', resolve(root, file)], { encoding: 'utf8' });
     assert.equal(result.status, 0, `${file}: ${result.stderr}`);
   }
@@ -100,7 +100,7 @@ test('Votes and night choices are only sent after a confirmation', () => {
 });
 
 test('No code is switched off by a comment in the middle of a line', () => {
-  for (const f of ['server.js', 'server/host.js', 'desktop/main.js', 'src/desktop.js', 'server/game.js', 'server/rules.js', 'server/botbrain.js', 'shared/world.js', ...['main', 'ui', 'avatar', 'dances', 'audio', 'music', 'fx', 'house', 'props', 'art'].map((n) => `src/${n}.js`)])
+  for (const f of ['server.js', 'server/game.js', 'server/rules.js', 'server/botbrain.js', 'server/worker-io.js', 'shared/world.js', 'shared/invite.js', 'src/host.worker.js', ...['main', 'ui', 'avatar', 'dances', 'audio', 'music', 'fx', 'house', 'props', 'art', 'desktop', 'p2p', 'relay', 'window'].map((n) => `src/${n}.js`)])
     readFileSync(resolve(root, f), 'utf8').split('\n').forEach((line, i) => { const m = /[;{}]\s*\/\/ (.*)$/.exec(line); if (m) assert.ok(!/[\w)\]]\s*=[^=>]|\w\(.*\);|;\s*\w+[.(]/.test(m[1]), `${f}:${i + 1} has code after a comment`); });
   assert.match(readFileSync(resolve(root, 'src/main.js'), 'utf8'), /^ localCharacter\.head\.visible=[^\n/]*localCharacter\.update\(dt,/m);
 });

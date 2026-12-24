@@ -1,0 +1,34 @@
+// Runs inside the real desktop app when it is built with `--features check` (see .github/workflows/desktop.yml). It plays through
+// hosting and joining with this computer's own web view, then closes the app with the result.
+(async () => {
+  if (window !== window.top) return;
+  const lines = [], say = (text) => lines.push(text), wait = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (q) => document.querySelector(q);
+  const until = async (what, f, ms = 40000) => { const end = Date.now() + ms; for (;;) { let v; try { v = await f(); } catch { v = null; } if (v) return v; if (Date.now() > end) throw new Error(`timed out: ${what} | menu: ${$('#networkStatus')?.textContent} ${$('#connectionHint')?.textContent}`); await wait(200); } };
+  const done = (ok) => window.__TAURI_INTERNALS__.invoke('check_done', { ok, log: `${lines.join('\n')}\n${ok ? 'CHECK OK' : 'CHECK FAILED'}` });
+  addEventListener('error', (e) => say(`page error: ${e.message}`)); addEventListener('unhandledrejection', (e) => say(`unhandled: ${e.reason}`));
+  document.addEventListener('securitypolicyviolation', (e) => say(`blocked by the content policy: ${e.violatedDirective} ${e.blockedURI}`));
+  const warn = console.warn; console.warn = (...a) => { say(`warning: ${a.join(' ').slice(0, 300)}`); warn(...a); };
+  // A friend that speaks the game's protocol by hand over a direct connection made with `reach`.
+  const join = async (name, code, channel) => {
+    let mine = false; channel.onmessage = ({ data }) => { if (data[0] === '0') channel.send('40'); else if (data.startsWith('40')) channel.send(`421${JSON.stringify(['joinRoom', { name, code, resumeToken: `app-check-token-${name}-0000000000` }])}`); else if (data === '2') channel.send('3'); else if (data.startsWith('431')) mine = JSON.parse(data.slice(3))[0]; };
+    await until(`${name} joins`, () => mine); if (!mine.ok) throw new Error(mine.error); await until(`${name} in the lobby`, () => $('#lobbyPlayers').textContent.includes(name)); channel.close();
+  };
+  try {
+    say(navigator.userAgent);
+    await until('the game inside the app', () => $('#networkStatus').textContent === 'Ready', 60000); say('the game starts');
+    $('#username').value = 'Host'; $('#createRoomBtn').click();
+    const code = await until('a room', () => /^[A-Z0-9]{6}$/.exec($('#roomCodeDisplay').textContent)?.[0]); say(`hosting ${code}`);
+    const p2p = window.__rg5p2p, { unpackText } = p2p;
+    $('#inviteTextBtn').click(); const invite = await until('an invite text', () => $('#inviteOut').value);
+    const answer = await p2p.answerInvite(await unpackText(invite)); $('#inviteIn').value = answer.text; $('#inviteAccept').click(); await join('Texty', code, await answer.opened); say('a friend joined with an invite text'); $('#inviteClose').click();
+    try { const stop = new AbortController(); setTimeout(() => stop.abort(), 30000); await join('Codey', code, await p2p.dialByCode(code, stop.signal)); say('a friend joined with the room code through the public relays'); } catch (e) { say(`NOT REACHED through the public relays: ${e.message}`); }
+    $('#fillBotsBtn').click(); await until('bots', () => !$('#startMatchBtn').disabled); $('#startMatchBtn').click(); await until('a role', () => !$('#privateRoleCard').classList.contains('hidden')); say('the match started');
+    await window.__TAURI_INTERNALS__.invoke('plugin:window|set_fullscreen', { label: 'main', value: true }); await wait(1500); say('full screen works');
+    $('#confirmRoleBtn').click(); await wait(500);
+    // Mouse lock needs a real click. The workflow clicks the middle of the screen all the time while this waits.
+    addEventListener('mousedown', () => $('#world canvas').requestPointerLock(), true);
+    await until('the mouse lock', () => document.pointerLockElement, 30000); say('the mouse lock works');
+    let moved = 0; addEventListener('mousemove', (e) => { moved += Math.abs(e.movementX) + Math.abs(e.movementY); }); await until('mouse movement', () => moved > 0, 15000); say('looking around works');
+    done(true);
+  } catch (e) { say(`failed: ${e.message}`); done(false); }
+})();

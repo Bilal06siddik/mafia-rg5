@@ -13,15 +13,16 @@ npm run play     # builds the game and serves everything on port 3001
 ```
 
 ## Desktop app (Windows and macOS)
-The same game in its own window, with the game server inside, so nobody needs Node.js or a website.
+The same game in its own window. There is no server: the match runs in the host's app, and friends connect to it directly.
 
-- **Get it:** on GitHub, open **Actions > Desktop app**, choose the latest run and download `Mafia-RG5-Windows` or `Mafia-RG5-Mac`. Or build the one for your own system with `npm run app:build` (it goes into `release/`). `npm run app` opens the app without an installer.
+- **Get it:** on GitHub, open **Actions > Desktop app**, choose the latest run and download `Mafia-RG5-Windows` or `Mafia-RG5-Mac`.
 - **First start:** the app is not signed with a paid certificate, so the system warns once. Windows: **More info > Run anyway**. macOS: open it once, then **System Settings > Privacy & Security > Open Anyway**.
-- **Host:** keep "Where to play" on **This computer** and create a game. **Copy invite link** gives friends a link for the app or for a browser. The match ends when the host closes the app.
-- **Join:** choose **A friend's computer** and paste the invite link, or type the address the host sees.
-- This works on the same Wi-Fi. Over the internet, a tunnel (below) is still needed: paste its https link in the app.
+- **Host:** create a game and send the room code. The match ends when the host closes the app.
+- **Join with the code:** type it and press Join. Public relays introduce the two computers (they see only encrypted text), then the game runs directly between them.
+- **Join without any relay:** the host presses **Invite by text** and sends the text to one friend. The friend pastes it where the room code goes and sends the reply back.
+- **Good to know:** the host and each friend can see each other's internet address. Some strict networks (offices, some mobile internet) block direct connections; then try another network. Everyone needs the same version of the game.
 
-## Let friends join
+## Let friends join in a browser
 Only the host needs the files. Friends open a link in Chrome or Edge.
 
 - **Same Wi-Fi:** the start window prints an address such as `http://192.168.1.20:3001`. Send that. If Windows Firewall asks, allow Node.js on private networks.
@@ -45,14 +46,17 @@ Create a room, send the 6-character code, add bots if you are fewer than 6, and 
 npm run dev        # live reload at http://localhost:5173
 npm test           # unit, contract and full-match tests (about 3 minutes)
 npm run test:mp    # movement, seat and door checks; start `npm run server` first
-npm run test:app   # opens the desktop app, hosts a game and joins one; run `npm run build` first
+npm run app        # the desktop app with live reload (needs Rust, see tauri.app)
+npm run app:build  # the installer for this system
 npm run balance    # win rates of thousands of bot matches
 ```
 | Where | What |
 |---|---|
 | `server/game.js` | Rooms, phases, timers, bots walking, everything sent to players |
-| `server/host.js`, `server.js` | Normal host: web server and Socket.IO |
-| `desktop/`, `src/desktop.js` | Desktop app: window, hosting inside the app, choice of server |
+| `server.js` | Normal host: web server and Socket.IO |
+| `src/desktop.js`, `src/p2p.js`, `src/relay.js` | Desktop app: choosing a game, direct connections, room codes |
+| `src/host.worker.js`, `server/worker-io.js` | Desktop app: the game server inside the host's app |
+| `src-tauri/`, `src/window.js` | Desktop app: window, installers, updates (Tauri) |
 | `server/rules.js` | Pure rules: roles, night result, votes, victory |
 | `server/botbrain.js` | How bots decide |
 | `shared/world.js` | House, wall, door and furniture geometry, used by both sides |

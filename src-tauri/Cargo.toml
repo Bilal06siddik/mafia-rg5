@@ -1,0 +1,29 @@
+[package]
+name = "mafia-rg5"
+version = "0.0.0" # the real version is in package.json
+edition = "2024"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde_json = "1" # used by the code Tauri generates for the plugin settings
+tauri = { version = "2", features = [] }
+tauri-plugin-process = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+
+[features]
+# Only for .github/workflows/desktop.yml: runs tests/app-check.js inside the real app and exits with the result.
+check = []
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
