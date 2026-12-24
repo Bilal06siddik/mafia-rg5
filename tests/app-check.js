@@ -13,6 +13,8 @@
     let mine = false; channel.onmessage = ({ data }) => { if (data[0] === '0') channel.send('40'); else if (data.startsWith('40')) channel.send(`421${JSON.stringify(['joinRoom', { name, code, resumeToken: `app-check-token-${name}-0000000000` }])}`); else if (data === '2') channel.send('3'); else if (data.startsWith('431')) mine = JSON.parse(data.slice(3))[0]; };
     await until(`${name} joins`, () => mine); if (!mine.ok) throw new Error(mine.error); await until(`${name} in the lobby`, () => $('#lobbyPlayers').textContent.includes(name)); channel.close();
   };
+  // The workflow clicks the screen all the time (needed for the mouse lock at the end). Until then real clicks must not press buttons.
+  let clicks = false; for (const kind of ['mousedown', 'mouseup', 'click', 'pointerdown', 'pointerup']) addEventListener(kind, (e) => { if (e.isTrusted && !clicks) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   try {
     say(navigator.userAgent);
     await until('the game inside the app', () => $('#networkStatus').textContent === 'Ready', 60000); say('the game starts');
@@ -25,8 +27,8 @@
     $('#fillBotsBtn').click(); await until('bots', () => !$('#startMatchBtn').disabled); $('#startMatchBtn').click(); await until('a role', () => !$('#privateRoleCard').classList.contains('hidden')); say('the match started');
     await window.__TAURI_INTERNALS__.invoke('plugin:window|set_fullscreen', { label: 'main', value: true }); await wait(1500); say('full screen works');
     $('#confirmRoleBtn').click(); await wait(500);
-    // Mouse lock needs a real click. The workflow clicks the middle of the screen all the time while this waits.
-    addEventListener('mousedown', () => $('#world canvas').requestPointerLock(), true);
+    // Mouse lock needs a real click.
+    clicks = true; addEventListener('mousedown', () => $('#world canvas').requestPointerLock(), true);
     await until('the mouse lock', () => document.pointerLockElement, 30000); say('the mouse lock works');
     let moved = 0; addEventListener('mousemove', (e) => { moved += Math.abs(e.movementX) + Math.abs(e.movementY); }); await until('mouse movement', () => moved > 0, 15000); say('looking around works');
     done(true);
