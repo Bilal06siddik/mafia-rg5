@@ -17,7 +17,7 @@
   let clicks = false; for (const kind of ['mousedown', 'mouseup', 'click', 'pointerdown', 'pointerup']) addEventListener(kind, (e) => { if (e.isTrusted && !clicks) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   try {
     say(navigator.userAgent);
-    const gl = document.createElement('canvas').getContext('webgl2'); say(`3D: ${gl ? gl.getParameter(gl.RENDERER) : 'not available on this machine'}`);
+    const gl = document.createElement('canvas').getContext('webgl2'); say(`3D: ${gl && !gl.isContextLost() ? gl.getParameter(gl.RENDERER) : 'NOT AVAILABLE on this machine'}`);
     await until('the game inside the app', () => $('#networkStatus').textContent === 'Ready', 60000); say('the game starts');
     $('#username').value = 'Host'; $('#createRoomBtn').click();
     const code = await until('a room', () => /^[A-Z0-9]{6}$/.exec($('#roomCodeDisplay').textContent)?.[0]); say(`hosting ${code}`);
@@ -37,7 +37,7 @@
     say(`failed: ${e.message}`); say(`page: ${document.readyState}, visible: ${document.visibilityState}, loading screen: ${!$('#loading')?.classList.contains('hidden')}, picture: ${Boolean($('#world canvas'))}`);
     for (const { name, responseStatus, duration } of performance.getEntriesByType('resource')) say(`  ${responseStatus} ${Math.round(duration)} ms ${name}`);
     await import(document.querySelector('script[type=module]').src).then(() => say('the page script runs'), (x) => say(`the page script fails: ${x?.stack || x}`));
-    await new Promise((r) => { try { const w = new Worker(performance.getEntriesByType('resource').find((x) => /host\.worker/.test(x.name))?.name || '/none.js', { type: 'module' }); w.onerror = (x) => { say(`worker error: ${x.message}`); r(); }; const c = new MessageChannel(); c.port1.onmessage = () => { say('the worker answers'); r(); }; w.postMessage(null, [c.port2]); setTimeout(r, 5000); } catch (x) { say(`no worker: ${x}`); r(); } });
+    if (window.__rg5p2p) await new Promise((r) => { const c = window.__rg5p2p.startHost().connect(); c.onmessage = () => { say('the game server answers'); r(); }; setTimeout(r, 5000); }); else say('the desktop part did not load');
  done(false);
   }
 })();
