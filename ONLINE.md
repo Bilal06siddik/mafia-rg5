@@ -1,4 +1,22 @@
-# Put the game online for free (Render)
+# Put the game online for free
+
+## Cloudflare (no card asked when this was set up)
+
+One permanent link that is ready at once. Needs a free Cloudflare account and Node.js:
+
+```bash
+npm install
+npx wrangler login
+npm run deploy
+```
+
+The link is printed at the end, like `https://mafia-rg5.<your-name>.workers.dev`. Run `npm run deploy` again to update the game; that closes open rooms.
+
+- The free plan allows 100,000 Durable Object requests a day (20 game messages count as one). When it runs out, the game stops until 00:00 UTC. Other Workers on the same account may use the same daily limits.
+- Rooms live in memory. They are lost if Cloudflare restarts the server.
+- `REGION` in `wrangler.jsonc` says where the server first starts (`weur` is Western Europe). It cannot be moved afterwards.
+
+## Render (may ask for a card)
 
 One permanent link. Nobody installs anything, and your PC does not need to be on.
 

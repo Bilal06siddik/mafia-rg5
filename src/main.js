@@ -8,14 +8,10 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import '@fontsource/cinzel/latin-600.css';
-import '@fontsource/cinzel/latin-700.css';
-import '@fontsource/playfair-display/latin-500.css';
-import '@fontsource/playfair-display/latin-500-italic.css';
-import '@fontsource/dm-mono/latin-400.css';
-import '@fontsource/dm-mono/latin-500.css';
-import '@fontsource/dm-sans/latin-400.css';
-import '@fontsource/dm-sans/latin-600.css';
+import '@fontsource/lilita-one/latin-400.css';
+import '@fontsource/nunito/latin-600.css';
+import '@fontsource/nunito/latin-700.css';
+import '@fontsource/nunito/latin-800.css';
 import './style.css';
 import { createMaterials, scaleBoxUV } from './art.js';
 import { createCharacter, wrapAngle, damp } from './avatar.js';
@@ -30,7 +26,7 @@ const loading = document.querySelector('#loading');
 const interaction = document.querySelector('#interaction');
 const interactionText = document.querySelector('#interactionText');
 const toastEl = document.querySelector('#toast');
-const sleepVeil = document.querySelector('#sleepVeil'), sleepVeilText = document.querySelector('#sleepVeilText');
+const sleepVeil = document.querySelector('#sleepVeil'), sleepVeilText = document.querySelector('#sleepVeilText'), sleepHeard = document.querySelector('#sleepHeard'), sleepTimer = document.querySelector('#sleepTimer');
 let selfId = null; // stable player id: it survives reconnects, unlike the socket's own id
 let homeHouse = null, myBedPosition = null, currentWeather = 'CLEAR', dayAmount = 0, weatherParticles = null, audioContext = null, audioEnabled = true, lastLocalStep = 0, stormFlashTimer = 0, localGesture = null, localGestureUntil = 0;
 const usernameInput = document.querySelector('#username');
@@ -63,10 +59,10 @@ const resumeToken = getResumeToken();
 let activeRoom = null;
 let isRoomHost = false;
 const remotePlayers = new Map();
-let lastNetworkSend = 0;
+let lastNetworkSend = 0, lastPoseSent = "";
 let playerName = 'Guest';
 let started = false, paused = false, firstPerson = false, crouched = false, lanternOn = true, isSleeping = false, previousCameraMode = false;
-let stamina = 100, seated = false, seatedChair = null;
+let stamina = 100, winded = false, seated = false, seatedChair = null;
 const playerVelocity = new THREE.Vector3();
 const keys = {};
 const colliders = [];
@@ -233,7 +229,7 @@ function createHouse(index,x,z,angle,parent=scene){
  // Plaque beside the door: house number, or your own name on your own house (only you see that)
  {const cv=document.createElement('canvas');cv.width=256;cv.height=96;const cx=cv.getContext('2d'),tx=new THREE.CanvasTexture(cv);tx.colorSpace=THREE.SRGBColorSpace;tx.anisotropy=8;
   const sign=new THREE.Mesh(new THREE.PlaneGeometry(.8,.3),new THREE.MeshStandardMaterial({map:tx,roughness:.8}));sign.position.set(0,2.72,dz+.14);sign.userData.ownedGeo=true;g.add(sign);
-  houseInfos[houseInfos.length-1].paint=()=>{const mine=index===homeHouse;cx.fillStyle=mine?'#4a3413':'#2c231a';cx.fillRect(0,0,256,96);cx.strokeStyle=mine?'#ffd98a':'#c4a66e';cx.lineWidth=6;cx.strokeRect(5,5,246,86);cx.fillStyle=mine?'#ffe9b8':'#e3cc9c';cx.textAlign='center';cx.textBaseline='middle';cx.font=`600 ${mine?38:54}px Cinzel, serif`;cx.fillText(mine?playerName.toUpperCase().slice(0,12):String(index).padStart(2,'0'),128,50,226);tx.needsUpdate=true;sign.scale.setScalar(mine?1.45:1);};
+  houseInfos[houseInfos.length-1].paint=()=>{const mine=index===homeHouse;cx.fillStyle=mine?'#4a3413':'#2c231a';cx.fillRect(0,0,256,96);cx.strokeStyle=mine?'#ffd98a':'#c4a66e';cx.lineWidth=6;cx.strokeRect(5,5,246,86);cx.fillStyle=mine?'#ffe9b8':'#e3cc9c';cx.textAlign='center';cx.textBaseline='middle';cx.font=`600 ${mine?38:54}px 'Lilita One', sans-serif`;cx.fillText(mine?playerName.toUpperCase().slice(0,12):String(index).padStart(2,'0'),128,50,226);tx.needsUpdate=true;sign.scale.setScalar(mine?1.45:1);};
   houseInfos[houseInfos.length-1].paint();}
  // ---- Bedroom (CC0 furniture, instanced across all houses) ----------------------------------
  const putLocal=(path,{x:lx=0,y:ly=0,z:lz=0,ry=0,s=0.77,shadow=true}={})=>{const wp=localHousePoint(x,z,lx,lz,angle);layoutPropBatch.add(path,{x:wp.x,y:ly,z:wp.z,ry:angle+ry,s,shadow});};
@@ -349,16 +345,16 @@ function updateDayNight(dt){
  renderer.toneMappingExposure=1.25-.2*d;
  if(bloomPass)bloomPass.strength=.26*n+.08;
 }
-function setWeather(weather){const nextWeather=weather||'CLEAR';if(nextWeather===currentWeather)return;currentWeather=nextWeather;const dark=['BLACKOUT','STORM'].includes(currentWeather);scene.fog.density=currentWeather==='FOG'?.012:currentWeather==='RAIN'?.008:.006;nightVals.fog.set(currentWeather==='FOG'?0x55605f:0x26343a);nightVals.hemi=dark?.8:1.35;nightVals.amb=currentWeather==='BLACKOUT'?.1:dark?.25:.38;nightVals.moon=currentWeather==='BLACKOUT'?.35:dark?.85:1.5;nightVals.dark=dark;for(const s of lampSources){const lampObj=s.house?houseLamps.find(l=>l.light===s):null;s.intensity=currentWeather==='BLACKOUT'||(lampObj&&!lampObj.open)?0:s.userData.baseIntensity;}updateLightPool(true);if(weatherParticles){scene.remove(weatherParticles);weatherParticles.geometry.dispose();weatherParticles.material.dispose();weatherParticles=null;}if(['RAIN','STORM'].includes(currentWeather)){const count=650,arr=new Float32Array(count*3);for(let i=0;i<count;i++){arr[i*3]=(Math.random()-.5)*70;arr[i*3+1]=Math.random()*22;arr[i*3+2]=(Math.random()-.5)*70;}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(arr,3));const mat=new THREE.PointsMaterial({color:0x9aaeb1,size:.055,transparent:true,opacity:.55,depthWrite:false});weatherParticles=new THREE.Points(geo,mat);scene.add(weatherParticles);}}
+function setWeather(weather){const nextWeather=weather||'CLEAR';if(nextWeather===currentWeather)return;currentWeather=nextWeather;nightVals.flash=0;stormFlashTimer=0;const dark=['BLACKOUT','STORM'].includes(currentWeather);scene.fog.density=currentWeather==='FOG'?.012:currentWeather==='RAIN'?.008:.006;nightVals.fog.set(currentWeather==='FOG'?0x55605f:0x26343a);nightVals.hemi=dark?.8:1.35;nightVals.amb=currentWeather==='BLACKOUT'?.1:dark?.25:.38;nightVals.moon=currentWeather==='BLACKOUT'?.35:dark?.85:1.5;nightVals.dark=dark;for(const s of lampSources){const lampObj=s.house?houseLamps.find(l=>l.light===s):null;s.intensity=currentWeather==='BLACKOUT'||(lampObj&&!lampObj.open)?0:s.userData.baseIntensity;}updateLightPool(true);if(weatherParticles){scene.remove(weatherParticles);weatherParticles.geometry.dispose();weatherParticles.material.dispose();weatherParticles=null;}if(['RAIN','STORM'].includes(currentWeather)){const count=650,arr=new Float32Array(count*3);for(let i=0;i<count;i++){arr[i*3]=(Math.random()-.5)*70;arr[i*3+1]=Math.random()*22;arr[i*3+2]=(Math.random()-.5)*70;}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(arr,3));const mat=new THREE.PointsMaterial({color:0x9aaeb1,size:.055,transparent:true,opacity:.55,depthWrite:false});weatherParticles=new THREE.Points(geo,mat);scene.add(weatherParticles);}}
 function updateWeather(dt){if(currentWeather==='STORM'){stormFlashTimer+=dt;if(stormFlashTimer>12){thunder(audioEnabled?audioContext:null);nightVals.flash=ui.comfort.reduce?.4:4;stormFlashTimer=-.25;}else if(stormFlashTimer>0)nightVals.flash=0;}if(!weatherParticles)return;const a=weatherParticles.geometry.attributes.position;for(let i=0;i<a.count;i++){let y=a.getY(i)-dt*(currentWeather==='STORM'?27:19);if(y<0){y=18+Math.random()*4;a.setX(i,(Math.random()-.5)*70);a.setZ(i,(Math.random()-.5)*70);}a.setY(i,y);}a.needsUpdate=true;}
 function addEvidence(record){if(record)ui.addEvidence(record);}
 const SEAT_SIGNS={WAVE:'👋',POINT:'👉',RAISE_HAND:'✋',SHRUG:'🤷'};
 function showGesture(playerId,gesture){const remote=remotePlayers.get(playerId);if(remote){if(remote.mode==='sit'&&SEAT_SIGNS[gesture]){const base=remote.root.userData.playerName;remote.character.setName(`${SEAT_SIGNS[gesture]} ${base}`);clearTimeout(remote.signTimer);remote.signTimer=setTimeout(()=>remote.character.setName(remote.root.userData.playerName),3000);}remote.gesture=gesture;remote.gestureUntil=performance.now()+(SONG_NAMES.includes(gesture)?6200:1900);}}
 function showToast(message,ms=2300){toastEl.textContent=message;toastEl.classList.add('show');clearTimeout(showToast.t);showToast.t=setTimeout(()=>toastEl.classList.remove('show'),ms);}
-// The role card, a night choice and the vote need the cursor. The Mafia hunting outside uses number keys instead.
-function needsCursor(){return !gamePanel.classList.contains('hidden')&&(!document.querySelector('#confirmRoleBtn').classList.contains('hidden')&&latestGameState?.phase==='ROLE_CONFIRMATION'||gameTargetList.children.length>0&&!isHunting());}
+// The role card and the vote need the cursor. At night everyone awake may walk: click the village to look around, Tab brings the cursor back.
+function needsCursor(){return !gamePanel.classList.contains('hidden')&&(!document.querySelector('#confirmRoleBtn').classList.contains('hidden')&&latestGameState?.phase==='ROLE_CONFIRMATION'||gameTargetList.children.length>0&&latestGameState?.phase!=='NIGHT_ACTIONS');}
 function requestMouseLock(){if(ui.panelOpen()||needsCursor())return;try{const request=renderer.domElement.requestPointerLock?.();request?.catch?.(()=>{});}catch{/* Browser requires a fresh click; the HUD prompts the player to click the world. */}}
-function setLocation(){const p=player.position;let name='Village Square';for(const h of houseInfos){if(Math.hypot(p.x-h.x,p.z-h.z)<5.8){name=`House ${String(h.index).padStart(2,'0')}${h.index===homeHouse?' (YOURS)':''}`;break;}}if(Math.hypot(p.x-noticeGroup.position.x,p.z-noticeGroup.position.z)<3)name='Village Noticeboard';document.querySelector('#locationName').textContent=name;}
+function setLocation(){const p=spec.on&&!isLocalAlive()?spec.pos:player.position;let name='Village';for(const h of houseInfos){if(Math.hypot(p.x-h.x,p.z-h.z)<5.8){name=`House ${String(h.index).padStart(2,'0')}${h.index===homeHouse?' (yours)':''}`;break;}}if(Math.hypot(p.x-noticeGroup.position.x,p.z-noticeGroup.position.z)<3)name='Noticeboard';document.querySelector('#locationName').textContent=name;}
 function isLocalAlive(){if(!latestGameState||latestGameState.phase==='LOBBY')return true;return latestGameState.players?.find(p=>p.id===selfId)?.alive!==false;}
 function isSeatOccupied(i){for(const r of remotePlayers.values()){if(r.mode==='sit'&&r.seatIndex===i&&!r.eliminated)return true;}return false;}
 function bedUsable(){const ph=latestGameState?.phase,walk=(activeRoom?.game?.settings||latestGameState?.settings)?.infiltration!==false;return ph==='RETURN_HOME'&&!isSleeping||(ph==='NIGHT_ACTIONS'&&!isSleeping&&((myRole==='DETECTIVE'&&walk)||(['MAFIA','DOCTOR','BODYGUARD'].includes(myRole)&&actionWasSubmitted)));}
@@ -447,8 +443,7 @@ function interact(){
  reachUntil=performance.now()+650;
  const t=currentTarget;
  if(t.kind==='noticeboard'){showToast(gameNotice.textContent||'Nothing has been posted yet.',5200);}
- else if(t.kind==='kill'){hitSound(ensureAudio());submitNightAction(t.id);}
- else if(t.kind==='protect'){submitNightAction(t.id);}
+ else if(t.kind==='kill'||t.kind==='protect'){if(t.kind==='kill')hitSound(ensureAudio());submitNightAction(t.id);}
  else if(t.kind==='door')toggleDoor(t,false);
  else if(t.kind==='window'){t.open=!t.open;setShutters(t,t.open);if(activeRoom)socket.emit('worldInteraction',{kind:'WINDOW',house:t.house,side:t.side,open:t.open});playDoorSound();}
  else if(t.kind==='lamp'){t.open=!t.open;t.light.intensity=t.open&&currentWeather!=='BLACKOUT'?t.light.userData.baseIntensity:0;updateLightPool(true);if(activeRoom)socket.emit('worldInteraction',{kind:'LAMP',house:t.house,open:t.open});}
@@ -458,9 +453,12 @@ function interact(){
 
 const cameraDesired = new THREE.Vector3();
 const cameraRay = new THREE.Raycaster();
-const focus=new THREE.Vector3(),camTarget=new THREE.Vector3(),rayDir=new THREE.Vector3(),hitTmp=new THREE.Vector3();let camSafe=4.2,bobT=0;
+const focus=new THREE.Vector3(),camTarget=new THREE.Vector3(),rayDir=new THREE.Vector3(),hitTmp=new THREE.Vector3();let camSafe=4.2,camLift=.35,bobT=0;
 function updateCamera(dt=1/60){
  if(window.__bw?.free)return;
+ if(!started){ // behind the menus the camera circles the village
+  const a=.7+(ui.comfort.reduce?0:performance.now()/60000*Math.PI*2/1.5);camera.position.set(Math.sin(a)*15,5.2,Math.cos(a)*15);camera.lookAt(0,1.6,0);camera.fov=60;camera.updateProjectionMatrix();return;
+ }
  if(started&&!isLocalAlive()&&!cine&&deathAt!==null&&performance.now()-deathAt>2600){spectatorCamera(dt);return;}spec.on=false;
  const sleepingView=poseMode==='sleep'&&(isSleeping||cine);
  let eyeTarget=poseMode==='sit'?1.2:crouched?1.25:1.62;if(poseMode==='dead')eyeTarget=.5;
@@ -479,12 +477,15 @@ function updateCamera(dt=1/60){
   camera.rotation.set(pitch,yaw,0);
  }else{
   const inside=insideHouse(player.position);camDist=damp(camDist,inside?2.3:4.2,5,dt);
-  const elev=Math.max(-.35,Math.min(1.15,.22-pitch*.9)),cp=Math.cos(elev),side=inside?.3:.55;
-  camTarget.set(focus.x+Math.cos(yaw)*side,focus.y-.08,focus.z-Math.sin(yaw)*side);
+  const elev=Math.max(-.35,Math.min(1.15,.22-pitch*.9)),cp=Math.cos(elev);let side=inside?.45:.85;camLift=damp(camLift,poseMode==='sit'?.75:inside?.1:.35,6,dt); // look past your own hat, not into it
+  // Next to a wall the shoulder shift must not end up on its other side.
+  rayDir.set(Math.cos(yaw),0,-Math.sin(yaw));cameraRay.set(focus,rayDir);for(const c of colliders){if(c.circle||(c.height??3)<1.4)continue;if(c.x!==undefined&&(c.x-focus.x)**2+(c.z-focus.z)**2>110)continue;const hit=intersectCollider(cameraRay.ray,c,hitTmp);if(hit)side=Math.min(side,Math.max(0,focus.distanceTo(hit)-.25));}
+  camTarget.set(focus.x+Math.cos(yaw)*side,focus.y-.08+camLift,focus.z-Math.sin(yaw)*side);
   rayDir.set(Math.sin(yaw)*cp,Math.sin(elev),Math.cos(yaw)*cp);cameraRay.set(camTarget,rayDir);
   let safe=camDist;
-  for(const c of colliders){if(c.circle&&c.r<.7)continue;if(c.x!==undefined&&(c.x-camTarget.x)**2+(c.z-camTarget.z)**2>110)continue;const hit=intersectCollider(cameraRay.ray,c,hitTmp);if(hit)safe=Math.min(safe,Math.max(.8,camTarget.distanceTo(hit)-.25));}
+  for(const c of colliders){if(c.circle&&c.r<.7)continue;if(c.x!==undefined&&(c.x-camTarget.x)**2+(c.z-camTarget.z)**2>110)continue;const hit=intersectCollider(cameraRay.ray,c,hitTmp);if(hit)safe=Math.min(safe,Math.max(.1,camTarget.distanceTo(hit)-.3));}
   camSafe=safe<camSafe?damp(camSafe,safe,26,dt):damp(camSafe,safe,5,dt); // quick in, gentle out
+  if(camSafe>safe+.6)camSafe=safe; // never lag behind a wall that is suddenly close
   camera.position.copy(camTarget).addScaledVector(rayDir,camSafe);camera.position.y=Math.max(camera.position.y,.35);camera.lookAt(camTarget);
  }
  const fov=ui.comfort.fov+(localSpeed>5&&!ui.comfort.reduce?6:0);if(Math.abs(camera.fov-fov)>.05){camera.fov=damp(camera.fov,fov,6,dt);camera.updateProjectionMatrix();}
@@ -530,9 +531,10 @@ function move(dt){
  let dir=new THREE.Vector3();
  if(keys.KeyW)dir.add(forward);if(keys.KeyS)dir.sub(forward);if(keys.KeyD)dir.add(right);if(keys.KeyA)dir.sub(right);
  const moving=dir.lengthSq()>0;if(moving)dir.normalize();
- const sprint=(keys.ShiftLeft||keys.ShiftRight)&&stamina>0&&moving&&!crouched;
+ const sprint=(keys.ShiftLeft||keys.ShiftRight)&&!winded&&moving&&!crouched;
  const speed=crouched?1.8:sprint?6.8:4.0;
  if(sprint)stamina=Math.max(0,stamina-dt*20);else stamina=Math.min(100,stamina+dt*16);
+ if(stamina<=0)winded=true;else if(stamina>25)winded=false; // out of breath: catch it before running again
  const desired=dir.multiplyScalar(speed);const blend=1-Math.exp(-dt*(moving?12:15));
  playerVelocity.x+=(desired.x-playerVelocity.x)*blend;playerVelocity.z+=(desired.z-playerVelocity.z)*blend;
  const step=playerVelocity.clone().multiplyScalar(dt);
@@ -545,7 +547,11 @@ function move(dt){
  localSpeed=Math.hypot(player.position.x-before.x,player.position.z-before.z)/Math.max(dt,1e-4);
  staminaFill.style.width=`${stamina}%`;document.body.classList.toggle('tired',stamina<99);
  const now=performance.now();
- if(activeRoom&&socket.connected&&resumed&&now-lastNetworkSend>65){socket.volatile.emit('playerMove',{position:{x:player.position.x,y:0,z:player.position.z},yaw,facing:Math.round(player.rotation.y*100)/100,moving:movingNow,sprinting:Boolean(sprint),crouched});lastNetworkSend=now;}
+ if(activeRoom&&socket.connected&&resumed&&now-lastNetworkSend>65){
+  // Standing still sends one update a second instead of fifteen: free hosting counts every message.
+  const facing=Math.round(player.rotation.y*100)/100,pose=[player.position.x.toFixed(2),player.position.z.toFixed(2),yaw.toFixed(2),facing,movingNow,Boolean(sprint),crouched].join();
+  if(pose!==lastPoseSent||now-lastNetworkSend>1000){socket.volatile.emit('playerMove',{position:{x:player.position.x,y:0,z:player.position.z},yaw,facing,moving:movingNow,sprinting:Boolean(sprint),crouched});lastNetworkSend=now;lastPoseSent=pose;}
+ }
 }
 
 function updateRemote(r,dt){
@@ -599,7 +605,6 @@ let clockSkew=0,skewFrom=0,narrState={phase:null,turn:null},emoteFp=false;
 
 const deadBadge=document.querySelector('#deadBadge'),deadHint=document.querySelector('#deadHint');
 const ROLE_SAY={MAFIA:'Mafia',DOCTOR:'Doctor',DETECTIVE:'Detective',BODYGUARD:'Bodyguard'};
-const ROMAN=['','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
 function narratePhase(st){
  const {phase:pp}=narrState,ph=st.phase;if(pp===ph)return;narrState={phase:ph,turn:null};
  if(ph==='RETURN_HOME')narrate('Everyone, go to sleep.');
@@ -607,13 +612,12 @@ function narratePhase(st){
 }
 function updateBanner(st){
  if(Number.isFinite(st.now)&&st.now!==skewFrom){skewFrom=st.now;clockSkew=st.now-Date.now();} // only a fresh message may set the clock
- const n=ROMAN[st.round]||st.round||'',dead=!isLocalAlive(),mine=st.nightTurn===myRole&&!isSleeping,walk=(activeRoom?.game?.settings||st.settings)?.infiltration!==false;
+ const n=st.round||'',dead=!isLocalAlive(),mine=st.nightTurn===myRole&&!isSleeping,walk=(activeRoom?.game?.settings||st.settings)?.infiltration!==false;
  const myNightSub=myRole==='MAFIA'?(actionWasSubmitted?'Get back to your bed. Mind the doors.':'Find your victim'):myRole==='DETECTIVE'&&walk?'Follow the glowing trails. Return to bed (E) when done.':(myRole==='DOCTOR'||myRole==='BODYGUARD')&&walk?(actionWasSubmitted?'Walk back to your bed (E).':'Visit a porch to protect (E)'):'It is your turn';
- const T={LOBBY:['The Village',`Room ${activeRoom?.code||''} · ${activeRoom?.players?.length||1} players`],ROLE_CONFIRMATION:['Your Role','The card in front of you is yours alone'],RETURN_HOME:[`Dusk ${n}`,'Go home and get into bed'],NIGHT_ACTIONS:[`Night ${n}`,dead?(shadowOn()?'Something is moving in the village':'The village sleeps'):mine?myNightSub:'The village sleeps'],MORNING:['Dawn',poseMode==='sit'?'Waiting for the others':'Walk to the table and take a seat'],DISCUSSION:['The Meeting','Someone at this table is lying'],VOTING:['The Vote',actionWasSubmitted?'Your vote is locked':'Choose carefully'],ROUND_COMPLETE:matchDecided?['The Last Vote','The match is decided']:['Sunset','Another night is coming'],RESULTS:[st.winner==='MAFIA'?'The Mafia Wins':st.winner==='JESTER'?'The Jester Wins':'The Village Wins','Well played']}[st.phase]||['The Village',''];
- pbTitle.textContent=T[0].toUpperCase();pbSub.textContent=dead&&st.phase!=='RESULTS'?`${{RETURN_HOME:'The living go home',MORNING:'The living gather at the table',VOTING:'The living are voting'}[st.phase]||T[1]} · spectating`:T[1];
+ const T={LOBBY:['Lobby',`Room ${activeRoom?.code||''}, ${activeRoom?.players?.length||1} players`],ROLE_CONFIRMATION:['Your role','Keep it secret'],RETURN_HOME:['Evening','Go home and get into bed'],NIGHT_ACTIONS:[`Night ${n}`,dead?(shadowOn()?'Something is moving in the village':'Everyone is asleep'):mine?myNightSub:'Everyone is asleep'],MORNING:['Morning',poseMode==='sit'?'Waiting for the others':'Look for clues, then sit at the table'],DISCUSSION:['Discussion','Talk: who is the Mafia?'],VOTING:['Vote',actionWasSubmitted?'Vote sent. Waiting for the others.':'Pick who to vote out'],ROUND_COMPLETE:matchDecided?['Last vote','The match is decided']:['Vote result','The next night starts soon'],RESULTS:[st.winner==='MAFIA'?'The Mafia wins':st.winner==='JESTER'?'The Jester wins':'The village wins','Good game']}[st.phase]||['Village',''];
+ pbTitle.textContent=T[0];pbSub.textContent=dead&&st.phase!=='RESULTS'?`${{RETURN_HOME:'The living go home',MORNING:'The living gather at the table',VOTING:'The living are voting'}[st.phase]||T[1]} · spectating`:T[1];
 }
-const ROLE_GLOW={MAFIA:'#c0392b',DOCTOR:'#3fae7a',DETECTIVE:'#4a86d8',BODYGUARD:'#c79a3a',JESTER:'#b04ac0',CIVILIAN:'#b9ae92'};
-function setRoleChip(){const c=document.querySelector('#roleChip');c.classList.toggle('hidden',!myRole);c.style.setProperty('--role',ROLE_GLOW[myRole]||'#b9ae92');document.querySelector('#roleChipName').textContent=(myRole||'').replaceAll('_',' ');}
+function setRoleChip(){const c=document.querySelector('#roleChip');c.classList.toggle('hidden',!myRole);c.style.setProperty('--role',ui.ROLE_COLOR[myRole]||'#8fa3c9');document.querySelector('#roleChipIcon').textContent=ui.ROLE_ICON[myRole]||'';document.querySelector('#roleChipName').textContent=ui.roleName(myRole);const mates=mafiaTeammateIds.map(id=>activeRoom?.players?.find(p=>p.id===id)?.name).filter(Boolean);document.querySelector('#roleChipMates').textContent=mates.length?`with ${mates.join(', ')}`:'';}
 const projV=new THREE.Vector3(),songs=new Map();
 function updateDances(){
  let near=null;const consider=(id,g,d)=>{if(d<20&&(!near||d<near.d))near={id,g,d};},now=performance.now();
@@ -626,11 +630,11 @@ function updateDances(){
 }
 function updateHud(){
  const st=latestGameState;
- if(st?.deadline&&!['LOBBY','RESULTS'].includes(st.phase)){const left=Math.max(0,Math.ceil((st.deadline-Date.now()-clockSkew)/1000)),txt=`${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`;if(pbTimer.textContent!==txt)pbTimer.textContent=txt;pbTimer.classList.remove('hidden');pbTimer.classList.toggle('urgent',left<=10);}else pbTimer.classList.add('hidden');
+ if(st?.deadline&&!['LOBBY','RESULTS'].includes(st.phase)){const left=Math.max(0,Math.ceil((st.deadline-Date.now()-clockSkew)/1000)),txt=`${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`;if(pbTimer.textContent!==txt)pbTimer.textContent=txt;pbTimer.classList.remove('hidden');pbTimer.classList.toggle('urgent',left<=10);gamePanel.classList.toggle('hurry',left<=10&&gameTargetList.children.length>0);}else{pbTimer.classList.add('hidden');gamePanel.classList.remove('hurry');}
  const toTable=st?.phase==='MORNING'&&poseMode==='stand'&&Math.hypot(player.position.x,player.position.z)>6.5;
  const show=started&&!cine&&!isSleeping&&isLocalAlive()&&(toTable||(homeHouse&&bedUsable()&&bedDistance(homeHouse)>7.5));
  const hunt=updatePrey(),mark=show||(hunt&&hunt.d>5&&!cine);homeMarker.classList.toggle('hidden',!mark);
- if(mark){const h=toTable?{x:0,z:0}:hunt?hunt.h:houseInfo(homeHouse),d=Math.hypot(h.x-player.position.x,h.z-player.position.z),lab=toTable?'THE TABLE':hunt?`${hunt.name.toUpperCase()}'S HOUSE`:'YOUR HOUSE';if(homeMarkerLabel.textContent!==lab)homeMarkerLabel.textContent=lab;projV.set(h.x,toTable?2:5.2,h.z).project(camera);let x=projV.x,y=projV.y;if(projV.z>1){x=x>0?-1:1;y=-.2;}x=Math.max(-.92,Math.min(.92,x));y=Math.max(-.7,Math.min(.5,y));homeMarker.style.left=`${(x+1)/2*100}%`;homeMarker.style.top=`${(1-y)/2*100}%`;const t=`${Math.round(d)} m`;if(homeMarkerDist.textContent!==t)homeMarkerDist.textContent=t;}
+ if(mark){const h=toTable?{x:0,z:0}:hunt?hunt.h:houseInfo(homeHouse),d=Math.hypot(h.x-player.position.x,h.z-player.position.z),lab=toTable?'Table':hunt?`${hunt.name}'s house`:'Your house';if(homeMarkerLabel.textContent!==lab)homeMarkerLabel.textContent=lab;projV.set(h.x,toTable?2:5.2,h.z).project(camera);let x=projV.x,y=projV.y;if(projV.z>1){x=x>0?-1:1;y=-.2;}x=Math.max(-.88,Math.min(.88,x));y=Math.max(-.7,Math.min(.5,y));homeMarker.style.left=`${(x+1)/2*100}%`;homeMarker.style.top=`${(1-y)/2*100}%`;const t=`${Math.round(d)} m`;if(homeMarkerDist.textContent!==t)homeMarkerDist.textContent=t;}
  updateDances();
 }
 // Emote wheel: hold B, move the mouse, release.
@@ -638,16 +642,16 @@ const EMOTES=[['WAVE','👋','Wave'],['FLOSS','🕺','Floss'],['WIGGLE','💃','
 let wheelOpen=false,wheelSel=-1;const wheelAim={x:0,y:0};
 EMOTES.forEach(([,ic,name],i)=>{const a=i/EMOTES.length*Math.PI*2,el=document.createElement('div');el.className='ew-item';el.style.left=`${50+Math.sin(a)*37}%`;el.style.top=`${50-Math.cos(a)*37}%`;el.innerHTML=`<div><span>${ic}</span>${name}</div>`;wheelEl.appendChild(el);});
 function canEmote(){return started&&activeRoom&&!paused&&!cine&&!isSleeping&&isLocalAlive()&&!['NIGHT_ACTIONS','NIGHT_RESOLUTION'].includes(latestGameState?.phase);}
-function openWheel(){if(!canEmote())return;if(poseMode==='sit'){showToast('Stand up first (E) to use emotes');return;}wheelOpen=true;document.body.classList.add('wheel');wheelSel=-1;wheelAim.x=wheelAim.y=0;wheelEl.classList.remove('hidden');ewLabel.textContent='EMOTES';for(const el of wheelEl.querySelectorAll('.ew-item'))el.classList.remove('sel');}
+function openWheel(){if(!canEmote())return;if(poseMode==='sit'){showToast('Stand up first (E) to use emotes');return;}wheelOpen=true;document.body.classList.add('wheel');wheelSel=-1;wheelAim.x=wheelAim.y=0;wheelEl.classList.remove('hidden');ewLabel.textContent='Emotes';for(const el of wheelEl.querySelectorAll('.ew-item'))el.classList.remove('sel');}
 function aimWheel(e){if(document.pointerLockElement){wheelAim.x+=e.movementX;wheelAim.y+=e.movementY;const l=Math.hypot(wheelAim.x,wheelAim.y);if(l>120){wheelAim.x*=120/l;wheelAim.y*=120/l;}}else{wheelAim.x=e.clientX-innerWidth/2;wheelAim.y=e.clientY-innerHeight/2;}
- if(Math.hypot(wheelAim.x,wheelAim.y)<28)return;const a=(Math.atan2(wheelAim.x,-wheelAim.y)+Math.PI*2)%(Math.PI*2),i=Math.round(a/(Math.PI*2)*EMOTES.length)%EMOTES.length;if(i!==wheelSel){wheelSel=i;wheelEl.querySelectorAll('.ew-item').forEach((el,k)=>el.classList.toggle('sel',k===i));ewLabel.textContent=EMOTES[i][2].toUpperCase();}}
+ if(Math.hypot(wheelAim.x,wheelAim.y)<28)return;const a=(Math.atan2(wheelAim.x,-wheelAim.y)+Math.PI*2)%(Math.PI*2),i=Math.round(a/(Math.PI*2)*EMOTES.length)%EMOTES.length;if(i!==wheelSel){wheelSel=i;wheelEl.querySelectorAll('.ew-item').forEach((el,k)=>el.classList.toggle('sel',k===i));ewLabel.textContent=EMOTES[i][2];}}
 function closeWheel(send){if(!wheelOpen)return;wheelOpen=false;document.body.classList.remove('wheel');wheelEl.classList.add('hidden');if(send&&wheelSel>=0&&canEmote())socket.emit('playerGesture',{gesture:EMOTES[wheelSel][0]});}
 // Host controls follow the host into the village (menu / Esc) and back to the lobby panel.
-const lobbySpot=document.createComment('host settings');document.querySelector('#botControls').before(lobbySpot);
+const lobbySpot=document.createComment('host settings'),botSpot=document.createComment('bots');document.querySelector('#hostSettings').before(lobbySpot);document.querySelector('#botControls').before(botSpot);
 function dockHostControls(inWorld){const bots=document.querySelector('#botControls'),set=document.querySelector('#hostSettings'),dock=document.querySelector('#hostDock'),ph=latestGameState?.phase||'LOBBY',lobby=ph==='LOBBY';
- if(inWorld&&started){if(bots.parentElement.id!=='hdSlot')document.querySelector('#hdSlot').append(bots,set);}else lobbySpot.after(bots,set);
- dock.classList.toggle('hidden',!isRoomHost);const n=activeRoom?.players?.length||0,min=activeRoom?.minPlayers||6,b=document.querySelector('#hdStart');b.style.display=lobby?'':'none';b.disabled=n<min;b.textContent=n<min?`NEED ${min-n} MORE`:'START MATCH';
- document.querySelector('#hdSkip').style.display=lobby||['NIGHT_ACTIONS','NIGHT_RESOLUTION','RESULTS'].includes(ph)?'none':'';
+ if(inWorld&&started){if(bots.parentElement.id!=='hdSlot')document.querySelector('#hdSlot').append(bots,set);}else{botSpot.after(bots);lobbySpot.after(set);}
+ dock.classList.toggle('hidden',!isRoomHost||['NIGHT_ACTIONS','NIGHT_RESOLUTION','RESULTS'].includes(ph));const n=activeRoom?.players?.length||0,min=activeRoom?.minPlayers||6,b=document.querySelector('#hdStart');b.style.display=lobby?'':'none';b.disabled=n<min;b.textContent=n<min?`Need ${min-n} more`:'Start game';
+ document.querySelector('#hdSkip').textContent=ph==='ROUND_COMPLETE'?'Next night':'Skip timer';document.querySelector('#hdSkip').style.display=lobby||['NIGHT_ACTIONS','NIGHT_RESOLUTION','RESULTS'].includes(ph)?'none':'';
  document.querySelector('#menuLobbyBtn').classList.toggle('hidden',!lobby);document.querySelector('#menuEndBtn').classList.toggle('hidden',lobby||!isRoomHost);}
 document.querySelector('#hdStart').addEventListener('click',()=>{socket.emit('startMatch');if(paused)pause();});
 document.querySelector('#hdSkip').addEventListener('click',()=>{socket.emit('hostSkip');if(paused)pause();});
@@ -658,7 +662,8 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  for(const d of doors){if(Math.abs(d.target-d.angle)>.0005){d.angle+=(d.target-d.angle)*(1-Math.exp(-dt*(d.speed||6.5)));if(Math.abs(d.target-d.angle)<.002)d.angle=d.target;d.object.rotation.y=d.angle;}}
  const gestureActive=localGesture&&performance.now()<localGestureUntil;if(!gestureActive)localGesture=null;
  const nowMs=performance.now();
- localCharacter.head.visible=!firstPerson||(deathAt!==null&&!cine);localCharacter.label.visible=false;localCharacter.update(dt,{speed:localSpeed,crouched,mode:poseMode,lookYaw:poseMode==='stand'?wrapAngle(yaw+Math.PI-player.rotation.y):0,gesture:gestureActive?localGesture:null,reach:nowMs<reachUntil?1:0});
+ // Pressed against a wall the camera sits at the head, so the body is hidden there.
+ localCharacter.head.visible=(!firstPerson&&(camSafe>1.7||poseMode!=='stand'))||(deathAt!==null&&!cine);localCharacter.label.visible=false;localCharacter.update(dt,{speed:localSpeed,crouched,mode:poseMode,lookYaw:poseMode==='stand'?wrapAngle(yaw+Math.PI-player.rotation.y):0,gesture:gestureActive?localGesture:null,reach:nowMs<reachUntil?1:0});
  if(deathAt!==null&&nowMs-deathAt>3200&&poseMode!=='sleep')player.visible=false;
  {const show=homeHouse&&!isSleeping&&isLocalAlive()&&bedUsable();homeBeacon.visible=!!show;if(show){const h=houseInfo(homeHouse);homeBeacon.position.set(h.x,11,h.z);homeBeacon.material.opacity=.12+Math.sin(nowMs/300)*.05;}}
  lantern.visible=lanternOn&&poseMode==='stand';lanternGlow.visible=lantern.visible;
@@ -672,31 +677,31 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   if(isMoving&&performance.now()-(r.lastStepAt||0)>(r.speed>5?360:560)){r.lastStepAt=performance.now();playFootstep(player.position.distanceTo(r.root.position),r.speed>5,r.crouched,surfaceAt(r.root.position.x,r.root.position.z),soundOccluded(player.position,r.root.position));}
  }
  updateShadow(dt);
- {const dead=started&&Boolean(myRole)&&!isLocalAlive()&&!cine&&!['LOBBY','RESULTS'].includes(latestGameState?.phase||'LOBBY');deadBadge.classList.toggle('hidden',!dead);if(dead){const t=shadowOn()?'Someone is hunting. You cannot tell who.':'You are only watching. Do not help the living.';if(deadHint.textContent!==t)deadHint.textContent=t;}}
+ {const dead=started&&Boolean(myRole)&&!isLocalAlive()&&!cine&&!['LOBBY','RESULTS'].includes(latestGameState?.phase||'LOBBY');deadBadge.classList.toggle('hidden',!dead);document.body.classList.toggle('is-dead',dead);if(dead){const t=shadowOn()?'Someone is hunting. You cannot tell who.':'You are only watching. Do not help the living.';if(deadHint.textContent!==t)deadHint.textContent=t;}}
  updateCamera(dt);
  updateHud(dt);
- const blind=started&&isSleeping&&isLocalAlive()&&!cine;sleepVeil.classList.toggle('hidden',!blind);if(blind){let txt=latestGameState?.phase==='RETURN_HOME'?'Waiting for the village to fall asleep…':latestGameState?.phase==='NIGHT_ACTIONS'?'The village sleeps… listen closely to your neighbors.':'Eyes closed…';if(performance.now()<heardUntil)txt+=`\n${heardText}`;if(sleepVeilText.textContent!==txt)sleepVeilText.textContent=txt;}
- if(started&&!paused&&!cine&&poseMode!=='sit'&&!isSleeping&&!tween&&isLocalAlive()){currentTarget=nearestInteractable();if(currentTarget){interactSub.textContent=currentTarget.kind==='door'?'tap: fast & loud · hold: slow & silent':'';interactionText.textContent=currentTarget.kind==='kill'?`Kill ${currentTarget.name}`:currentTarget.kind==='protect'?`${myRole==='BODYGUARD'?'Guard':'Protect'} ${currentTarget.name}`:currentTarget.kind==='noticeboard'?'Read Village Noticeboard':currentTarget.kind==='door'?`${currentTarget.open?'Close':'Open'} House ${String(currentTarget.house).padStart(2,'0')}`:currentTarget.kind==='window'?`${currentTarget.open?'Close':'Open'} Window`:currentTarget.kind==='lamp'?`${currentTarget.open?'Switch off':'Switch on'} Light`:currentTarget.kind==='bed'?(latestGameState?.phase==='NIGHT_ACTIONS'?'Get back into bed':'Lie down and sleep'):'Sit at the table';interaction.classList.remove('hidden');}else interaction.classList.add('hidden');}else{currentTarget=null;interaction.classList.add('hidden');}updateDoorHold();if(frameNo++%2===0)renderer.shadowMap.needsUpdate=true;if(usePost&&composer)composer.render(dt);else renderer.render(scene,camera);}
+ const blind=started&&isSleeping&&isLocalAlive()&&!cine;sleepVeil.classList.toggle('hidden',!blind);if(blind){let txt=latestGameState?.phase==='RETURN_HOME'?'Waiting for the village to fall asleep…':latestGameState?.phase==='NIGHT_ACTIONS'?'The village sleeps… listen closely to your neighbors.':'Eyes closed…';const heard=performance.now()<heardUntil?heardText:'',left=pbTimer.classList.contains('hidden')?'':pbTimer.textContent;if(sleepVeilText.textContent!==txt)sleepVeilText.textContent=txt;if(sleepHeard.textContent!==heard)sleepHeard.textContent=heard;if(sleepTimer.textContent!==left)sleepTimer.textContent=left;}
+ if(started&&!paused&&!cine&&poseMode!=='sit'&&!isSleeping&&!tween&&isLocalAlive()){currentTarget=nearestInteractable();if(currentTarget){interactSub.textContent=currentTarget.kind==='door'?'Tap: fast and loud. Hold: slow and silent.':'';interactionText.textContent=currentTarget.kind==='kill'?`Kill ${currentTarget.name}`:currentTarget.kind==='protect'?`${myRole==='BODYGUARD'?'Guard':'Protect'} ${currentTarget.name}`:currentTarget.kind==='noticeboard'?'Read the noticeboard':currentTarget.kind==='door'?`${currentTarget.open?'Close':'Open'} House ${String(currentTarget.house).padStart(2,'0')}`:currentTarget.kind==='window'?`${currentTarget.open?'Close':'Open'} Window`:currentTarget.kind==='lamp'?`${currentTarget.open?'Switch off':'Switch on'} Light`:currentTarget.kind==='bed'?(latestGameState?.phase==='NIGHT_ACTIONS'?'Get back into bed':'Lie down and sleep'):'Sit at the table';interaction.classList.remove('hidden');}else interaction.classList.add('hidden');}else{currentTarget=null;const rise=started&&!paused&&!cine&&poseMode==='sit'&&!tween&&isLocalAlive()&&['LOBBY','MORNING'].includes(latestGameState?.phase);if(rise){interactionText.textContent='Stand up';interactSub.textContent='';}interaction.classList.toggle('hidden',!rise);}updateDoorHold();if(frameNo++%2===0)renderer.shadowMap.needsUpdate=true;if(usePost&&composer)composer.render(dt);else renderer.render(scene,camera);}
 
 function renderGameState(state){
- if(!state)return; const key=phaseKey(state); if(key!==lastPhaseKey){lastPhaseKey=key;actionWasSubmitted=false;} latestGameState=state;
+ if(!state)return; const key=phaseKey(state); if(key!==lastPhaseKey){lastPhaseKey=key;actionWasSubmitted=false;choice=undefined;} latestGameState=state;
  if(state.phase==='RETURN_HOME'||state.phase==='LOBBY'){clearFootprints();clearDetectiveTrails();for(const r of remotePlayers.values())if(r.eliminated)r.gone=true;if(deathAt!==null&&poseMode==='sleep'&&!cine){poseMode='dead';player.visible=false;}}
  if(state.phase!=='NIGHT_ACTIONS')clearDetectiveTrails();
  narratePhase(state);updateBanner(state);
  if(state.phase==='LOBBY'){myRole=null;privateRoleCard.classList.add('hidden');homeHouse=null;if(isSleeping){setLocalSleeping(false);openEyes();}if(poseMode==='sleep')poseMode='stand';refreshPlaques();document.querySelector('#roleChip').classList.add('hidden');}
- const phase=state.phase||'LOBBY';const localState=state.players?.find(p=>p.id===selfId);const aliveNow=localState?.alive!==false;if(!aliveNow&&deathAt===null){deathAt=performance.now();if(poseMode==='sleep'||isSleeping||cine){/* killed in bed: the body stays there */}else{poseMode='dead';tween=null;seated=false;}}else if(aliveNow&&deathAt!==null){deathAt=null;clearDeath();cine=null;isSleeping=false;openEyes();firstPerson=previousCameraMode;if(poseMode!=='sit')poseMode='stand';player.visible=true;}for(const [id,r] of remotePlayers){const statePlayer=state.players?.find(p=>p.id===id);markRemoteEliminated(r,statePlayer?.alive===false);}const worldState=document.querySelector('.phase-card strong');if(worldState)worldState.textContent=phase.replaceAll('_',' ');
+ const phase=state.phase||'LOBBY';const localState=state.players?.find(p=>p.id===selfId);const aliveNow=localState?.alive!==false;if(!aliveNow&&deathAt===null){deathAt=performance.now();if(poseMode==='sleep'||isSleeping||cine){/* killed in bed: the body stays there */}else{poseMode='dead';tween=null;seated=false;}}else if(aliveNow&&deathAt!==null){deathAt=null;clearDeath();cine=null;isSleeping=false;openEyes();firstPerson=previousCameraMode;if(poseMode!=='sit')poseMode='stand';player.visible=true;}for(const [id,r] of remotePlayers){const statePlayer=state.players?.find(p=>p.id===id);markRemoteEliminated(r,statePlayer?.alive===false);}
  document.body.dataset.phase=phase;if(phase!=='LOBBY'&&latestGameState?.phase!=='LOBBY'){const l=document.querySelector('#hostLog');l.innerHTML='';l.classList.add('hidden');}
  startMatchWorldBtn.classList.toggle('hidden',!(isRoomHost&&phase==='LOBBY'));
  startMatchWorldBtn.disabled=(activeRoom?.players?.filter(p=>p.connected!==false).length||0)<(activeRoom?.minPlayers||6);
- gamePhaseLabel.textContent=phase.replaceAll('_',' ');gamePhaseTitle.textContent=({ROLE_CONFIRMATION:'ROLE REVEAL',RETURN_HOME:'RETURN HOME',NIGHT_ACTIONS:'THE NIGHT',NIGHT_RESOLUTION:'NIGHT RESOLUTION',MORNING:'MORNING',DISCUSSION:'DISCUSSION',VOTING:'VOTING',ROUND_COMPLETE:'ROUND COMPLETE',RESULTS:'MATCH OVER'}[phase]||'MAFIA RG5');
- roundLabel.textContent=`ROUND ${state.round||0}`;
+ gamePhaseLabel.textContent='';gamePhaseTitle.textContent=({ROLE_CONFIRMATION:'Your role',NIGHT_ACTIONS:'Your turn',VOTING:'Who is the Mafia?',ROUND_COMPLETE:'Vote result',RESULTS:'Game over'}[phase]||'Waiting to start');
+ roundLabel.textContent=state.round?`Round ${state.round}`:'';if(!['VOTING','ROUND_COMPLETE'].includes(phase))lastVote=null;ui.drawVoteOutcome(phase==='ROUND_COMPLETE'?lastVote:null);
  startMatchBtn.style.display=isRoomHost&&phase==='LOBBY'?'inline-block':'none';
- nextRoundBtn.classList.toggle('hidden',!(isRoomHost&&['ROUND_COMPLETE','RESULTS'].includes(phase)));document.querySelector('#hostSkipBtn').classList.toggle('hidden',!(isRoomHost&&['ROLE_CONFIRMATION','RETURN_HOME','DISCUSSION','VOTING','MORNING'].includes(phase)));nextRoundBtn.textContent=phase==='RESULTS'?'BACK TO LOBBY':'START NEXT NIGHT';
+ nextRoundBtn.classList.toggle('hidden',!(isRoomHost&&['ROUND_COMPLETE','RESULTS'].includes(phase)));document.querySelector('#hostSkipBtn').classList.toggle('hidden',!(isRoomHost&&['ROLE_CONFIRMATION','RETURN_HOME','DISCUSSION','VOTING','MORNING'].includes(phase)));nextRoundBtn.textContent=phase==='RESULTS'?'Back to lobby':matchDecided?'Show results':'Next night';
  gameTargetList.innerHTML='';
  const me=state.players?.find(p=>p.id===selfId);const alive=(state.players||[]).filter(p=>p.alive&&p.id!==selfId&&!(myRole==='MAFIA'&&mafiaTeammateIds.includes(p.id)));
- if(phase==='LOBBY')gameActionHint.textContent=`Start when everyone is here. You need ${activeRoom?.minPlayers||6} players — add bots from the menu (Esc).`;
- else if(phase==='ROLE_CONFIRMATION')gameActionHint.textContent='Look at the card in front of you. Confirm when you have seen your role.';
- else if(phase==='RETURN_HOME'){gameActionHint.textContent=me?.sleeping?'You are asleep. Waiting for the rest of the village.':'RETURN HOME · Find your assigned house and press E beside your bed. Late players will be forced to sleep.';} else if(phase==='NIGHT_ACTIONS'){
+ if(phase==='LOBBY')gameActionHint.textContent=`Start when everyone is here. You need ${activeRoom?.minPlayers||6} players. Add bots from the menu (Esc).`;
+ else if(phase==='ROLE_CONFIRMATION')gameActionHint.textContent='';
+ else if(phase==='RETURN_HOME'){gameActionHint.textContent=me?.sleeping?'You are asleep. Waiting for the rest of the village.':'Go to your house and press E at your bed.';} else if(phase==='NIGHT_ACTIONS'){
   if(!me?.alive)gameActionHint.textContent='You are eliminated. You may observe the match.';
   else if(state.nightTurn!==myRole||isSleeping)gameActionHint.textContent='You are asleep. Listen closely to your neighbors.';
   else if(['MAFIA','DOCTOR','DETECTIVE','BODYGUARD'].includes(myRole)&&!actionWasSubmitted){
@@ -704,10 +709,10 @@ function renderGameState(state){
    if(myRole==='DETECTIVE'&&walk){
     gameActionHint.textContent='Step outside to follow the glowing trails from tonight. Return to your bed (E) when done.';
    }else{
-    gameActionHint.textContent=myRole==='MAFIA'?(!walk?'Choose your victim.':'Pick a name to light up their house (number keys, or Tab for the cursor). Then go in and press E at the bed.'):myRole==='DOCTOR'?(!walk?'Choose one living player to protect tonight.':'Pick a name to light up their house, then press E at their front porch—or stay in bed to protect yourself.'):myRole==='BODYGUARD'?(!walk?'Choose one other living player to guard tonight.':'Pick a name to light up their house, then press E at their front porch.'):'Choose one living player to investigate. The result is private.';
+    gameActionHint.textContent=myRole==='MAFIA'?(!walk?'Choose your victim.':'Pick a victim to light up their house. Then go in and press E at the bed.'):myRole==='DOCTOR'?(!walk?'Choose who to protect.':'Pick a name to light up their house, then press E at their front porch—or stay in bed to protect yourself.'):myRole==='BODYGUARD'?(!walk?'Choose who to guard.':'Pick a name to light up their house, then press E at their front porch.'):'Choose who to investigate.';
     const hunting=isHunting();
-    alive.forEach((p,i)=>{const house=mafiaTargetHomes.find(x=>x.id===p.id)?.house,b=addGameTarget(hunting?`${i+1}. ${p.name} · HOUSE ${String(house||'?').padStart(2,'0')}`:p.name,()=>{if(hunting){selectPrey(p.id);requestMouseLock();}else submitNightAction(p.id);});if(hunting){b.dataset.prey=p.id;b.classList.toggle('sel',prey===p.id);}});
-    if(myRole==='DOCTOR')addGameTarget(walk?'Protect myself (stay in bed)':'Protect myself',()=>submitNightAction(selfId));
+    alive.forEach((p)=>{if(!hunting){addChoice(p.id,p.name);return;}const house=mafiaTargetHomes.find(x=>x.id===p.id)?.house,b=addGameTarget(p.name,()=>{selectPrey(p.id);requestMouseLock();},p.id);b.dataset.prey=p.id;b.lastChild.append(Object.assign(document.createElement('small'),{textContent:`House ${String(house||'?').padStart(2,'0')}`}));b.classList.toggle('sel',prey===p.id);});
+    if(myRole==='DOCTOR')addChoice(selfId,walk?'Myself (stay in bed)':'Myself');
    }
   }
   else gameActionHint.textContent=(activeRoom?.game?.settings||state.settings)?.infiltration!==false&&['MAFIA','DOCTOR','BODYGUARD'].includes(myRole)?'Done. Walk back home and get into bed (E). Close the doors you opened!':'Done. You will fall asleep again in a moment.';
@@ -715,18 +720,40 @@ function renderGameState(state){
  else if(phase==='DISCUSSION')gameActionHint.textContent='Talk it over.';
  else if(phase==='VOTING'){
   if(!me?.alive)gameActionHint.textContent='You are eliminated and cannot vote.';
-  else if(!actionWasSubmitted){gameActionHint.textContent='Choose one living player to vote out, or skip.';alive.forEach(p=>addGameTarget(p.name,()=>submitVote(p.id)));addGameTarget('SKIP VOTE',()=>submitVote(null));}
+  else if(!actionWasSubmitted){gameActionHint.textContent='Pick a player, then confirm. You cannot change your vote.';alive.forEach(p=>addChoice(p.id,p.name));addChoice(null,'Skip the vote').classList.add('wide');}
   else gameActionHint.textContent='Your vote is locked. Waiting for the other players.';
  } else if(phase==='ROUND_COMPLETE')gameActionHint.textContent=matchDecided?'The match is decided. Results are coming.':'The next night begins by itself in a moment. The host can start it now.';
- else if(phase==='RESULTS')gameActionHint.textContent=`${state.winner==='JESTER'?'JESTER':state.winner==='MAFIA'?'MAFIA':'TOWN'} WINS.`;
+ else if(phase==='RESULTS')gameActionHint.textContent=`The ${state.winner==='JESTER'?'Jester wins':state.winner==='MAFIA'?'Mafia wins':'village wins'}.`;
  {const confirmed=document.querySelector('#confirmRoleBtn').classList.contains('hidden'),turn=phase==='NIGHT_ACTIONS'&&state.nightTurn===myRole&&!isSleeping&&me?.alive&&!actionWasSubmitted;
   privateRoleCard.classList.toggle('hidden',phase!=='ROLE_CONFIRMATION'||!myRole);
-  const need=(phase==='ROLE_CONFIRMATION'&&!confirmed)||turn||(phase==='VOTING'&&me?.alive&&!actionWasSubmitted)||phase==='RESULTS'||(isRoomHost&&(phase==='LOBBY'||phase==='ROUND_COMPLETE'));
+  const need=(phase==='ROLE_CONFIRMATION'&&!confirmed)||turn||(phase==='VOTING'&&me?.alive&&!actionWasSubmitted)||phase==='RESULTS'||(phase==='ROUND_COMPLETE'&&(lastVote||isRoomHost))||(isRoomHost&&phase==='LOBBY');drawChoice();
   gamePanel.classList.toggle('hidden',!started||!need);if(document.pointerLockElement&&needsCursor())document.exitPointerLock();}
- updateTableCards();ui.setView({state,role:myRole});if(phase!=='LOBBY')ui.endTutorial();if(phase==='LOBBY')ui.hideResults();
+ updateTableCards();ui.setView({state,role:myRole});ui.drawRoster(activeRoom,state,selfId);if(phase!=='LOBBY')ui.endTutorial();if(phase==='LOBBY')ui.hideResults();
 }
 const ROLE_TURN_TEXT={MAFIA:'The Mafia is awake…',DOCTOR:'The Doctor is awake…',DETECTIVE:'The Detective is awake…',BODYGUARD:'The Bodyguard is awake…'};
-function addGameTarget(label,onClick){const b=document.createElement('button');b.className='game-target';b.textContent=label;b.addEventListener('click',onClick);gameTargetList.appendChild(b);return b;}
+// Each name shows its number key and its face. `id` is the player, or null for "skip".
+function addGameTarget(label,onClick,id=null){const b=document.createElement('button'),i=gameTargetList.children.length,k=document.createElement('kbd'),t=document.createElement('span'),p=id&&activeRoom?.players?.find(x=>x.id===id);b.type='button';b.className='game-target';k.textContent=i<9?String(i+1):i===9?'0':'-';t.textContent=label+(p?.connected===false?' (away)':'');if(p)b.append(k,ui.portrait(p),t);else b.append(t);b.addEventListener('click',onClick);gameTargetList.appendChild(b);return b;}
+// Votes and night choices cannot be taken back, so they take two steps: pick a name, then confirm it.
+// The pick is undefined while nothing is chosen, and null for a skipped vote.
+let choice,lastVote=null;
+const confirmChoiceBtn=document.querySelector('#confirmChoiceBtn');
+function addChoice(id,label){const b=addGameTarget(label,()=>{choice=id;drawChoice();},id);b.dataset.choice=id??'skip';return b;}
+function clearTargets(){gameTargetList.innerHTML='';drawChoice();}
+function drawChoice(){
+ const all=[...gameTargetList.children].filter(b=>b.dataset.choice),on=all.find(b=>choice!==undefined&&b.dataset.choice===(choice??'skip'));if(!on)choice=undefined; // the picked player may have left
+ for(const b of all){b.classList.toggle('sel',b===on);b.setAttribute('aria-pressed',b===on);}
+ const name=choice===selfId?'myself':latestGameState?.players?.find(p=>p.id===choice)?.name,verb=latestGameState?.phase==='VOTING'?'Vote out':{MAFIA:'Kill',DOCTOR:'Protect',DETECTIVE:'Investigate',BODYGUARD:'Guard'}[myRole];
+ confirmChoiceBtn.classList.toggle('hidden',!all.length);confirmChoiceBtn.disabled=!on;confirmChoiceBtn.textContent=!on?'Pick a player first':choice===null?'Confirm: skip the vote':`${verb} ${name}`;
+}
+function confirmChoice(){if(choice===undefined||actionWasSubmitted||!gameTargetList.children.length)return;if(latestGameState?.phase==='VOTING')submitVote(choice);else if(latestGameState?.phase==='NIGHT_ACTIONS')submitNightAction(choice);}
+confirmChoiceBtn.addEventListener('click',confirmChoice);
+// Number keys pick, Enter confirms. Returns true when the key was used.
+function choiceKeys(e){
+ if(gamePanel.classList.contains('hidden')||paused||isSleeping||ui.panelOpen())return false;
+ if(/^(Digit[0-9]|Minus)$/.test(e.code)){const b=gameTargetList.children[e.code==='Minus'?10:(Number(e.code[5])||10)-1];if(b?.dataset.prey)selectPrey(b.dataset.prey);else if(b?.dataset.choice){choice=b.dataset.choice==='skip'?null:b.dataset.choice;drawChoice();}return gameTargetList.children.length>0;}
+ if(/^(Numpad)?Enter$/.test(e.code)&&choice!==undefined&&!e.repeat){e.preventDefault();confirmChoice();return true;}
+ return false;
+}
 // The Mafia picks a name first: that player's house glows (only on this screen) and a marker leads there.
 let prey=null;
 function isHunting(){return ['MAFIA','DOCTOR','BODYGUARD'].includes(myRole)&&latestGameState?.phase==='NIGHT_ACTIONS'&&latestGameState.nightTurn===myRole&&!isSleeping&&!actionWasSubmitted&&isLocalAlive()&&(activeRoom?.game?.settings||latestGameState?.settings||{}).infiltration!==false;}
@@ -769,12 +796,19 @@ async function killedCinematic(){
  speechSynthesis?.cancel?.();
  await deathCinematic({ac:ensureAudio(),step:d=>playFootstep(d,false,false,'WOOD',false),roll:on=>document.body.classList.toggle('death-roll',on)});
  if(cine!==me)return;cine=null;isSleeping=false;deathAt??=performance.now()-3000;endCine();
- showToast('SPECTATOR · fly with W A S D, SPACE and C',5000);
+ showToast('You are watching now. Fly with W A S D, Space and C.',5000);
 }
-function setPrivateRole(data){myRole=data.role;mafiaTeammateIds=data.teammateIds||[];mafiaTargetHomes=data.targetHomes||[];homeHouse=data.homeHouse||homeHouse;myBedPosition=data.bedPosition||myBedPosition;actionWasSubmitted=false;if(activeRoom?.players?.some(p=>p.id===selfId&&p.sleeping))setLocalSleeping(true);privateRoleName.textContent=(data.role||'UNKNOWN').replaceAll('_',' ');privateRoleExtra.textContent=[data.role==='MAFIA'&&data.teammates?.length?`Mafia teammates: ${data.teammates.join(', ')}`:'',homeHouse?`Your home: House ${String(homeHouse).padStart(2,'0')}`:''].filter(Boolean).join(' · ');document.querySelector('#confirmRoleBtn').classList.toggle('hidden',!data.canConfirm);privateRoleCard.classList.remove('hidden');gamePanel.classList.remove('hidden');ui.fillRoleCard(data.role,latestGameState?.settings||activeRoom?.game?.settings);setRoleChip();refreshPlaques();if(data.canConfirm&&document.pointerLockElement)document.exitPointerLock();gameActionHint.textContent=data.canConfirm?'Your role is private. Confirm when you are ready.':'Your private role has been restored.';if(!started)enter();}
+function setPrivateRole(data){myRole=data.role;mafiaTeammateIds=data.teammateIds||[];mafiaTargetHomes=data.targetHomes||[];homeHouse=data.homeHouse||homeHouse;myBedPosition=data.bedPosition||myBedPosition;actionWasSubmitted=false;if(activeRoom?.players?.some(p=>p.id===selfId&&p.sleeping))setLocalSleeping(true);privateRoleName.textContent=ui.roleName(data.role);privateRoleExtra.textContent=[data.role==='MAFIA'&&data.teammates?.length?`Mafia teammates: ${data.teammates.join(', ')}`:'',homeHouse?`Your home: House ${String(homeHouse).padStart(2,'0')}`:''].filter(Boolean).join(' · ');document.querySelector('#confirmRoleBtn').classList.toggle('hidden',!data.canConfirm);privateRoleCard.classList.remove('hidden');gamePanel.classList.remove('hidden');ui.fillRoleCard(data.role,latestGameState?.settings||activeRoom?.game?.settings);setRoleChip();refreshPlaques();if(data.canConfirm&&document.pointerLockElement)document.exitPointerLock();gameActionHint.textContent=data.canConfirm?'Your role is private. Confirm when you are ready.':'Your private role has been restored.';if(!started)enter();}
 
-function setNetworkStatus(online){networkDot.classList.toggle('offline',!online);networkDot.classList.toggle('online',online);networkStatus.textContent=online?'SERVER ONLINE':'SERVER OFFLINE';createRoomBtn.disabled=!online;joinRoomBtn.disabled=!online;connectionHint.textContent=online?'Create a private room or enter a 6-character room code.':'Multiplayer server unavailable. Start the server with npm run dev.';}
-function setLocalName(name){playerName=(name||'Guest').trim().slice(0,18)||'Guest';document.querySelector('#hudName').textContent=playerName;document.querySelector('#hudAvatar').textContent=playerName[0].toUpperCase();localCharacter.setName(playerName);}
+// An invite link (?room=CODE) fills in the code, so a friend only types a name.
+let invite=(new URLSearchParams(location.search).get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);if(invite.length!==6)invite='';
+function menuHint(){return invite?`You are invited to room ${invite}. Type your name and join.`:'';}
+function setInvite(code){invite=code;menu.classList.toggle('invited',Boolean(code));joinRoomBtn.classList.toggle('primary-btn',Boolean(code));joinRoomBtn.classList.toggle('secondary-btn',!code);createRoomBtn.classList.toggle('primary-btn',!code);createRoomBtn.classList.toggle('secondary-btn',Boolean(code));}
+function dropInvite(){if(!invite)return;setInvite('');const u=new URL(location.href);u.searchParams.delete('room');history.replaceState(null,'',u);}
+if(invite)roomCodeInput.value=invite;setInvite(invite);
+try{usernameInput.value=localStorage.getItem('rg5.name')||'';}catch{/* private mode */}
+function setNetworkStatus(online){networkDot.classList.toggle('offline',!online);networkDot.classList.toggle('online',online);networkStatus.textContent=online?'Online':'Offline';createRoomBtn.disabled=!online;joinRoomBtn.disabled=!online;connectionHint.textContent=online?menuHint():'The game server is not answering. Ask the host if the game is still running.';}
+function setLocalName(name){playerName=(name||'Guest').trim().slice(0,18)||'Guest';localCharacter.setName(playerName);}
 function markRemoteEliminated(r,flag){
  if(flag&&!r.eliminated){r.eliminated=true;r.deathAt=performance.now();r.gone=false;r.tween=null;if(r.mode==='sleep'){r.tween=null;}else{r.mode='dead';r.seatIndex=null;}}
  else if(!flag&&r.eliminated){r.eliminated=false;r.gone=false;r.mode='stand';}
@@ -819,18 +853,19 @@ function applyLocalServerState(p){
  }
  if(poseMode==='stand'&&Math.hypot(sp.x-player.position.x,sp.z-player.position.z)>2.4&&!p.sleeping&&!p.sitting)player.position.copy(sp);
 }
-function syncRoom(room){activeRoom=room;queueMicrotask(()=>{if(started){dockHostControls(true);if(latestGameState)updateBanner(latestGameState);}});if(room.houseCount)buildVillage(room.houseCount);if(room.game?.weather)setWeather(room.game.weather);roomCodeDisplay.textContent=room.code;document.querySelector('#playerCount').textContent=`${room.count} / ${room.maxPlayers}`;document.querySelector('#onlineCount').textContent=`${room.players.filter(p=>p.connected!==false).length} ONLINE`;document.querySelector('#hostLabel').textContent=room.hostId===selfId?'YOU ARE THE HOST':'ROOM HOST: '+(room.players.find(p=>p.id===room.hostId)?.name||'PLAYER');isRoomHost=room.hostId===selfId;document.querySelector('#hostSettings').classList.toggle('hidden',!isRoomHost||room.game?.phase!=='LOBBY');document.querySelector('#botControls').classList.toggle('hidden',!isRoomHost||room.game?.phase!=='LOBBY');if(room.game?.settings)applyRoomSettings(room.game.settings);startMatchBtn.style.display=isRoomHost&&room.game?.phase==='LOBBY'?'inline-block':'none';const minP=room.minPlayers||6;startMatchBtn.disabled=room.players.filter(p=>p.connected!==false).length<minP;startMatchBtn.textContent=startMatchBtn.disabled?`NEED ${minP} PLAYERS`:'START MATCH';const liveIds=new Set();for(const p of room.players){if(p.id===selfId){applyLocalServerState(p);if(p.sleeping&&!isSleeping&&latestGameState?.phase!=='LOBBY')setLocalSleeping(true);continue;}liveIds.add(p.id);addRemotePlayer(p);}for(const [id,r] of remotePlayers){if(!liveIds.has(id)){disposeRemote(r);remotePlayers.delete(id);}}
+function syncRoom(room){activeRoom=room;queueMicrotask(()=>{if(started){dockHostControls(true);if(latestGameState)updateBanner(latestGameState);}});if(room.houseCount)buildVillage(room.houseCount);if(room.game?.weather)setWeather(room.game.weather);roomCodeDisplay.textContent=room.code;document.querySelector('#playerCount').textContent=`${room.count} / ${room.maxPlayers}`;document.querySelector('#hostLabel').textContent=room.hostId===selfId?'You are the host':'Host: '+(room.players.find(p=>p.id===room.hostId)?.name||'?');isRoomHost=room.hostId===selfId;document.querySelector('#hostSettings').classList.toggle('hidden',!isRoomHost||room.game?.phase!=='LOBBY');document.querySelector('#botControls').classList.toggle('hidden',!isRoomHost||room.game?.phase!=='LOBBY');if(room.game?.settings)applyRoomSettings(room.game.settings);startMatchBtn.style.display=isRoomHost&&room.game?.phase==='LOBBY'?'inline-block':'none';const minP=room.minPlayers||6;startMatchBtn.disabled=room.players.filter(p=>p.connected!==false).length<minP;const short=minP-room.players.filter(p=>p.connected!==false).length;startMatchBtn.textContent=short>0?`Need ${short} more`:'Start game';startMatchBtn.classList.toggle('primary-btn',short<=0);startMatchBtn.classList.toggle('secondary-btn',short>0);{const fill=document.querySelector('#fillBotsBtn');fill.classList.toggle('hidden',short<=0);fill.textContent=`Fill to ${minP} with bots`;}const liveIds=new Set();for(const p of room.players){if(p.id===selfId){applyLocalServerState(p);if(p.sleeping&&!isSleeping&&latestGameState?.phase!=='LOBBY')setLocalSleeping(true);continue;}liveIds.add(p.id);addRemotePlayer(p);}for(const [id,r] of remotePlayers){if(!liveIds.has(id)){disposeRemote(r);remotePlayers.delete(id);}}
  ui.setView({room,selfId});if(!started)ui.drawLobby(room,selfId);{const me=room.players.find(p=>p.id===selfId);if(me)localCharacter.setModel(ui.characterOf(me));if(me?.spectator&&!isSleeping){poseMode='dead';player.visible=false;}}
- applyDoorStates(room.doors);applyWorldObjects(room);updateTableCards();document.querySelector('#enterWorldBtn').textContent='ENTER VILLAGE ↗';if(room.game)renderGameState(room.game);}
-function createOrJoin(kind){setLocalName(usernameInput.value);const payload={name:playerName,maxPlayers:12,resumeToken,character:ui.myCharacter()};if(kind==='join')payload.code=roomCodeInput.value.trim().toUpperCase();if(kind==='join'&&payload.code.length!==6){connectionHint.textContent='Enter the complete 6-character room code.';return;}createRoomBtn.disabled=true;joinRoomBtn.disabled=true;socket.timeout(7000).emit(kind==='create'?'createRoom':'joinRoom',payload,(err,result)=>{createRoomBtn.disabled=!socket.connected;joinRoomBtn.disabled=!socket.connected;if(err){connectionHint.textContent='The server did not respond. Please try again.';return;}if(!result?.ok){if(result?.pending)resumed=true;connectionHint.textContent=result?.error||'Could not connect to this room.';return;}selfId=result.selfId;ui.clearJournal();syncRoom(result.room);if(result.spectator){menu.classList.add('hidden');enter();showToast('A match is running. You are watching until it ends.',6000);}else lobbyPanel.classList.remove('hidden');connectionHint.textContent='Room ready. Invite friends using the code above.';});}
-function enter(){if(!activeRoom){showToast('Create or join a room first.');return;}menu.classList.add('hidden');lobbyPanel.classList.add('hidden');hud.classList.remove('hidden');started=true;if(activeRoom.game?.phase&&activeRoom.game.phase!=='LOBBY')gamePanel.classList.remove('hidden');loading.style.opacity='0';setTimeout(()=>loading.classList.add('hidden'),650);document.body.classList.add('in-game');dockHostControls(true);if(latestGameState&&!myRole)renderGameState(latestGameState);showToast('Press H for controls · N for your journal',4200);requestMouseLock();if((latestGameState?.phase||'LOBBY')==='LOBBY')ui.tutorial(false);}
+ applyDoorStates(room.doors);applyWorldObjects(room);updateTableCards();if(room.game)renderGameState(room.game);}
+function createOrJoin(kind){setLocalName(usernameInput.value);try{localStorage.setItem('rg5.name',usernameInput.value.trim());}catch{/* private mode */}const payload={name:playerName,maxPlayers:12,resumeToken,character:ui.myCharacter()};if(kind==='join')payload.code=roomCodeInput.value.trim().toUpperCase();if(kind==='join'&&payload.code.length!==6){connectionHint.textContent='Enter the complete 6-character room code.';return;}createRoomBtn.disabled=true;joinRoomBtn.disabled=true;socket.timeout(7000).emit(kind==='create'?'createRoom':'joinRoom',payload,(err,result)=>{createRoomBtn.disabled=!socket.connected;joinRoomBtn.disabled=!socket.connected;if(err){connectionHint.textContent='The server did not respond. Please try again.';return;}if(!result?.ok){if(result?.pending)resumed=true;connectionHint.textContent=result?.error||'Could not connect to this room.';return;}resumed=true;leftOffline=false;dropInvite();selfId=result.selfId;ui.clearJournal();syncRoom(result.room);if(result.spectator){menu.classList.add('hidden');enter();showToast('A match is running. You are watching until it ends.',6000);}else{menu.classList.add('hidden');lobbyPanel.classList.remove('hidden');}connectionHint.textContent='';});}
+function enter(){if(!activeRoom){showToast('Create or join a room first.');return;}menu.classList.add('hidden');lobbyPanel.classList.add('hidden');hud.classList.remove('hidden');started=true;if(activeRoom.game?.phase&&activeRoom.game.phase!=='LOBBY')gamePanel.classList.remove('hidden');loading.style.opacity='0';setTimeout(()=>loading.classList.add('hidden'),650);document.body.classList.add('in-game');dockHostControls(true);if(latestGameState&&!myRole)renderGameState(latestGameState);showToast('Press H to see the controls',4200);requestMouseLock();if((latestGameState?.phase||'LOBBY')==='LOBBY')ui.tutorial(false);}
 // Coming back after a lost connection. A slow answer is retried; only a clear "no such room" sends the player to the menu.
 let resumed=false,resumeTry=0;
-function resume(){const mine=++resumeTry;restoreState=true;tween=null;socket.timeout(6000).emit('resumeSession',{resumeToken},(err,result)=>{if(mine!==resumeTry||!socket.connected)return;if(err){if(activeRoom)setTimeout(()=>{if(mine===resumeTry&&socket.connected)resume();},1500);return;}resumed=true;if(result?.ok){selfId=result.selfId;ui.clearJournal();syncRoom(result.room);if(!started){menu.classList.add('hidden');lobbyPanel.classList.remove('hidden');}showToast('SESSION RESTORED');}else if(activeRoom){leaveRoom(false);connectionHint.textContent='That room no longer exists. Create or join another one.';showToast('Your room has closed.');}});}
+function resume(){const mine=++resumeTry;restoreState=true;tween=null;socket.timeout(6000).emit('resumeSession',{resumeToken},(err,result)=>{if(mine!==resumeTry||!socket.connected)return;if(err){if(activeRoom)setTimeout(()=>{if(mine===resumeTry&&socket.connected)resume();},1500);return;}resumed=true;if(leftOffline){leftOffline=false;if(result?.ok)socket.emit('leaveRoom');return;}if(result?.ok){selfId=result.selfId;ui.clearJournal();if(result.room.players?.find(p=>p.id===selfId)?.spectator){myRole=null;mafiaTeammateIds=[];document.querySelector('#roleChip').classList.add('hidden');}syncRoom(result.room);if(!started){menu.classList.add('hidden');lobbyPanel.classList.remove('hidden');}showToast('You are back in the game.');}else if(activeRoom){leaveRoom(false);connectionHint.textContent='That room no longer exists. Create or join another one.';showToast('Your room has closed.');}});}
 socket.on('connect',()=>{setNetworkStatus(true);resume();});socket.on('replaced',()=>{socket.disconnect();showToast('The game was opened in another tab. Close this one, or refresh it to play here.',60000);});
-socket.on('seatGranted',()=>{connectionHint.textContent='The host let you back in.';resume();});
-socket.on('seatDenied',()=>{connectionHint.textContent='The host did not recognise you. Join with a different name to watch.';});
+socket.on('seatGranted',()=>{connectionHint.textContent='You have your seat back.';resume();});
+socket.on('seatDenied',()=>{connectionHint.textContent='The players did not recognise you. Join with a different name to watch.';});
 socket.on('seatRequest',d=>ui.askSeat(d,ok=>socket.emit('answerSeat',{id:d.id,ok})));
+socket.on('seatClosed',d=>ui.closeSeat(d.id));
 socket.on('disconnect',()=>{resumed=false;setNetworkStatus(false);showToast('Connection lost. Reconnecting…');});socket.on('connect_error',()=>setNetworkStatus(false));socket.on('roomUpdated',syncRoom);
 socket.on('playerMoved',data=>{const r=remotePlayers.get(data.id);if(!r||!data.position)return;r.positionKnown=true;r.lastMovementAt=performance.now();
  const tx=data.position.x,tz=data.position.z;
@@ -843,12 +878,12 @@ socket.on('playerSleep',data=>{
  const sleeping=Boolean(data.sleeping),pos=new THREE.Vector3(data.position.x,0,data.position.z),faceYaw=Number.isFinite(data.yaw)?data.yaw+Math.PI:null;
  if(data.id===selfId){
   if(sleeping){poseMode='sleep';seated=false;seatedIndex=null;tween=makeTween(player,pos,faceYaw??player.rotation.y,1.1);}
-  else if(data.eliminated||cine?.kind==='death'||!isLocalAlive())return;
+  else if(data.eliminated||cine?.kind==='death'||!isLocalAlive()){if(cine?.kind!=='death'&&isSleeping){setLocalSleeping(false);openEyes();}return;} // killed while reconnecting: still open the eyes
   setLocalSleeping(sleeping);
   if(!sleeping&&poseMode==='sleep')wakeCinematic(false);else if(!sleeping)openEyes();
  }else{
   const r=remotePlayers.get(data.id);if(!r)return;r.positionKnown=true;
-  if(sleeping){r.mode='sleep';r.seatIndex=null;r.tween=makeTween(r.root,pos,faceYaw??r.root.rotation.y,1.1);r.targetPosition.copy(pos);r.targetYaw=faceYaw??r.targetYaw;}
+  if(sleeping){r.mode='sleep';r.seatIndex=null;if(r.root.position.distanceTo(pos)>5)r.root.position.copy(pos);r.tween=makeTween(r.root,pos,faceYaw??r.root.rotation.y,1.1);r.targetPosition.copy(pos);r.targetYaw=faceYaw??r.targetYaw;}
   else if(data.eliminated||r.eliminated){if(data.eliminated&&!r.placed){r.placed=true;r.mode='sleep';r.root.position.copy(pos);r.targetPosition.copy(pos);r.root.rotation.y=r.targetYaw=faceYaw??0;}return;} // the body stays in bed for everyone to find
   else if(r.mode==='sleep'){r.mode='stand';r.tween=makeTween(r.root,pos,r.root.rotation.y,.95);r.targetPosition.copy(pos);}
  }
@@ -861,7 +896,7 @@ socket.on('playerSeated',data=>{
   return;}
  const r=remotePlayers.get(data.id);if(!r)return;r.positionKnown=true;
  const face=(data.yaw||0)+Math.PI;
- if(data.sitting){r.mode='sit';r.seatIndex=Number.isInteger(data.seatIndex)?data.seatIndex:null;r.tween=makeTween(r.root,pos,face,1.05);r.targetYaw=face;}
+ if(data.sitting){r.mode='sit';r.seatIndex=Number.isInteger(data.seatIndex)?data.seatIndex:null;if(r.root.position.distanceTo(pos)>5)r.root.position.copy(pos);r.tween=makeTween(r.root,pos,face,1.05);r.targetYaw=face;}
  else{r.mode='stand';r.seatIndex=null;r.tween=makeTween(r.root,pos,r.root.rotation.y,.85);}
  r.targetPosition.copy(pos);
 });
@@ -874,13 +909,13 @@ socket.on('privateWake',data=>{
 });
 socket.on('nightTurn',data=>{if(latestGameState)renderGameState({...latestGameState,deadline:data?.deadline??latestGameState.deadline,nightTurn:isSleeping?null:(data?.role??latestGameState.nightTurn)});});
 socket.on('positionCorrection',data=>{if(!data?.position||tween||poseMode==='sit')return;if(Math.hypot(data.position.x-player.position.x,data.position.z-player.position.z)>(data.force?.7:1.5)){player.position.set(data.position.x,0,data.position.z);playerVelocity.set(0,0,0);}});
-socket.on('playerJoined',data=>showToast(`${data.name} joined the room.`));
+socket.on('playerJoined',data=>started&&showToast(`${data.name} joined the room.`));
 let lastPhaseKey='';
 function phaseKey(st){return `${st?.phase}|${st?.round}|${st?.nightTurn||''}`;}
 socket.on('gameState',state=>renderGameState(state));
 socket.on('privateRole',setPrivateRole);
-socket.on('privateInvestigation',data=>{actionWasSubmitted=true;gameTargetList.innerHTML='';gameNotice.textContent=`PRIVATE INVESTIGATION · ${data.targetName}: ${data.result==='MAFIA'?'MAFIA':'NOT MAFIA'}`;narrate(`${data.targetName} is ${data.result==='MAFIA'?'MAFIA':'not Mafia'}.`,{speak:false});});
-socket.on('actionSubmitted',d=>{gameActionHint.textContent=d?.message||'Action submitted. Waiting for the other players.';gameTargetList.innerHTML='';if(d?.message)showToast(d.message);});
+socket.on('privateInvestigation',data=>{actionWasSubmitted=true;clearTargets();gameNotice.textContent=`${data.targetName} is ${data.result==='MAFIA'?'Mafia':'not Mafia'}. Only you know this.`;announce(`${data.targetName} is ${data.result==='MAFIA'?'Mafia':'not Mafia'}.`,{speak:false});});
+socket.on('actionSubmitted',d=>{gameActionHint.textContent=d?.message||'Action submitted. Waiting for the other players.';clearTargets();if(d?.message)showToast(d.message);});
 socket.on('hostAnnouncement',()=>{});
 socket.on('notice',d=>{if(d?.message)showToast(d.message,3200);});
 socket.on('actionState',d=>{actionWasSubmitted=Boolean(d.submitted);if(d.confirmed)document.querySelector('#confirmRoleBtn').classList.add('hidden');if(latestGameState)renderGameState(latestGameState);});
@@ -896,12 +931,12 @@ socket.on('privateHome',data=>{homeHouse=data.house;myBedPosition=data.bed;refre
 let heardText='',heardUntil=0;
 socket.on('nightSound',d=>{const near=Math.max(0,1-(d.distance||8)/36);if(d.kind==='DOOR'){playDoorSound(.4+near);heardText=near>.8?'A door creaks open… very close.':'A door creaks somewhere outside.';}else{playFootstep((d.distance||6)*.35,d.kind==='RUN',false,'GRAVEL',d.distance>8);heardText=d.kind==='RUN'?'Someone is running outside!':near>.84?'Footsteps… right next to you.':'You hear footsteps outside.';}heardUntil=performance.now()+3500;});
 socket.on('privateEvidence',addEvidence);
-socket.on('weatherChanged',data=>{setWeather(data.weather);showToast(`WEATHER · ${data.weather}`);});
+socket.on('weatherChanged',data=>{setWeather(data.weather);showToast(`Weather: ${String(data.weather).toLowerCase()}`);});
 socket.on('environmentEvent',data=>{showToast(data.message||data.type);});
 socket.on('sleepTimeout',()=>showToast('The night begins. Late players were moved into sleep.'));
 socket.on('playerGesture',data=>{if(data.id===selfId){localGesture=data.gesture;localGestureUntil=performance.now()+(SONG_NAMES.includes(data.gesture)?6200:1900);if(SONG_NAMES.includes(data.gesture)&&firstPerson){firstPerson=false;emoteFp=true;}}else showGesture(data.id,data.gesture);});
 socket.on('hostInventory',data=>{if(!isRoomHost||!data?.event)return;const log=document.querySelector('#hostLog');log.classList.remove('hidden');const line=document.createElement('div');line.textContent=`${new Date(data.event.at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})} · ${data.event.type} · ${data.event.actorName}${data.event.targetName?' → '+data.event.targetName:''}`;log.prepend(line);while(log.children.length>8)log.lastChild.remove();});
-socket.on('settingsUpdated',data=>{if(data)showToast('MATCH SETTINGS SAVED');});
+socket.on('settingsUpdated',data=>{if(data&&started)showToast('Rules saved');});
 const footprintGroup=new THREE.Group();scene.add(footprintGroup);
 const printMat=new THREE.MeshBasicMaterial({color:0x2a2116,transparent:true,opacity:.7,depthWrite:false});const printGeo=new THREE.PlaneGeometry(.13,.3);
 function clearFootprints(){footprintGroup.clear();}
@@ -910,27 +945,36 @@ const trailMat=new THREE.MeshBasicMaterial({color:0x7ce8ff,transparent:true,opac
 function clearDetectiveTrails(){detectiveTrailGroup.clear();}
 socket.on('detectiveTrails',d=>{clearDetectiveTrails();let k=0;for(const f of d?.footprints||[]){const m=new THREE.Mesh(printGeo,trailMat);m.rotation.x=-Math.PI/2;m.rotation.z=f.yaw||0;const side=(k++%2?.11:-.11);m.position.set(f.x+Math.cos(f.yaw||0)*side,.05,f.z-Math.sin(f.yaw||0)*side);detectiveTrailGroup.add(m);}if((d?.footprints||[]).length)showToast('Glowing trails are visible outside. Return to bed (E) when done.',4500);else showToast('No upright trails were left tonight. Return to bed (E) when done.',4500);});
 socket.on('dawnClues',d=>{clearFootprints();clearDetectiveTrails();let k=0;for(const f of d.footprints||[]){const m=new THREE.Mesh(printGeo,printMat);m.rotation.x=-Math.PI/2;m.rotation.z=f.yaw||0;const side=(k++%2?.1:-.1);m.position.set(f.x+Math.cos(f.yaw||0)*side,.035,f.z-Math.sin(f.yaw||0)*side);footprintGroup.add(m);}});
-socket.on('morningResult',data=>{const line=data.nobodyDied?'Nobody died last night.':`${data.eliminated.name} was found dead.`;gameNotice.textContent=line;updateDeathBoard(data.nobodyDied?'NO DEATH REPORTED':'FOUND AT DAWN',line);setTimeout(()=>narrate(line),900);});
+socket.on('morningResult',data=>{const line=data.nobodyDied?'Nobody died last night.':`${data.eliminated.name} was found dead.`;gameNotice.textContent=line;updateDeathBoard(data.nobodyDied?'NO DEATH REPORTED':'FOUND AT DAWN',line);setTimeout(()=>announce(line),900);});
+// Results must be readable even with subtitles switched off.
+function announce(text,options){narrate(text,options);if(ui.comfort.subs==='off')showToast(text,6000);}
 let matchDecided=false;
-socket.on('voteResult',data=>{matchDecided=Boolean(data.final);gameNotice.textContent=data.eliminated?`VOTE RESULT · ${data.eliminated.name} was eliminated.`:'VOTE RESULT · No player was eliminated (tie or skip).';updateDeathBoard(data.eliminated?'VOTED OUT':'NO ELIMINATION',data.eliminated?`${data.eliminated.name} was eliminated by the village vote.`:'The vote ended in a tie or was skipped.');narrate(data.eliminated?`${data.eliminated.name} was voted out.`:'Nobody was voted out.',{speak:false});});
+socket.on('voteResult',data=>{lastVote=data;matchDecided=Boolean(data.final);gameNotice.textContent=data.eliminated?`${data.eliminated.name} was voted out.`:'Nobody was voted out.';updateDeathBoard(data.eliminated?'VOTED OUT':'NO ELIMINATION',data.eliminated?`${data.eliminated.name} was eliminated by the village vote.`:'The vote ended in a tie or was skipped.');announce(data.eliminated?`${data.eliminated.name} was voted out.`:'Nobody was voted out.',{speak:false});});
 socket.on('matchResults',data=>{gameNotice.textContent='';ui.toggleJournal(false);ui.showResults(data,{selfId,isHost:isRoomHost});updateDeathBoard('MATCH COMPLETE',`${data.winner} wins. ${data.roleReveal?'Roles revealed in the match report.':'Role reveal was disabled by the host.'}`);narrate(data.winner==='MAFIA'?'The Mafia wins.':data.winner==='JESTER'?'The Jester fooled you all.':'The village wins.',{speak:false});});
-document.querySelector('#addBotBtn').addEventListener('click',()=>socket.emit('addBot'));document.querySelector('#hostSkipBtn').addEventListener('click',()=>socket.emit('hostSkip'));document.querySelector('#removeBotBtn').addEventListener('click',()=>socket.emit('removeBot'));
+document.querySelector('#fillBotsBtn').addEventListener('click',()=>{const n=(activeRoom?.minPlayers||6)-(activeRoom?.players?.filter(p=>p.connected!==false).length||0);for(let i=0;i<n;i++)socket.emit('addBot');});document.querySelector('#addBotBtn').addEventListener('click',()=>socket.emit('addBot'));document.querySelector('#hostSkipBtn').addEventListener('click',()=>socket.emit('hostSkip'));document.querySelector('#removeBotBtn').addEventListener('click',()=>socket.emit('removeBot'));
 startMatchBtn.addEventListener('click',()=>{socket.emit('startMatch');showToast('Starting the match…');});
 startMatchWorldBtn.addEventListener('click',()=>{socket.emit('startMatch');showToast('Starting the match…');});
-document.querySelector('#confirmRoleBtn').addEventListener('click',()=>{socket.emit('confirmRole');document.querySelector('#confirmRoleBtn').classList.add('hidden');gamePanel.classList.add('hidden');requestMouseLock();privateRoleCard.classList.add('hidden');gameActionHint.textContent='Waiting for all players to confirm their roles.';});
+document.querySelector('#confirmRoleBtn').addEventListener('click',()=>{socket.emit('confirmRole');document.querySelector('#confirmRoleBtn').classList.add('hidden');gamePanel.classList.add('hidden');requestMouseLock();privateRoleCard.classList.add('hidden');gameActionHint.textContent='Waiting for all players to confirm their roles.';if([...(latestGameState?.players||[])].length>1)showToast('Waiting for everyone to read their card…',3500);});
 nextRoundBtn.addEventListener('click',()=>socket.emit('nextRound'));
 for(const id of ['settingRoleReveal','settingInfiltration','settingEvidence','settingWeather','settingDoctorRepeat','settingJester','settingMafia','settingRolePreset','settingNight','settingReturn','settingDiscussion','settingGather','settingVoting'])document.getElementById(id).addEventListener('change',saveRoomSettings);
 createRoomBtn.addEventListener('click',()=>createOrJoin('create'));
 joinRoomBtn.addEventListener('click',()=>createOrJoin('join'));
 roomCodeInput.addEventListener('input',()=>{roomCodeInput.value=roomCodeInput.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);});
 document.querySelector('#enterWorldBtn').addEventListener('click',enter);
-document.querySelector('#copyCodeBtn').addEventListener('click',()=>{if(activeRoom)navigator.clipboard?.writeText(activeRoom.code).then(()=>showToast('ROOM CODE COPIED')).catch(()=>showToast(`ROOM CODE: ${activeRoom.code}`));});
+function copyText(text,label){const done=()=>showToast(`${label} copied`),byHand=()=>{ // the clipboard API is missing on a plain http link (same Wi-Fi)
+  const t=document.createElement('textarea');t.value=text;t.style.cssText='position:fixed;opacity:0';document.body.append(t);t.select();let ok=false;try{ok=document.execCommand('copy');}catch{/* not supported */}t.remove();if(ok)done();else showToast(`${label}: ${text}`,9000);};
+ if(navigator.clipboard)navigator.clipboard.writeText(text).then(done).catch(byHand);else byHand();}
+document.querySelector('#copyCodeBtn').addEventListener('click',()=>{if(activeRoom)copyText(activeRoom.code,'Room code');});
+document.querySelector('#copyLinkBtn').addEventListener('click',()=>{if(activeRoom)copyText(`${location.origin}${location.pathname}?room=${activeRoom.code}`,'Invite link');});
+// A localhost address only opens on this computer, so there is no link worth sending.
+document.querySelector('#copyLinkBtn').classList.toggle('hidden',/^(localhost|127\.|\[::1\])/.test(location.hostname));
 function toggleJournal(){const on=ui.toggleJournal();if(on){if(document.pointerLockElement)document.exitPointerLock();}else if(!paused)requestMouseLock();}
 function toggleChat(){const on=ui.toggleChat();if(on){if(document.pointerLockElement)document.exitPointerLock();}else if(started&&!paused)requestMouseLock();}
 document.querySelector('#lobbyChatBtn')?.addEventListener('click',()=>toggleChat());
 ui.initUi({share:id=>socket.emit('shareEvidence',{id}),chat:text=>socket.emit('chatMessage',{text}),character:m=>{if(activeRoom)socket.emit('setCharacter',m);},toLobby:()=>socket.emit('nextRound'),ready:()=>socket.emit('setReady',!activeRoom?.players?.find(p=>p.id===selfId)?.ready),closed:()=>{if(started&&!paused&&latestGameState?.phase!=='VOTING')requestMouseLock();}});
 for(const id of ['graphicsQuality','shadowsToggle'])queueMicrotask(()=>document.getElementById(id).dispatchEvent(new Event('change')));
-function leaveRoom(tell=true){ui.hideResults();ui.toggleJournal(false);ui.clearJournal();ui.toggleChat(false);ui.clearChat();gameNotice.textContent='';document.querySelector('#hostLog').innerHTML='';document.querySelector('#hostLog').classList.add('hidden');updateDeathBoard('VILLAGE NOTICE','No news yet.');matchDecided=false;if(tell)socket.emit('leaveRoom');paused=false;document.querySelector('#pausePanel').classList.add('hidden');clearNarration();if(document.pointerLockElement)document.exitPointerLock();activeRoom=null;myRole=null;latestGameState=null;homeHouse=null;lastPhaseKey='';narrState={phase:null,turn:null};started=false;document.body.classList.remove('in-game','cine');cine=null;clearDeath();if(isSleeping)setLocalSleeping(false);openEyes();hud.classList.add('hidden');poseMode='stand';tween=null;seated=false;seatedIndex=null;deathAt=null;player.visible=true;firstPerson=previousCameraMode;privateRoleCard.classList.add('hidden');gamePanel.classList.add('hidden');for(const r of remotePlayers.values())disposeRemote(r);remotePlayers.clear();lobbyPanel.classList.add('hidden');menu.classList.remove('hidden');isRoomHost=false;dockHostControls(false);document.querySelector('#roleChip').classList.add('hidden');showToast('You left the room.');}
+let leftOffline=false; // left while the connection was down: tell the server once it is back
+function leaveRoom(tell=true){ui.hideResults();ui.toggleJournal(false);ui.clearJournal();ui.toggleChat(false);ui.clearChat();ui.clearSeats();connectionHint.textContent=menuHint();gameNotice.textContent='';document.querySelector('#hostLog').innerHTML='';document.querySelector('#hostLog').classList.add('hidden');updateDeathBoard('VILLAGE NOTICE','No news yet.');matchDecided=false;if(tell)(socket.connected?socket.emit('leaveRoom'):leftOffline=true);paused=false;document.querySelector('#pausePanel').classList.add('hidden');clearNarration();if(document.pointerLockElement)document.exitPointerLock();activeRoom=null;myRole=null;latestGameState=null;homeHouse=null;lastPhaseKey='';narrState={phase:null,turn:null};started=false;document.body.classList.remove('in-game','cine');cine=null;clearDeath();if(isSleeping)setLocalSleeping(false);openEyes();hud.classList.add('hidden');poseMode='stand';tween=null;seated=false;seatedIndex=null;deathAt=null;player.visible=true;firstPerson=previousCameraMode;privateRoleCard.classList.add('hidden');gamePanel.classList.add('hidden');for(const r of remotePlayers.values())disposeRemote(r);remotePlayers.clear();lobbyPanel.classList.add('hidden');menu.classList.remove('hidden');isRoomHost=false;dockHostControls(false);document.querySelector('#roleChip').classList.add('hidden');showToast('You left the room.');}
 document.querySelector('#leaveRoomBtn').addEventListener('click',()=>leaveRoom());
 // Show the lobby screen again without leaving the room.
 function showLobbyScreen(){paused=false;started=false;document.querySelector('#pausePanel').classList.add('hidden');document.body.classList.remove('in-game','show-help','show-notes');hud.classList.add('hidden');gamePanel.classList.add('hidden');menu.classList.add('hidden');dockHostControls(false);lobbyPanel.classList.remove('hidden');if(activeRoom)ui.drawLobby(activeRoom,selfId);if(document.pointerLockElement)document.exitPointerLock();}
@@ -938,24 +982,26 @@ socket.on('returnedToLobby',d=>{cine=null;endCine();clearDeath();clearNarration(
 // Buttons that end something ask for a second click.
 function confirmClick(btn,ask,run){let armed=0;const label=btn.textContent;btn.addEventListener('click',()=>{if(performance.now()<armed){armed=0;btn.textContent=label;run();return;}armed=performance.now()+3500;btn.textContent=ask;setTimeout(()=>{if(performance.now()>=armed){btn.textContent=label;}},3600);});}
 document.querySelector('#menuLobbyBtn').addEventListener('click',showLobbyScreen);
-confirmClick(document.querySelector('#menuEndBtn'),'CLICK AGAIN: ENDS IT FOR EVERYONE',()=>socket.emit('endMatch'));
-confirmClick(document.querySelector('#menuLeaveBtn'),'CLICK AGAIN TO LEAVE',()=>leaveRoom());
+confirmClick(document.querySelector('#menuEndBtn'),'Sure? Click again',()=>socket.emit('endMatch'));
+confirmClick(document.querySelector('#menuLeaveBtn'),'Sure? Click again',()=>leaveRoom());
 document.querySelector('#resumeBtn').addEventListener('click',()=>{paused=false;document.querySelector('#pausePanel').classList.add('hidden');requestMouseLock();});
 document.querySelector('#pauseBtn').addEventListener('click',pause);
-function pause(){if(!started)return;paused=!paused;if(paused)dockHostControls(true);document.querySelector('#pausePanel').classList.toggle('hidden',!paused);if(paused&&document.pointerLockElement)document.exitPointerLock();else if(!paused)requestMouseLock();}
+// The browser keeps the first Esc for itself to free the mouse, so losing the mouse that way opens the menu too.
+let ownUnlock=false,pausedAt=0;{const free=document.exitPointerLock?.bind(document);document.exitPointerLock=()=>{if(document.pointerLockElement)ownUnlock=true;free?.();};}
+function pause(){if(!started)return;paused=!paused;pausedAt=performance.now();if(paused)dockHostControls(true);document.querySelector('#pausePanel').classList.toggle('hidden',!paused);if(paused&&document.pointerLockElement)document.exitPointerLock();else if(!paused)requestMouseLock();}
 renderer.domElement.addEventListener('click',()=>{if(started&&!paused&&!document.pointerLockElement)requestMouseLock();});
-window.addEventListener('keydown',e=>{if(/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName)&&e.code!=='Escape')return;if(['Tab','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ControlLeft','ControlRight','AltLeft','AltRight'].includes(e.code))e.preventDefault();if(e.repeat&&['KeyE','KeyV','KeyF','Escape'].includes(e.code))return;keys[e.code]=true;if(e.code==='Escape'){if(ui.chatOpen()){toggleChat();return;}if(started&&!paused)pause();}if(e.code==='KeyE'&&started&&!paused&&!isSleeping)pressInteract();if(started&&e.code==='KeyH'&&!e.repeat)document.body.classList.toggle('show-help');if(started&&e.code==='KeyN'&&!e.repeat){toggleJournal();}if(started&&e.code==='KeyT'&&!paused&&!isSleeping&&!e.repeat){e.preventDefault();toggleChat();}if(e.code==='KeyB'&&!e.repeat)openWheel();if(e.code==='KeyV'&&started&&!isSleeping){firstPerson=!firstPerson;head.visible=!firstPerson;showToast(firstPerson?'FIRST PERSON CAMERA':'THIRD PERSON CAMERA');}if(e.code==='KeyC'&&!isSleeping){crouched=true;}if(e.code==='KeyF'&&started&&!isSleeping){lanternOn=!lanternOn;lantern.visible=lanternOn;lanternGlow.visible=lanternOn;showToast(`LANTERN ${lanternOn?'ON':'OFF'}`);}if(e.code==='KeyR'&&started&&activeRoom&&isLocalAlive()&&!isSleeping)socket.emit('inspectNearbyEvidence');if(e.code==='Tab'&&started){e.preventDefault();if(document.pointerLockElement)document.exitPointerLock();else if(!paused)requestMouseLock();}if(/^Digit[0-9]$/.test(e.code)&&isHunting()){const b=gameTargetList.children[(Number(e.code[5])||10)-1];if(b?.dataset.prey)selectPrey(b.dataset.prey);return;}if(started&&activeRoom&&isLocalAlive()&&!isSleeping&&['Digit1','Digit2','Digit3','Digit4'].includes(e.code)){const gesture=({'Digit1':'WAVE','Digit2':'POINT','Digit3':'RAISE_HAND','Digit4':'SHRUG'})[e.code];socket.emit('playerGesture',{gesture});}});
+window.addEventListener('keydown',e=>{if(/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName)&&e.code!=='Escape')return;if(['Tab','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ControlLeft','ControlRight','AltLeft','AltRight'].includes(e.code)&&started&&!paused&&!ui.panelOpen())e.preventDefault();if(e.repeat&&['KeyE','KeyV','KeyF','Escape'].includes(e.code))return;keys[e.code]=true;if(e.code==='Escape'){if(ui.closeTop()){pausedAt=performance.now();return;}if(document.body.classList.contains('show-help')){document.body.classList.remove('show-help');return;}if(started&&(!paused||performance.now()-pausedAt>400))pause();}if(e.code==='KeyE'&&started&&!paused&&!isSleeping)pressInteract();if(started&&e.code==='KeyH'&&!e.repeat)document.body.classList.toggle('show-help');if(started&&e.code==='KeyN'&&!e.repeat){toggleJournal();}if(started&&e.code==='KeyT'&&!paused&&!isSleeping&&!e.repeat){e.preventDefault();toggleChat();}if(e.code==='KeyB'&&!e.repeat)openWheel();if(e.code==='KeyV'&&started&&!isSleeping){firstPerson=!firstPerson;head.visible=!firstPerson;showToast(firstPerson?'First person':'Third person');}if(e.code==='KeyC'&&!isSleeping){crouched=true;}if(e.code==='KeyF'&&started&&!isSleeping){lanternOn=!lanternOn;lantern.visible=lanternOn;lanternGlow.visible=lanternOn;showToast(`Lantern ${lanternOn?'on':'off'}`);}if(e.code==='KeyR'&&started&&activeRoom&&isLocalAlive()&&!isSleeping)socket.emit('inspectNearbyEvidence');if(e.code==='Tab'&&started&&!paused&&!ui.panelOpen()){e.preventDefault();if(document.pointerLockElement)document.exitPointerLock();else if(!paused)requestMouseLock();}if(started&&choiceKeys(e))return;if(started&&activeRoom&&isLocalAlive()&&!isSleeping&&['Digit1','Digit2','Digit3','Digit4'].includes(e.code)){const gesture=({'Digit1':'WAVE','Digit2':'POINT','Digit3':'RAISE_HAND','Digit4':'SHRUG'})[e.code];socket.emit('playerGesture',{gesture});}});
 window.addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='KeyE')releaseInteract();if(e.code==='KeyB')closeWheel(true);if(e.code==='KeyC'){crouched=false;}});
 window.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;crouched=false;doorHold=null;closeWheel(false);});
 window.addEventListener('mousemove',e=>{if(wheelOpen){aimWheel(e);return;}if(document.pointerLockElement===renderer.domElement&&!paused&&!isSleeping&&!cine){yaw-=e.movementX*mouseSensitivity;pitch=Math.max(-1.25,Math.min(1.1,pitch-e.movementY*mouseSensitivity));}});
 // The browser grants the mouse lock late; if a panel opened meanwhile, give the cursor back.
-document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement&&(paused||ui.panelOpen()||needsCursor()))document.exitPointerLock();});
+document.addEventListener('pointerlockchange',()=>{const own=ownUnlock;ownUnlock=false;if(!document.pointerLockElement&&started&&!paused&&document.hasFocus()&&!own&&!ui.panelOpen()&&!needsCursor())pause();if(document.pointerLockElement&&(paused||ui.panelOpen()||needsCursor()))document.exitPointerLock();});
 renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
-document.querySelector('#graphicsQuality').addEventListener('change',e=>{const q=e.target.value;usePost=q!=='low';setTimeout(()=>composer?.setPixelRatio(renderer.getPixelRatio()),0);renderer.setPixelRatio(Math.min(devicePixelRatio,q==='low'?1:q==='medium'?1.25:1.5));renderer.shadowMap.enabled=q!=='low'&&document.querySelector('#shadowsToggle').checked;const sm=q==='high'?2048:1024;if(moon.shadow.mapSize.x!==sm){moon.shadow.mapSize.set(sm,sm);moon.shadow.map?.dispose();moon.shadow.map=null;renderer.shadowMap.needsUpdate=true;}renderer.setSize(innerWidth,innerHeight);if(e.isTrusted)showToast(`GRAPHICS · ${q.toUpperCase()}`);});
+document.querySelector('#graphicsQuality').addEventListener('change',e=>{const q=e.target.value;usePost=q!=='low';setTimeout(()=>composer?.setPixelRatio(renderer.getPixelRatio()),0);renderer.setPixelRatio(Math.min(devicePixelRatio,q==='low'?1:q==='medium'?1.25:1.5));renderer.shadowMap.enabled=q!=='low'&&document.querySelector('#shadowsToggle').checked;const sm=q==='high'?2048:1024;if(moon.shadow.mapSize.x!==sm){moon.shadow.mapSize.set(sm,sm);moon.shadow.map?.dispose();moon.shadow.map=null;renderer.shadowMap.needsUpdate=true;}renderer.setSize(innerWidth,innerHeight);if(e.isTrusted)showToast(`Graphics: ${q}`);});
 document.querySelector('#sensitivity').value=String(mouseSensitivity*1000);document.querySelector('#sensitivity').addEventListener('input',e=>{mouseSensitivity=Number(e.target.value)/1000;try{localStorage.setItem('rg5.sens',String(mouseSensitivity));}catch{}});
 document.querySelector('#shadowsToggle').addEventListener('change',e=>{renderer.shadowMap.enabled=e.target.checked&&document.querySelector('#graphicsQuality').value!=='low';});
-document.querySelector('#soundBtn').addEventListener('click',()=>{audioEnabled=!audioEnabled;if(audioEnabled)ensureAudio();else audioContext?.suspend?.();document.querySelector('#soundBtn').textContent=audioEnabled?'♫':'×';showToast(`ENVIRONMENTAL AUDIO ${audioEnabled?'ON':'OFF'}`);});
+document.querySelector('#soundBtn').addEventListener('click',()=>{audioEnabled=!audioEnabled;if(audioEnabled)ensureAudio();else audioContext?.suspend?.();document.querySelector('#soundBtn').textContent=audioEnabled?'🔊':'🔇';showToast(`Sound ${audioEnabled?'on':'off'}`);});
 renderer.domElement.addEventListener('pointerdown',()=>ensureAudio(),{passive:true});
 window.addEventListener('beforeunload',()=>{ /* disconnect grace period preserves the room for a quick reconnect */ });
 
@@ -975,3 +1021,8 @@ window.__bwBuild=n=>buildVillage(n);
   get poseMode(){return poseMode;},set poseMode(v){poseMode=v;},get tween(){return tween;},get target(){return currentTarget;},
   get speed(){return localSpeed;},get dbg(){return {lgs:latestGameState&&{phase:latestGameState.phase,nightTurn:latestGameState.nightTurn},myRole,submitted:actionWasSubmitted,started,paused,isSleeping,alive:isLocalAlive(),stamina,crouched};},setPose(p){poseMode=p;},freeCam(on){this.free=on;}};
 }
+
+// Menu comfort: Enter joins.
+roomCodeInput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!joinRoomBtn.disabled)createOrJoin('join');});
+usernameInput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!joinRoomBtn.disabled&&roomCodeInput.value.length===6)createOrJoin('join');});
+

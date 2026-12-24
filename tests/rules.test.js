@@ -90,3 +90,7 @@ test('Civilian streak increases chance of getting a special role without making 
   assert.ok(p0Special > p1Special + 200, `expected p0 (${p0Special}) >> p1 (${p1Special})`);
   assert.ok(p0Special < 980, `should stay probabilistic, got ${p0Special}/1000`);
 });
+test('Night turn length tells nothing about dead roles or how far the Mafia walked', async () => {
+  const { turnFloor } = await import('../server/rules.js'); const many = (...a) => Array.from({ length: 4000 }, () => turnFloor(...a)); const alive = many('DOCTOR', true, 45), dead = many('DOCTOR', false, 45), walk = many('MAFIA', true, 45);
+  assert.ok(Math.min(...alive) >= 6 && Math.max(...alive) <= 14); assert.ok(dead.filter((s) => s <= 14).length > 2000); assert.ok(Math.min(...walk) >= 33.7 && Math.max(...walk) <= 45); assert.ok(many('MAFIA', true, 45, false).every((s) => s <= 14));
+});
