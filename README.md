@@ -12,6 +12,15 @@ npm install
 npm run play     # builds the game and serves everything on port 3001
 ```
 
+## Desktop app (Windows and macOS)
+The same game in its own window, with the game server inside, so nobody needs Node.js or a website.
+
+- **Get it:** on GitHub, open **Actions > Desktop app**, choose the latest run and download `Mafia-RG5-Windows` or `Mafia-RG5-Mac`. Or build the one for your own system with `npm run app:build` (it goes into `release/`). `npm run app` opens the app without an installer.
+- **First start:** the app is not signed with a paid certificate, so the system warns once. Windows: **More info > Run anyway**. macOS: open it once, then **System Settings > Privacy & Security > Open Anyway**.
+- **Host:** keep "Where to play" on **This computer** and create a game. **Copy invite link** gives friends a link for the app or for a browser. The match ends when the host closes the app.
+- **Join:** choose **A friend's computer** and paste the invite link, or type the address the host sees.
+- This works on the same Wi-Fi. Over the internet, a tunnel (below) is still needed: paste its https link in the app.
+
 ## Let friends join
 Only the host needs the files. Friends open a link in Chrome or Edge.
 
@@ -37,12 +46,14 @@ npm run dev        # live reload at http://localhost:5173
 npm test           # unit, contract and full-match tests (about 3 minutes)
 npm run test:cf    # the full matches again, on Cloudflare's runtime
 npm run test:mp    # movement, seat and door checks; start `npm run server` first
+npm run test:app   # opens the desktop app, hosts a game and joins one; run `npm run build` first
 npm run balance    # win rates of thousands of bot matches
 ```
 | Where | What |
 |---|---|
 | `server/game.js` | Rooms, phases, timers, bots walking, everything sent to players |
-| `server.js` | Normal host: web server and Socket.IO |
+| `server/host.js`, `server.js` | Normal host: web server and Socket.IO |
+| `desktop/`, `src/desktop.js` | Desktop app: window, hosting inside the app, choice of server |
 | `cloudflare/` | Cloudflare host: the same game in a Durable Object |
 | `server/rules.js` | Pure rules: roles, night result, votes, victory |
 | `server/botbrain.js` | How bots decide |

@@ -1,0 +1,24 @@
+# Installers for the desktop app: `npm run app:build` makes the one for the system it runs on. GitHub builds both (.github/workflows/desktop.yml).
+appId: com.mafiarg5.game
+productName: Mafia RG5
+directories: { output: release, buildResources: desktop/build }
+files:
+  - desktop/*.{js,cjs}
+  - server/**
+  - shared/**
+  - dist/**
+  # The page is already bundled into dist, so only the server's own packages are needed.
+  - "!node_modules/{three,socket.io-client,@fontsource}/**"
+npmRebuild: false
+electronFuses: { runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false, onlyLoadAppFromAsar: true }
+win:
+  target: [{ target: nsis, arch: [x64] }]
+  artifactName: Mafia-RG5-${version}-Windows.${ext}
+mac:
+  category: public.app-category.games
+  target: [{ target: dmg, arch: [universal] }]
+  artifactName: Mafia-RG5-${version}-Mac.${ext}
+  # There is no Apple developer account, so the app only carries a local signature. Macs with Apple chips refuse to run it without one.
+  identity: "-"
+  hardenedRuntime: false
+publish: null

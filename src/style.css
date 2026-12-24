@@ -47,7 +47,10 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 7px; border-radius: 6
 .join-row input { flex: 1; text-transform: uppercase; }
 .join-row input::placeholder { text-transform: none; }
 .join-row button { min-width: 104px; font-size: 17px; }
-.menu-screen.invited .join-row { order: -1; }
+.menu-screen.invited .room-actions .join-row { order: -1; }
+.server-picker { display: flex; flex-direction: column; gap: 8px; }
+.server-picker #friendAddress { text-transform: none; }
+.server-note { font-size: 14px; text-shadow: 0 1px 4px #000; } .server-note:empty { display: none; }
 .connection-hint { padding: 8px 12px; border-radius: 10px; background: var(--panel); }
 .connection-hint:empty { display: none; }
 .menu-links { display: flex; gap: 10px; margin-top: 8px; }

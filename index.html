@@ -15,6 +15,10 @@
         <h1 class="logo">MAFIA <span>RG5</span></h1>
         <label for="username">Your name</label>
         <input id="username" maxlength="18" placeholder="Type your name" autocomplete="off"/>
+        <div id="serverPicker" class="server-picker hidden"><label for="serverChoice">Where to play</label>
+          <select id="serverChoice"><option value="here">This computer (I am the host)</option><option value="friend">A friend's computer</option></select>
+          <div id="friendRow" class="join-row hidden"><input id="friendAddress" aria-label="Friend's address" maxlength="200" placeholder="192.168.1.20:3001" autocomplete="off" spellcheck="false"/><button id="friendConnect" type="button" class="secondary-btn">Connect</button></div>
+          <div id="serverNote" class="server-note" aria-live="polite"></div></div>
         <div class="room-actions">
           <button id="createRoomBtn" class="primary-btn">Create game</button>
           <div class="join-row"><input id="roomCodeInput" aria-label="Room code" maxlength="20" placeholder="Room code" autocomplete="off"/><button id="joinRoomBtn" class="secondary-btn">Join</button></div>

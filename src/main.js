@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { io } from 'socket.io-client';
+import { server } from './desktop.js';
 import { loadHouseKit, buildHouseVisual, DOOR as HOUSE_DOOR } from './house.js';
 import { place, createPropBatch } from './props.js';
 import { initFx, blinkAwake, closeEyes, openEyes, narrate, setVoice, voiceEnabled, deathCinematic, clearDeath, clearNarration, hitSound } from './fx.js';
@@ -52,7 +53,7 @@ const roomCodeDisplay = document.querySelector('#roomCodeDisplay');
 const connectionHint = document.querySelector('#connectionHint');
 const networkDot = document.querySelector('#networkDot');
 const networkStatus = document.querySelector('#networkStatus');
-const socket = io(import.meta.env.VITE_SERVER_URL || location.origin, { path: '/socket.io', transports: ['websocket', 'polling'], reconnection: true, reconnectionAttempts: Infinity, timeout: 8000 });
+const socket = io(server.url, { path: '/socket.io', transports: ['websocket', 'polling'], reconnection: true, reconnectionAttempts: Infinity, timeout: 8000 });
 const RESUME_KEY = 'rg5.resumeToken';
 function getResumeToken(){ const make=()=>globalThis.crypto?.randomUUID?.()||`bw-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`; try { let token=localStorage.getItem(RESUME_KEY); if(!token){token=make();localStorage.setItem(RESUME_KEY,token);} return token; } catch { return make(); } }
 const resumeToken = getResumeToken();
@@ -807,7 +808,7 @@ function setInvite(code){invite=code;menu.classList.toggle('invited',Boolean(cod
 function dropInvite(){if(!invite)return;setInvite('');const u=new URL(location.href);u.searchParams.delete('room');history.replaceState(null,'',u);}
 if(invite)roomCodeInput.value=invite;setInvite(invite);
 try{usernameInput.value=localStorage.getItem('rg5.name')||'';}catch{/* private mode */}
-function setNetworkStatus(online){networkDot.classList.toggle('offline',!online);networkDot.classList.toggle('online',online);networkStatus.textContent=online?'Online':'Offline';createRoomBtn.disabled=!online;joinRoomBtn.disabled=!online;connectionHint.textContent=online?menuHint():'The game server is not answering. Ask the host if the game is still running.';}
+function setNetworkStatus(online){networkDot.classList.toggle('offline',!online);networkDot.classList.toggle('online',online);networkStatus.textContent=online?'Online':'Offline';createRoomBtn.disabled=!online;joinRoomBtn.disabled=!online;connectionHint.textContent=online?menuHint():server.offline;}
 function setLocalName(name){playerName=(name||'Guest').trim().slice(0,18)||'Guest';localCharacter.setName(playerName);}
 function markRemoteEliminated(r,flag){
  if(flag&&!r.eliminated){r.eliminated=true;r.deathAt=performance.now();r.gone=false;r.tween=null;if(r.mode==='sleep'){r.tween=null;}else{r.mode='dead';r.seatIndex=null;}}
@@ -965,9 +966,8 @@ function copyText(text,label){const done=()=>showToast(`${label} copied`),byHand
   const t=document.createElement('textarea');t.value=text;t.style.cssText='position:fixed;opacity:0';document.body.append(t);t.select();let ok=false;try{ok=document.execCommand('copy');}catch{/* not supported */}t.remove();if(ok)done();else showToast(`${label}: ${text}`,9000);};
  if(navigator.clipboard)navigator.clipboard.writeText(text).then(done).catch(byHand);else byHand();}
 document.querySelector('#copyCodeBtn').addEventListener('click',()=>{if(activeRoom)copyText(activeRoom.code,'Room code');});
-document.querySelector('#copyLinkBtn').addEventListener('click',()=>{if(activeRoom)copyText(`${location.origin}${location.pathname}?room=${activeRoom.code}`,'Invite link');});
-// A localhost address only opens on this computer, so there is no link worth sending.
-document.querySelector('#copyLinkBtn').classList.toggle('hidden',/^(localhost|127\.|\[::1\])/.test(location.hostname));
+document.querySelector('#copyLinkBtn').addEventListener('click',()=>{if(activeRoom)copyText(`${server.link}?room=${activeRoom.code}`,'Invite link');});
+document.querySelector('#copyLinkBtn').classList.toggle('hidden',!server.link);
 function toggleJournal(){const on=ui.toggleJournal();if(on){if(document.pointerLockElement)document.exitPointerLock();}else if(!paused)requestMouseLock();}
 function toggleChat(){const on=ui.toggleChat();if(on){if(document.pointerLockElement)document.exitPointerLock();}else if(started&&!paused)requestMouseLock();}
 document.querySelector('#lobbyChatBtn')?.addEventListener('click',()=>toggleChat());
