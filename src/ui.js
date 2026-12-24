@@ -16,12 +16,12 @@ export const roleName = (r) => NAME[r] || '';
 export function roleGuide(role, s = {}) {
   const walk = s.infiltration !== false;
   return {
-    MAFIA: { goal: 'Equal or outnumber everyone else.', night: walk ? 'Leave your house, enter your victim\'s house and press E at the bed. Then walk home and get into bed.' : 'Pick a victim from the list.', tips: ['If Mafia members pick different players, one of the picks is chosen at random.', walk ? 'Doors you leave open, footprints and noise can all be noticed.' : 'You see your teammate\'s pick as soon as it is made.', 'If nobody picks in time, nobody dies.'] },
-    DOCTOR: { goal: 'Get every Mafia member voted out.', night: 'Choose one player to protect. You may choose yourself.', tips: ['If the Mafia attacks that player, nobody dies.', s.doctorRepeat === false ? 'In this room you cannot protect the same player two nights in a row.' : 'You may protect the same player again.', 'You are not told whether you saved someone.'] },
-    DETECTIVE: { goal: 'Get every Mafia member voted out.', night: 'Choose one player. You learn at once whether they are Mafia.', tips: ['Only you see the result. It is kept in your journal.', s.jester && 'The Jester shows up as "not Mafia".', 'Claiming your role makes you a target.'].filter(Boolean) },
-    BODYGUARD: { goal: 'Get every Mafia member voted out.', night: 'Choose another player to guard. You cannot guard yourself.', tips: ['Your guard blocks the attack and you both survive.', 'You are not told whether you saved someone.'] },
-    JESTER: { goal: 'Get yourself voted out at the table. You win alone.', night: 'You have no night ability. Sleep, listen and note who you suspect.', tips: ['Being killed at night does not count.', 'Look suspicious, but not so much that they see through you.'] },
-    CIVILIAN: { goal: 'Get every Mafia member voted out.', night: 'You have no night ability. Listen to the doors and steps, and note who you suspect.', tips: [s.evidence !== false && 'In the morning, press R near open doors, footprints and beds.', 'Compare what people say with who voted for whom.'].filter(Boolean) },
+    MAFIA: { goal: 'Equal or outnumber everyone else.', night: walk ? 'Leave your house, enter your victim\'s house and press E at the bed. Then walk home and get into bed.' : 'Pick a victim from the list.', tips: ['If Mafia members pick different players, one of the picks is chosen at random.', walk ? 'Walking upright leaves glowing trails for the Detective and footprints at dawn. Crouching leaves none.' : 'You see your teammate\'s pick as soon as it is made.', 'If nobody picks in time, nobody dies.'] },
+    DOCTOR: { goal: 'Get every Mafia member voted out.', night: walk ? 'Walk to a player\'s front porch and press E to protect them, then return to bed—or stay in bed to protect yourself.' : 'Choose one player to protect. You may choose yourself.', tips: ['If the Mafia attacks that player, nobody dies.', s.doctorRepeat === false ? 'In this room you cannot protect the same player two nights in a row.' : 'You may protect the same player again.', walk ? 'Walking out leaves trails too—use that carefully.' : 'You are not told whether you saved someone.'] },
+    DETECTIVE: { goal: 'Get every Mafia member voted out.', night: walk ? 'You wake last. Step outside to see glowing 3D trails from everyone who walked upright tonight, then return to bed (E).' : 'Choose one player. You learn at once whether they are Mafia.', tips: walk ? ['All trails glow the same color—you see where people walked, not who they are.', 'Crouching hides trails, and anyone can claim to be the Detective at the table.', 'Remember who lives in which house during dusk and morning.'] : ['Only you see the result. It is kept in your journal.', s.jester && 'The Jester shows up as "not Mafia".', 'Claiming your role makes you a target.'].filter(Boolean) },
+    BODYGUARD: { goal: 'Get every Mafia member voted out.', night: walk ? 'Walk to another player\'s front porch and press E to guard them, then return to bed.' : 'Choose another player to guard. You cannot guard yourself.', tips: ['Your guard blocks the attack and you both survive.', 'You are not told whether you saved someone.'] },
+    JESTER: { goal: 'Get yourself voted out at the table. You win alone.', night: 'You have no night ability. Sleep, listen to your neighbors and note who you suspect.', tips: ['Being killed at night does not count.', 'Look suspicious, or counter-claim Detective to draw votes.'] },
+    CIVILIAN: { goal: 'Get every Mafia member voted out.', night: 'You have no night ability. Listen for doors and footsteps at your left and right neighbors\' houses, and note who you suspect.', tips: [s.evidence !== false && 'Compare what you heard from adjacent houses with the rest of the table.', s.evidence !== false && 'In the morning, press R near open doors, footprints and beds.', 'Compare what people say with who voted for whom.'].filter(Boolean) },
   }[role];
 }
 function guideBlock(role, s, compact) {
@@ -34,13 +34,15 @@ export function fillRoleCard(role, s) { $('#privateRoleCard').style.setProperty(
 
 // ---- Journal -----------------------------------------------------------------------------------
 let hooks = {}, tab = 'evidence', records = [], history = [], view = { room: null, state: null, selfId: null, role: null }, unread = 0;
+let chatMessages = [], chatUnread = 0;
 export const journalOpen = () => document.body.classList.contains('show-notes');
-export const panelOpen = () => journalOpen() || ['#tutorialPanel', '#resultsPanel', '#settingsPanel', '#seatAsk'].some((id) => !$(id).classList.contains('hidden'));
+export const chatOpen = () => !$('#chatPanel')?.classList.contains('hidden');
+export const panelOpen = () => journalOpen() || chatOpen() || ['#tutorialPanel', '#resultsPanel', '#settingsPanel', '#seatAsk'].some((id) => !$(id).classList.contains('hidden'));
 export function toggleJournal(on = !journalOpen()) { document.body.classList.toggle('show-notes', on); if (on) { unread = 0; badge(); draw(); } else records.forEach((r) => { r.seen = true; }); return on; }
 /** Esc closes what is on top first. Returns false when nothing was open. */
 export function closeTop() {
   const open = (id) => !$(id).classList.contains('hidden');
-  if (open('#settingsPanel')) closeSettings(); else if (open('#tutorialPanel')) endTutorial(); else if (open('#resultsPanel')) { hideResults(); hooks.closed?.(); } else if (journalOpen()) { toggleJournal(false); hooks.closed?.(); } else return false;
+  if (chatOpen()) { toggleChat(false); hooks.closed?.(); } else if (open('#settingsPanel')) closeSettings(); else if (open('#tutorialPanel')) endTutorial(); else if (open('#resultsPanel')) { hideResults(); hooks.closed?.(); } else if (journalOpen()) { toggleJournal(false); hooks.closed?.(); } else return false;
   return true;
 }
 function badge() { const b = $('#notesBadge'); b.textContent = unread; b.classList.toggle('hidden', !unread); }
@@ -52,7 +54,44 @@ export function addEvidence(rec) {
 export function expireEvidence() { for (const r of records) if (!['result', 'note'].includes(r.source)) r.available = false; if (journalOpen()) draw(); }
 export function clearJournal() { records = []; history = []; unread = 0; badge(); draw(); }
 export function setHistory(h) { history = h || []; if (journalOpen()) draw(); }
-export function setView(v) { Object.assign(view, v); if (journalOpen() && ['players', 'role'].includes(tab)) draw(); }
+export function setView(v) { Object.assign(view, v); if (journalOpen() && ['players', 'role'].includes(tab)) draw(); syncChatState(); }
+function chatBadge() { for (const id of ['#chatBadge', '#lobbyChatBadge']) { const b = $(id); if (!b) continue; b.textContent = chatUnread; b.classList.toggle('hidden', !chatUnread); } }
+function chatAllowed() {
+  const ph = view.state?.phase || 'LOBBY';
+  if (!['LOBBY', 'MORNING', 'DISCUSSION', 'VOTING', 'ROUND_COMPLETE', 'RESULTS'].includes(ph)) return [false, 'Chat is closed at night.'];
+  const me = view.room?.players?.find((p) => p.id === view.selfId);
+  if (!['LOBBY', 'RESULTS'].includes(ph) && (me?.spectator || me?.alive === false)) return [false, 'Eliminated players cannot chat during the match.'];
+  return [true, 'Message the room…'];
+}
+function syncChatState() {
+  const inp = $('#chatInput'), btn = $('#chatSend'); if (!inp || !btn) return;
+  const [ok, hint] = chatAllowed(); inp.disabled = !ok; btn.disabled = !ok; inp.placeholder = hint;
+}
+function drawChat() {
+  const box = $('#chatMessages'); if (!box) return; box.innerHTML = '';
+  if (!chatMessages.length) { box.append(el('p', 'j-empty', 'No messages yet. Press T anytime in the lobby or at the table to chat.')); return; }
+  for (const m of chatMessages) {
+    const row = el('div', 'chat-msg' + (m.senderId === view.selfId ? ' me' : ''));
+    row.append(el('b', '', m.name), el('time', '', new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })), el('span', '', m.text));
+    box.append(row);
+  }
+  box.scrollTop = box.scrollHeight;
+}
+export function toggleChat(on = !chatOpen()) {
+  const p = $('#chatPanel'); if (!p) return false;
+  p.classList.toggle('hidden', !on);
+  if (on) { chatUnread = 0; chatBadge(); syncChatState(); drawChat(); if (document.pointerLockElement) document.exitPointerLock(); setTimeout(() => { const i = $('#chatInput'); if (i && !i.disabled) i.focus(); }, 0); }
+  return on;
+}
+export function addChatMessage(msg) {
+  if (!msg?.text) return;
+  if (chatMessages.some((m) => m.id === msg.id)) return;
+  chatMessages.push(msg); if (chatMessages.length > 60) chatMessages.shift();
+  if (!chatOpen() && msg.senderId !== view.selfId) { chatUnread++; chatBadge(); }
+  if (chatOpen()) drawChat();
+}
+export function setChatHistory(list) { chatMessages = Array.isArray(list) ? list.slice(-60) : []; chatUnread = 0; chatBadge(); if (chatOpen()) drawChat(); }
+export function clearChat() { chatMessages = []; chatUnread = 0; chatBadge(); if (chatOpen()) drawChat(); }
 const KIND = { DOOR: 'Door', FOOTPRINT: 'Footprints', SOUND: 'Sound', INFILTRATION: 'Disturbed room', WINDOW: 'Window', LAMP: 'Lamp', INVESTIGATION: 'Investigation', SUSPICION: 'Suspicion' };
 function draw() {
   const body = $('#journalBody'); if (!body) return; body.innerHTML = '';
@@ -118,7 +157,7 @@ export function drawLobby(room, selfId) {
     const tags = el('div', 'tags'); if (p.id === room.hostId) tags.append(el('small', 'host', 'Host')); if (p.isBot) tags.append(el('small', 'bot', 'Bot')); else tags.append(el('small', '', p.connected === false ? 'Reconnecting' : p.id === room.hostId ? '' : p.ready ? 'Ready' : 'Not ready')); row.append(tags); list.append(row);
   }
   const s = room.game?.settings || {}, sum = $('#lobbySummary'); sum.innerHTML = ''; const waiting = humans.filter((p) => p.id !== room.hostId && !p.ready && p.connected !== false).length, n = room.players.length, min = room.minPlayers || 6, size = Math.max(n, min);
-  const chips = [`${mafiaFor(size, s.mafiaCount)} Mafia in a game of ${size}`, n >= 6 && mafiaFor(n, s.mafiaCount) * 2 >= n - 1 ? 'Careful: one night kill wins it for the Mafia' : null, s.rolePreset === 'expanded' ? (n >= 8 ? 'Bodyguard' : 'Bodyguard needs 8 players') : 'Classic roles', s.jester ? 'Jester on' : null, s.infiltration ? 'Mafia walks to the victim' : 'Mafia picks from a list', s.evidence ? 'Clues on' : 'Clues off', s.roleReveal ? 'Roles shown at the end' : 'Roles stay secret', s.doctorRepeat === false ? 'Doctor: no repeats' : null, `Night ${s.nightSeconds}s, talk ${s.discussionSeconds}s, vote ${s.votingSeconds}s`];
+  const chips = [`${mafiaFor(size, s.mafiaCount)} Mafia in a game of ${size}`, n >= 6 && mafiaFor(n, s.mafiaCount) * 2 >= n - 1 ? 'Careful: one night kill wins it for the Mafia' : null, s.rolePreset === 'expanded' ? (n >= 8 ? 'Bodyguard' : 'Bodyguard needs 8 players') : 'Classic roles', s.jester ? 'Jester on' : null, s.infiltration ? 'Physical night walks & 3D trails' : 'List-based night picks', s.evidence ? 'Clues on' : 'Clues off', s.roleReveal ? 'Roles shown at the end' : 'Roles stay secret', s.doctorRepeat === false ? 'Doctor: no repeats' : null, `Night ${s.nightSeconds}s, talk ${s.discussionSeconds}s, vote ${s.votingSeconds}s`];
   chips.filter(Boolean).forEach((c) => sum.append(el('span', '', c))); 
   $('#readyNote').textContent = n < min ? `${min - n} more ${min - n === 1 ? 'player' : 'players'} needed` : waiting ? `Waiting for ${waiting} to be ready` : 'Ready to start';
   const me = room.players.find((p) => p.id === selfId), btn = $('#readyBtn'); btn.classList.toggle('hidden', room.hostId === selfId || room.game?.phase !== 'LOBBY'); btn.textContent = me?.ready ? 'Ready ✓' : 'Ready'; btn.classList.toggle('on', Boolean(me?.ready)); btn.classList.toggle('primary-btn', !me?.ready); btn.classList.toggle('secondary-btn', Boolean(me?.ready));
@@ -162,7 +201,7 @@ const STEPS = [
   ['Find the Mafia', 'Someone at the table is Mafia. The village wins by voting them out. The Mafia wins when they are no longer outnumbered. Talk to your friends on a normal call, because the game has no voice chat.'],
   ['Moving around', 'WASD to walk, mouse to look, Shift to run, C to crouch. E uses whatever you look at. Press H at any time to see all the keys.'],
   ['Go home to sleep', 'In the evening, follow the marker to the house with your name on it. Tap E to open the door. Hold E to open it slowly and quietly. Then press E at your bed.'],
-  ['The night', 'The narrator wakes one role at a time. If it is not you, your eyes are closed, but you can still hear doors and footsteps, and which side they come from. Press a number to note who you suspect. Only you see it until the results.'],
+  ['The night', 'One role wakes at a time, in secret. If it is not you, your eyes are closed, but you can still hear doors and footsteps, and which side they come from. Press a number to note who you suspect. Only you see it until the results.'],
   ['The morning', 'Walk to the table and sit down with E. On the way, press R near open doors, footprints and beds to find clues. Your journal is on N, where you can also share a clue with everyone.'],
   ['The vote', 'Discuss. When everyone presses Enter, the vote starts early. Then pick a name and confirm it, or skip. A confirmed vote cannot be changed. A tie means nobody goes. After the vote, everyone sees who voted for whom.'],
 ];
@@ -183,6 +222,9 @@ function closeSettings() { $('#settingsPanel').classList.add('hidden'); hooks.cl
 export function initUi(h) {
   hooks = h; applyComfort(); drawPicker(); draw();
   $('#journalTabs').addEventListener('click', (e) => { if (e.target.dataset.tab) { tab = e.target.dataset.tab; draw(); } }); $('#journalClose').onclick = () => { toggleJournal(false); hooks.closed?.(); };
+  $('#chatClose')?.addEventListener('click', () => { toggleChat(false); hooks.closed?.(); });
+  $('#chatForm')?.addEventListener('submit', (e) => { e.preventDefault(); const inp = $('#chatInput'), text = inp?.value.trim(); if (!text || inp.disabled) return; hooks.chat?.(text); inp.value = ''; });
+  $('#chatInput')?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); toggleChat(false); hooks.closed?.(); } });
   $('#resultsLobbyBtn').onclick = () => { hideResults(); hooks.toLobby(); }; $('#resultsClose').onclick = () => { hideResults(); hooks.closed?.(); };
   $('#tutNext').onclick = () => { if (step === STEPS.length - 1) endTutorial(); else { step++; drawStep(); } }; $('#tutBack').onclick = () => { step--; drawStep(); }; $('#tutSkip').onclick = endTutorial;
   document.querySelectorAll('.howto').forEach((b) => b.addEventListener('click', () => tutorial(true)));

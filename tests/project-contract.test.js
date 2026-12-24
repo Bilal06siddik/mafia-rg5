@@ -26,7 +26,7 @@ test('secret roles are sent privately and excluded from public game state', () =
 
 test('night infiltration requires a sleeping target and bedroom proximity', () => {
   assert.match(server, /g\.sleeping\.has\(targetId\)/);
-  assert.match(server, /nearHouseInterior\(actor,victim\.house,2\.6\)/);
+  assert.match(server, /nearHouseInterior\([^)]*actor,victim\.house,2\.6\)/);
 });
 
 test('night resolution protects targets atomically and a Mafia split still kills one of the top targets', () => {
@@ -70,11 +70,11 @@ test('public door/window state does not disclose the interacting player id', () 
   assert.match(server, /socket\.to\(code\)\.emit\('worldObjectState',\{kind:payload\.kind,house:payload\.house,side:payload\.side,open:payload\.open\}\)/);
 });
 
-test('house assignments are private; only Mafia receives the target-to-house map', () => {
+test('house assignments are private; only walking night roles receive the target-to-house map', () => {
   const publicRoom = server.match(/function publicRoom\(room, viewerId=null\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
   assert.ok(publicRoom.length > 0);
   assert.doesNotMatch(publicRoom, /house\s*:\s*p\.house/);
-  assert.match(server, /targetHomes=role==='MAFIA'/);
+  assert.match(server, /targetHomes=\['MAFIA','DOCTOR','BODYGUARD'\]\.includes\(role\)/);
   assert.match(server, /io\.to\(playerId\)\.emit\('privateRole'/);
 });
 

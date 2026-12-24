@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRoles, rateHunches, soundSide, mafiaCount, nightChoiceError, resolveMafiaTarget, resolveNight, tallyVotes, visibleTo, winnerOf } from '../server/rules.js';
+import { adjacentHouses, assignRoles, buildRoles, rateHunches, soundSide, mafiaCount, nightChoiceError, resolveMafiaTarget, resolveNight, tallyVotes, visibleTo, winnerOf } from '../server/rules.js';
 import { canWalk, houseAt, houseOrigin, toLocal, toWorld, wellSpot, FURNITURE, HOUSE } from '../shared/world.js';
 import { chooseNight, chooseVote, newBrain, sawOpenDoor, sawPlayerAtHouse } from '../server/botbrain.js';
 
@@ -69,7 +69,27 @@ test('Bots: Mafia never vote for or attack a teammate, Doctor respects the no-re
   }
   let hits = 0; for (let i = 0; i < 300; i++) { const b = newBrain(); sawPlayerAtHouse(b, 4, 'm1'); sawOpenDoor(b, 4, 1); if (chooseVote(b, { me: 'c1', role: 'CIVILIAN', alive: all() }) === 'm1') hits++; } assert.ok(hits > 150, String(hits));
 });
-
+test('Adjacent houses wrap cleanly around the village ring', () => {
+  assert.deepEqual(adjacentHouses(1, 6), { left: 6, right: 2 });
+  assert.deepEqual(adjacentHouses(6, 6), { left: 5, right: 1 });
+  assert.deepEqual(adjacentHouses(3, 6), { left: 2, right: 4 });
+  assert.deepEqual(adjacentHouses(1, 2), { left: 2, right: null });
+  assert.deepEqual(adjacentHouses(0, 6), { left: null, right: null });
+});
+test('Civilian streak increases chance of getting a special role without making it guaranteed', () => {
+  const ids = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5'];
+  const deal = ['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN'];
+  const streaks = new Map([['p0', 2]]);
+  let p0Special = 0, p1Special = 0;
+  for (let i = 0; i < 1000; i++) {
+    const m = assignRoles(ids, deal, streaks);
+    assert.deepEqual([...m.values()].sort(), [...deal].sort());
+    if (m.get('p0') !== 'CIVILIAN') p0Special++;
+    if (m.get('p1') !== 'CIVILIAN') p1Special++;
+  }
+  assert.ok(p0Special > p1Special + 200, `expected p0 (${p0Special}) >> p1 (${p1Special})`);
+  assert.ok(p0Special < 980, `should stay probabilistic, got ${p0Special}/1000`);
+});
 test('Night turn length tells nothing about dead roles or how far the Mafia walked', async () => {
   const { turnFloor } = await import('../server/rules.js'); const many = (...a) => Array.from({ length: 4000 }, () => turnFloor(...a)); const alive = many('DOCTOR', true, 45), dead = many('DOCTOR', false, 45), walk = many('MAFIA', true, 45);
   assert.ok(Math.min(...alive) >= 6 && Math.max(...alive) <= 14); assert.ok(dead.filter((s) => s <= 14).length > 2000); assert.ok(Math.min(...walk) >= 33.7 && Math.max(...walk) <= 45); assert.ok(many('MAFIA', true, 45, false).every((s) => s <= 14));
@@ -82,4 +102,7 @@ test('A night sound comes from the side a sleeper would hear it on', () => {
 test('Night suspicions are rated for the village only, best first', () => {
   const marks = new Map([['c1', new Map([[1, 'c2'], [2, 'm1']])], ['doc', new Map([[1, 'm1'], [2, 'm2']])], ['m1', new Map([[1, 'm2']])], ['jes', new Map([[1, 'm1']])]]);
   assert.deepEqual(rateHunches(marks, roles), [{ id: 'doc', right: 2, total: 2 }, { id: 'c1', right: 1, total: 2 }]);
+});
+test('In bed, the next house number is on the left and the previous one on the right, as the journal says', () => {
+  for (const n of [6, 9, 12]) for (let h = 1; h <= n; h++) { const bed = toWorld(h, n, -2, -1.5), yaw = (h - 1) * Math.PI * 2 / n - Math.PI, nb = adjacentHouses(h, n); assert.equal(soundSide(bed, yaw, houseOrigin(nb.right, n)), 'left'); assert.equal(soundSide(bed, yaw, houseOrigin(nb.left, n)), 'right'); }
 });
