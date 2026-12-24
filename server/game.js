@@ -2,8 +2,8 @@ import { HOUSE, SEAT_R, WORLD_LIMIT, houseAt, houseOrigin as originOf, toWorld, 
 import { buildRoles, assignRoles, adjacentHouses, resolveNight as resolveNightActions, winnerOf, tallyVotes, nightChoiceError, teamOf, visibleTo, shuffle, turnFloor, soundSide, rateHunches } from './rules.js';
 import { newBrain, sawPlayerAtHouse, sawOpenDoor, sawVotes, sawNightDeath, chooseVote, chooseNight } from './botbrain.js';
 
-// The whole match: rooms, phases, timers and bots. `io` is Socket.IO on a normal server (server.js) or the small
-// compatible layer on Cloudflare (cloudflare/io.js). The host calls tick() every 100 ms while there are rooms.
+// The whole match: rooms, phases, timers and bots. `io` is the Socket.IO server from
+// server.js, which also calls tick() every 100 ms.
 export function createGame(io, env = {}) {
 const rooms = new Map();
 const socketRoom = new Map();
