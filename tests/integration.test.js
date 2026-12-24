@@ -188,7 +188,7 @@ test('S. Doctor, Detective and Bodyguard walk freely at night, leave doors open 
   await m.night({}, async (r) => { const c = m.cs[walkers[r]]; if (!c) return; const h = c.home.house, go = async (x, z) => { c.s.emit('playerMove', { position: { ...toWorld(h, n, x, z), y: 0 }, moving: true }); await wait(120); };
     const doors = () => m.cs.flatMap((x) => x.got('nightSound').filter((s) => s.kind === 'DOOR')).length, before = doors(); await go(0, 1.5); c.s.emit('doorState', { house: h, open: true, quiet: true }); await wait(60); assert.equal(doors(), before, `${r}: holding E is silent`);
     c.s.emit('doorState', { house: h, open: false }); await wait(60); assert.ok(doors() > before, `${r}: a normal door is heard`); c.s.emit('doorState', { house: h, open: true }); for (const z of [3, 4.5, 6, 7.5]) await go(0, z); assert.equal(c.got('positionCorrection').length, 0, `${r} was held back`); spot[r] = h; });
-  assert.equal(Object.keys(spot).length, 3); const view = m.cs[5]; for (const h of Object.values(spot)) assert.equal(view.room.doors[h], true, 'the door is still open at dawn');
+  assert.equal(Object.keys(spot).length, 3); const view = m.cs[5]; await view.until((c) => c.room.game.phase === 'MORNING' && c.got('dawnClues').length); for (const h of Object.values(spot)) assert.equal(view.room.doors[h], true, 'the door is still open at dawn');
   assert.ok(view.got('dawnClues')[0].footprints.length >= 3); assert.ok(m.cs.every((c) => c.st.players.find((p) => p.id === c.id).alive)); m.close();
 });
 
