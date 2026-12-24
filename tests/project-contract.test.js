@@ -117,3 +117,9 @@ test('every character model has the full skeleton and valid weights, and the sha
     }
   }
 });
+
+test('Names over the houses show only while walking to a target, with the same key as the list', () => {
+  assert.match(client, /const on=isHunting\(\)&&!cine;for\(const l of huntLabels\)/);
+  assert.match(client, /addHuntLabel\(p\.id,p\.name,b\)/);
+  assert.doesNotMatch(client, /textContent:`House \$\{/);
+});
