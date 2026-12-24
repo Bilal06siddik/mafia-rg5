@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRoles, mafiaCount, nightChoiceError, resolveMafiaTarget, resolveNight, tallyVotes, visibleTo, winnerOf } from '../server/rules.js';
+import { buildRoles, rateHunches, soundSide, mafiaCount, nightChoiceError, resolveMafiaTarget, resolveNight, tallyVotes, visibleTo, winnerOf } from '../server/rules.js';
 import { canWalk, houseAt, houseOrigin, toLocal, toWorld, wellSpot, FURNITURE, HOUSE } from '../shared/world.js';
 import { chooseNight, chooseVote, newBrain, sawOpenDoor, sawPlayerAtHouse } from '../server/botbrain.js';
 
@@ -73,4 +73,13 @@ test('Bots: Mafia never vote for or attack a teammate, Doctor respects the no-re
 test('Night turn length tells nothing about dead roles or how far the Mafia walked', async () => {
   const { turnFloor } = await import('../server/rules.js'); const many = (...a) => Array.from({ length: 4000 }, () => turnFloor(...a)); const alive = many('DOCTOR', true, 45), dead = many('DOCTOR', false, 45), walk = many('MAFIA', true, 45);
   assert.ok(Math.min(...alive) >= 6 && Math.max(...alive) <= 14); assert.ok(dead.filter((s) => s <= 14).length > 2000); assert.ok(Math.min(...walk) >= 33.7 && Math.max(...walk) <= 45); assert.ok(many('MAFIA', true, 45, false).every((s) => s <= 14));
+});
+test('A night sound comes from the side a sleeper would hear it on', () => {
+  const at = (x, z, yaw = 0) => soundSide({ x: 5, z: 5 }, yaw, { x: 5 + x, z: 5 + z }); // yaw 0 looks toward -z, so +x is on the right
+  assert.equal(at(3, 0), 'right'); assert.equal(at(-3, 0), 'left'); assert.equal(at(0, -3), 'ahead'); assert.equal(at(0, 3), 'behind');
+  assert.equal(at(3, 0, Math.PI), 'left'); assert.equal(at(0, 3, Math.PI), 'ahead'); assert.equal(at(0, -3, Math.PI / 2), 'right');
+});
+test('Night suspicions are rated for the village only, best first', () => {
+  const marks = new Map([['c1', new Map([[1, 'c2'], [2, 'm1']])], ['doc', new Map([[1, 'm1'], [2, 'm2']])], ['m1', new Map([[1, 'm2']])], ['jes', new Map([[1, 'm1']])]]);
+  assert.deepEqual(rateHunches(marks, roles), [{ id: 'doc', right: 2, total: 2 }, { id: 'c1', right: 1, total: 2 }]);
 });

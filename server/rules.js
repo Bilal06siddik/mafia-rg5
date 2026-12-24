@@ -78,6 +78,22 @@ export function nightChoiceError({ role, turnRole, actorId, targetId, alive, rol
   return null;
 }
 
+/**
+ * Which side of the bed a sound came from: 'left', 'right', 'behind' or 'ahead'. `yaw` is the way the sleeper looks (camera convention).
+ * Only four answers exist, so it hints at a direction without pointing at a house.
+ */
+export function soundSide(ear, yaw, source) {
+  const dx = source.x - ear.x, dz = source.z - ear.z, d = Math.hypot(dx, dz) || 1, right = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d;
+  if (Math.abs(right) > .38) return right > 0 ? 'right' : 'left';
+  return -Math.sin(yaw) * dx - Math.cos(yaw) * dz > 0 ? 'ahead' : 'behind';
+}
+
+/** How often each village-side player's night suspicion was a Mafia member. `marks`: Map player -> Map round -> target. Best first. */
+export function rateHunches(marks, roles) {
+  return [...marks].filter(([id]) => roles.has(id) && teamOf(roles.get(id)) === 'TOWN').map(([id, byRound]) => ({ id, right: [...byRound.values()].filter((t) => roles.get(t) === 'MAFIA').length, total: byRound.size }))
+    .filter((h) => h.total).sort((a, b) => b.right - a.right || a.total - b.total);
+}
+
 /** Match log entries carry a visibility: PUBLIC, PLAYER (to: id), ROLE (role) or SERVER. */
 export function visibleTo(entry, viewerId, role) {
   if (entry.vis === 'PUBLIC') return true;

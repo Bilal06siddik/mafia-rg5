@@ -1,4 +1,4 @@
-# MAFIA RG5: full feature list (v0.18.0)
+# MAFIA RG5: full feature list (v0.19.0)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
@@ -20,7 +20,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 | 3 | Go home | Walk to your own house, get into bed. Late players are put to bed | 50 s |
 | 4 | Night | One role wakes at a time, in a random order each night | 45 s per role |
 | 5 | Dawn | Everyone wakes at home, **walks to the table and sits down themselves**. Anyone still standing when time runs out is seated by force. If all are seated early, the meeting starts early | 40 s |
-| 6 | Meeting | Discussion | 60 s |
+| 6 | Meeting | Discussion. Starts the vote early when every living person presses Enter | 90 s |
 | 7 | Vote | Vote for a player or skip. A tie means nobody leaves. You pick, then confirm. A confirmed vote cannot be changed | 30 s |
 | 8 | Sunset | Short break, then back to phase 3 | 9 s |
 | 9 | Results | Results screen with statistics, roles and night-by-night story if role reveal is on. Winners can dance | until host continues |
@@ -45,7 +45,8 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 
 ## 4. Night details
 - The Mafia picks a name (number keys or click) and that player's house lights up, only on their screen, with a marker and distance. Victims are visible asleep in bed
-- Sleeping players see closed eyelids and only hear the world
+- Sleeping players see closed eyelids and only hear the world. Each sound has a rough distance and a side: left, right, behind or in front
+- While asleep, a player can note one suspect per night. It is private, kept in the journal, and changes nothing in the match. The results name the villager with the best instinct if role reveal is on
 - They hear footsteps, running and doors depending on distance; rain, storm and wind make footsteps harder to hear
 - Waking up: eyelids flutter, you sit up, then stand. The Mafia also looks around the room
 - Being killed: you face the wall, hear steps, take the hit, and become a spectator

@@ -20,8 +20,8 @@ export function roleGuide(role, s = {}) {
     DOCTOR: { goal: 'Get every Mafia member voted out.', night: 'Choose one player to protect. You may choose yourself.', tips: ['If the Mafia attacks that player, nobody dies.', s.doctorRepeat === false ? 'In this room you cannot protect the same player two nights in a row.' : 'You may protect the same player again.', 'You are not told whether you saved someone.'] },
     DETECTIVE: { goal: 'Get every Mafia member voted out.', night: 'Choose one player. You learn at once whether they are Mafia.', tips: ['Only you see the result. It is kept in your journal.', s.jester && 'The Jester shows up as "not Mafia".', 'Claiming your role makes you a target.'].filter(Boolean) },
     BODYGUARD: { goal: 'Get every Mafia member voted out.', night: 'Choose another player to guard. You cannot guard yourself.', tips: ['Your guard blocks the attack and you both survive.', 'You are not told whether you saved someone.'] },
-    JESTER: { goal: 'Get yourself voted out at the table. You win alone.', night: 'You have no night ability. Sleep and listen.', tips: ['Being killed at night does not count.', 'Look suspicious, but not so much that they see through you.'] },
-    CIVILIAN: { goal: 'Get every Mafia member voted out.', night: 'You have no night ability. Lie still and listen to the doors and steps.', tips: [s.evidence !== false && 'In the morning, press R near open doors, footprints and beds.', 'Compare what people say with who voted for whom.'].filter(Boolean) },
+    JESTER: { goal: 'Get yourself voted out at the table. You win alone.', night: 'You have no night ability. Sleep, listen and note who you suspect.', tips: ['Being killed at night does not count.', 'Look suspicious, but not so much that they see through you.'] },
+    CIVILIAN: { goal: 'Get every Mafia member voted out.', night: 'You have no night ability. Listen to the doors and steps, and note who you suspect.', tips: [s.evidence !== false && 'In the morning, press R near open doors, footprints and beds.', 'Compare what people say with who voted for whom.'].filter(Boolean) },
   }[role];
 }
 function guideBlock(role, s, compact) {
@@ -46,14 +46,14 @@ export function closeTop() {
 function badge() { const b = $('#notesBadge'); b.textContent = unread; b.classList.toggle('hidden', !unread); }
 export function addEvidence(rec) {
   const i = records.findIndex((r) => r.id === rec.id);
-  if (i >= 0) records[i] = { ...rec, seen: records[i].seen }; else { records.unshift({ ...rec, seen: Boolean(rec.restored) }); records.sort((a, b) => b.at - a.at); if (!journalOpen() && !rec.restored) { unread++; badge(); } }
+  if (i >= 0) records[i] = { ...rec, seen: records[i].seen }; else { records.unshift({ ...rec, seen: Boolean(rec.restored) }); records.sort((a, b) => b.at - a.at); if (!journalOpen() && !rec.restored && rec.source !== 'note') { unread++; badge(); } }
   if (journalOpen()) draw();
 }
-export function expireEvidence() { for (const r of records) if (r.source !== 'result') r.available = false; if (journalOpen()) draw(); }
+export function expireEvidence() { for (const r of records) if (!['result', 'note'].includes(r.source)) r.available = false; if (journalOpen()) draw(); }
 export function clearJournal() { records = []; history = []; unread = 0; badge(); draw(); }
 export function setHistory(h) { history = h || []; if (journalOpen()) draw(); }
 export function setView(v) { Object.assign(view, v); if (journalOpen() && ['players', 'role'].includes(tab)) draw(); }
-const KIND = { DOOR: 'Door', FOOTPRINT: 'Footprints', SOUND: 'Sound', INFILTRATION: 'Disturbed room', WINDOW: 'Window', LAMP: 'Lamp', INVESTIGATION: 'Investigation' };
+const KIND = { DOOR: 'Door', FOOTPRINT: 'Footprints', SOUND: 'Sound', INFILTRATION: 'Disturbed room', WINDOW: 'Window', LAMP: 'Lamp', INVESTIGATION: 'Investigation', SUSPICION: 'Suspicion' };
 function draw() {
   const body = $('#journalBody'); if (!body) return; body.innerHTML = '';
   document.querySelectorAll('#journalTabs button').forEach((b) => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
@@ -67,8 +67,8 @@ function drawEvidence(body) {
     const row = el('div', 'j-item' + (r.available === false ? ' old' : '') + (r.seen ? '' : ' new')), top = el('div', 'j-top');
     top.append(el('b', '', KIND[r.kind] || 'Observation'), el('span', '', r.place || ''), el('time', '', new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))); row.append(top, el('p', '', r.clue));
     const tags = el('div', 'j-tags'); const tag = (t, c = '') => tags.append(el('span', c, t));
-    if (!r.seen) tag('New', 'hot'); tag(r.sharedBy ? `Shared by ${r.sharedBy}` : r.source === 'heard' ? 'You heard this' : r.source === 'result' ? 'Your result' : 'You inspected this'); tag(r.shared ? 'Everyone knows' : 'Only you');
-    if (r.source !== 'heard' && r.source !== 'result') tag(r.available === false ? 'Gone now' : 'Still there');
+    if (!r.seen) tag('New', 'hot'); tag(r.sharedBy ? `Shared by ${r.sharedBy}` : r.source === 'heard' ? 'You heard this' : r.source === 'result' ? 'Your result' : r.source === 'note' ? 'Your guess' : 'You inspected this'); tag(r.shared ? 'Everyone knows' : 'Only you');
+    if (!['heard', 'result', 'note'].includes(r.source)) tag(r.available === false ? 'Gone now' : 'Still there');
     if (canShare && !r.shared && ['heard', 'inspected'].includes(r.source)) { const b = el('button', 'j-share', 'Share with everyone'); b.onclick = () => hooks.share(r.id); tags.append(b); }
     row.append(tags); body.append(row);
   }
@@ -130,7 +130,7 @@ export function drawRoster(room, state, selfId) {
   const box = $('#roster'), on = Boolean(room) && ['DISCUSSION', 'VOTING', 'ROUND_COMPLETE'].includes(state?.phase); box.classList.toggle('hidden', !on); if (!on) return;
   const alive = new Map((state.players || []).map((p) => [p.id, p.alive])), list = room.players.filter((p) => !p.spectator && alive.has(p.id)), living = list.filter((p) => alive.get(p.id)).length;
   box.innerHTML = ''; box.append(el('strong', '', `${living} alive`));
-  for (const p of [...list].sort((a, b) => alive.get(b.id) - alive.get(a.id))) { const row = el('div', alive.get(p.id) ? '' : 'out'); row.append(portrait(p), el('span', '', p.name + (p.id === selfId ? ' (you)' : ''))); if (!alive.get(p.id)) row.append(el('em', '', 'out')); else if (p.connected === false) row.append(el('em', '', 'away')); box.append(row); }
+  for (const p of [...list].sort((a, b) => alive.get(b.id) - alive.get(a.id))) { const row = el('div', alive.get(p.id) ? '' : 'out'); row.append(portrait(p), el('span', '', p.name + (p.id === selfId ? ' (you)' : ''))); if (!alive.get(p.id)) row.append(el('em', '', 'out')); else if (p.connected === false) row.append(el('em', '', 'away')); else if (state.readyToVote?.includes(p.id)) row.append(el('em', '', 'ready')); box.append(row); }
 }
 /** The verdict: every name that got votes, and who gave them. */
 export function drawVoteOutcome(v) {
@@ -151,6 +151,7 @@ export function showResults(r, { selfId, isHost, delay = 2600 }) {
   stat('Match length', `${m}:${String(r.seconds % 60).padStart(2, '0')}`); stat('Rounds', r.rounds); stat('Night kills', r.kills.length); stat('Votes cast', r.votes); stat('Votes skipped', r.skips); if (r.roleReveal) { stat('Doctor saves', r.doctorSaves); if (r.players.some((p) => p.role === 'BODYGUARD')) stat('Bodyguard saves', r.guardSaves); stat('Investigations', r.investigations.length); } card.append(stats);
   const t = el('table', 'r-table'); for (const p of r.players) { const tr = el('tr', p.id === selfId ? 'me' : ''), a = el('td'); a.append(portrait(p)); tr.append(a, el('td', '', p.name + (p.bot ? ' (bot)' : ''))); if (r.roleReveal || p.role) { const c = el('td', 'role', p.role ? NAME[p.role] : ''); c.style.color = ROLE_COLOR[p.role] || ''; tr.append(c); } tr.append(el('td', 'dim', p.fate)); t.append(tr); } card.append(t);
   if (!r.roleReveal) card.append(el('p', 'dim', 'The host turned role reveal off, so roles stay secret.'));
+  if (r.hunches?.length) { const best = r.hunches.filter((h) => h.right && h.right === r.hunches[0].right && h.total === r.hunches[0].total); card.append(el('p', 'r-hunch', best.length ? `Best instinct: ${best.map((h) => h.name).join(' and ')} suspected the Mafia on ${best[0].right} of ${best[0].total} ${best[0].total === 1 ? 'night' : 'nights'}.` : 'Nobody in the village suspected the Mafia at night.')); }
   if (r.story?.length) { const d = el('details', 'r-story'); d.append(el('summary', '', 'What really happened')); for (const s of r.story) d.append(el('p', '', s.kind === 'night' ? `Night ${s.round}: ${s.target ? (s.killed ? `the Mafia killed ${s.killed}.` : `the Mafia attacked ${s.target}, saved by the ${s.savedBy.map((x) => NAME[x]).join(' and the ')}.`) : 'the Mafia did not attack.'}` : s.kind === 'vote' ? `Vote ${s.round}: ${s.out ? `${s.out} was voted out.` : s.tie ? 'a tie.' : 'nobody was voted out.'}` : `${s.name} left the game.`)); for (const i of r.investigations) d.append(el('p', '', `Night ${i.round}: the Detective checked ${i.target} (${i.result === 'MAFIA' ? 'Mafia' : 'not Mafia'}).`)); card.append(d); }
   $('#resultsLobbyBtn').classList.toggle('hidden', !isHost); $('#resultsWait').classList.toggle('hidden', isHost); clearTimeout(resultTimer);
   resultTimer = setTimeout(() => { $('#resultsPanel').classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock(); }, delay);
@@ -161,9 +162,9 @@ const STEPS = [
   ['Find the Mafia', 'Someone at the table is Mafia. The village wins by voting them out. The Mafia wins when they are no longer outnumbered. Talk to your friends on a normal call, because the game has no voice chat.'],
   ['Moving around', 'WASD to walk, mouse to look, Shift to run, C to crouch. E uses whatever you look at. Press H at any time to see all the keys.'],
   ['Go home to sleep', 'In the evening, follow the marker to the house with your name on it. Tap E to open the door. Hold E to open it slowly and quietly. Then press E at your bed.'],
-  ['The night', 'The narrator wakes one role at a time. If it is not you, your eyes are closed, but you can still hear doors and footsteps.'],
+  ['The night', 'The narrator wakes one role at a time. If it is not you, your eyes are closed, but you can still hear doors and footsteps, and which side they come from. Press a number to note who you suspect. Only you see it until the results.'],
   ['The morning', 'Walk to the table and sit down with E. On the way, press R near open doors, footprints and beds to find clues. Your journal is on N, where you can also share a clue with everyone.'],
-  ['The vote', 'Discuss, then pick a name and confirm it, or skip. A confirmed vote cannot be changed. A tie means nobody goes. After the vote, everyone sees who voted for whom.'],
+  ['The vote', 'Discuss. When everyone presses Enter, the vote starts early. Then pick a name and confirm it, or skip. A confirmed vote cannot be changed. A tie means nobody goes. After the vote, everyone sees who voted for whom.'],
 ];
 let step = 0;
 export function tutorial(force) { if (!force && store.get('tutorial', '') === 'done') return; step = 0; drawStep(); $('#tutorialPanel').classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock(); }
