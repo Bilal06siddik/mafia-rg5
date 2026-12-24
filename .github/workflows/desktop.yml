@@ -1,4 +1,4 @@
-# Builds the Windows and macOS installers. First it builds the app with a built-in check (tests/app-check.js) and plays through
+# Builds the Windows and macOS installers. It also builds the app with a built-in check (tests/app-check.js) and plays through
 # hosting and joining in the real window. Runs when the app's own files change, or by hand: Actions > Desktop app > Run workflow.
 # The installers are at the bottom of the run's page.
 name: Desktop app
@@ -20,8 +20,8 @@ jobs:
       matrix:
         include:
           - { name: Windows, os: windows-latest, args: '--bundles nsis', out: 'src-tauri/target/release/bundle/nsis/*.exe*' }
-          # Needs an Apple chip: GitHub's Intel Macs have no 3D graphics. The app is built for both. It can take a while to get one.
-          - { name: Mac, os: macos-15, args: '--bundles app,dmg --target universal-apple-darwin', out: "src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg\nsrc-tauri/target/universal-apple-darwin/release/bundle/macos/*.tar.gz*" }
+          # GitHub's Intel Macs start quickly but have no 3D graphics, so they only build (for both chips). mac-check does the playing.
+          - { name: Mac, os: macos-15-intel, args: '--bundles app,dmg --target universal-apple-darwin', out: "src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg\nsrc-tauri/target/universal-apple-darwin/release/bundle/macos/*.tar.gz*" }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -34,6 +34,7 @@ jobs:
         id: cache
       - run: npm ci
       - name: Build the app with the check inside
+        if: runner.os == 'Windows'
         run: npx tauri build --debug --no-bundle --features check
         env: { VITE_CHECK: '1' }
       - uses: actions/cache/save@v5
@@ -48,8 +49,27 @@ jobs:
           $p = Start-Process src-tauri/target/debug/mafia-rg5.exe -PassThru -RedirectStandardOutput check.log; $null = $p.Handle
           while (-not $p.HasExited) { Start-Sleep 1; [M]::SetCursorPos(500, 400) | Out-Null; [M]::mouse_event(2, 0, 0, 0, 0); [M]::mouse_event(4, 0, 0, 0, 0); [M]::mouse_event(1, 7, 3, 0, 0) }
           Get-Content check.log; exit $p.ExitCode
-      - name: Play through hosting and joining (Mac)
+      - name: Add both Mac chips
         if: runner.os == 'macOS'
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: npx tauri build ${{ matrix.args }} ${{ inputs.release && '--config src-tauri/release.conf.json' || '' }}
+        env: { TAURI_SIGNING_PRIVATE_KEY: '${{ inputs.release && secrets.TAURI_SIGNING_PRIVATE_KEY || '''' }}', TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' }
+      - uses: actions/upload-artifact@v7
+        with: { name: 'Mafia-RG5-${{ matrix.name }}', path: '${{ matrix.out }}', if-no-files-found: error }
+  mac-check:
+    name: Mac check
+    if: ${{ !inputs.release }} # already done on the pull request
+    runs-on: macos-15 # with an Apple chip; it can take a while to get one
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Build the app with the check inside
+        run: npx tauri build --debug --no-bundle --features check
+        env: { VITE_CHECK: '1' }
+      - name: Play through hosting and joining (Mac)
         timeout-minutes: 5
         run: |
           brew install cliclick
@@ -58,12 +78,5 @@ jobs:
           while kill -0 $app 2>/dev/null; do cliclick -e 200 c:500,400 m:+7,+3 m:+5,+2 || true; sleep 1; done
           code=0; wait $app || code=$?; cat check.log; exit $code
       - uses: actions/upload-artifact@v7
-        if: failure() && runner.os == 'macOS'
+        if: failure()
         with: { name: screen, path: screen.png }
-      - name: Add both Mac chips
-        if: runner.os == 'macOS'
-        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
-      - run: npx tauri build ${{ matrix.args }} ${{ inputs.release && '--config src-tauri/release.conf.json' || '' }}
-        env: { TAURI_SIGNING_PRIVATE_KEY: '${{ inputs.release && secrets.TAURI_SIGNING_PRIVATE_KEY || '''' }}', TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' }
-      - uses: actions/upload-artifact@v7
-        with: { name: 'Mafia-RG5-${{ matrix.name }}', path: '${{ matrix.out }}', if-no-files-found: error }
