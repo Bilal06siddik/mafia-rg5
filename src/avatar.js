@@ -1,4 +1,4 @@
-// MAFIA RG5 characters: rigged, animated CC0 models (KayKit Adventurers) driven by an AnimationMixer.
+// MAFIA RG5 characters: original models (tools/characters) on the CC0 KayKit rig and clips, driven by an AnimationMixer.
 // Same interface as the old procedural character (root, label, head, setName, update) so game code is unchanged.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
