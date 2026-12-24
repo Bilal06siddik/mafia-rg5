@@ -635,7 +635,8 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  for(const d of doors){if(Math.abs(d.target-d.angle)>.0005){d.angle+=(d.target-d.angle)*(1-Math.exp(-dt*(d.speed||6.5)));if(Math.abs(d.target-d.angle)<.002)d.angle=d.target;d.object.rotation.y=d.angle;}}
  const gestureActive=localGesture&&performance.now()<localGestureUntil;if(!gestureActive)localGesture=null;
  const nowMs=performance.now();
- localCharacter.head.visible=(!firstPerson&&(camSafe>.75||poseMode!=='stand'))||(deathAt!==null&&!cine); // pressed against a wall the camera sits at the headlocalCharacter.label.visible=false;localCharacter.update(dt,{speed:localSpeed,crouched,mode:poseMode,lookYaw:poseMode==='stand'?wrapAngle(yaw+Math.PI-player.rotation.y):0,gesture:gestureActive?localGesture:null,reach:nowMs<reachUntil?1:0});
+ // Pressed against a wall the camera sits at the head, so the body is hidden there.
+ localCharacter.head.visible=(!firstPerson&&(camSafe>.75||poseMode!=='stand'))||(deathAt!==null&&!cine);localCharacter.label.visible=false;localCharacter.update(dt,{speed:localSpeed,crouched,mode:poseMode,lookYaw:poseMode==='stand'?wrapAngle(yaw+Math.PI-player.rotation.y):0,gesture:gestureActive?localGesture:null,reach:nowMs<reachUntil?1:0});
  if(deathAt!==null&&nowMs-deathAt>3200&&poseMode!=='sleep')player.visible=false;
  {const show=homeHouse&&!isSleeping&&isLocalAlive()&&bedUsable();homeBeacon.visible=!!show;if(show){const h=houseInfo(homeHouse);homeBeacon.position.set(h.x,11,h.z);homeBeacon.material.opacity=.12+Math.sin(nowMs/300)*.05;}}
  lantern.visible=lanternOn&&poseMode==='stand';lanternGlow.visible=lantern.visible;

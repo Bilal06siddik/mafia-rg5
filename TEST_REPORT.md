@@ -1,4 +1,4 @@
-# Test report (v0.17.1)
+# Test report (v0.17.2)
 
 ## What was tested
 | Kind | What | Result |

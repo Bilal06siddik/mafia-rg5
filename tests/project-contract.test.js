@@ -91,3 +91,9 @@ test('interaction selection is facing-aware and checks obstruction', () => {
   assert.match(client, /if\(occluded\)continue/);
   assert.match(client, /const doorPos=localHousePoint/);
 });
+
+test('No code is switched off by a comment in the middle of a line', () => {
+  for (const f of ['server.js', 'server/game.js', 'server/rules.js', 'server/botbrain.js', 'cloudflare/worker.js', 'cloudflare/io.js', 'shared/world.js', ...['main', 'ui', 'avatar', 'dances', 'audio', 'music', 'fx', 'house', 'props', 'art'].map((n) => `src/${n}.js`)])
+    readFileSync(resolve(root, f), 'utf8').split('\n').forEach((line, i) => { const m = /[;{}]\s*\/\/ (.*)$/.exec(line); if (m) assert.ok(!/[\w)\]]\s*=[^=>]|\w\(.*\);|;\s*\w+[.(]/.test(m[1]), `${f}:${i + 1} has code after a comment`); });
+  assert.match(readFileSync(resolve(root, 'src/main.js'), 'utf8'), /^ localCharacter\.head\.visible=[^\n/]*localCharacter\.update\(dt,/m);
+});
