@@ -28,10 +28,10 @@ function play(n, settings) {
   return { winner: g.winner, rounds: g.round };
 }
 
-console.log(`${N} bot matches per row, accurate to about ${Math.ceil(98 / Math.sqrt(N))} points\nplayers  jester  village   mafia  jester  rounds`);
-for (const n of [5, 6]) for (const jester of [false, true]) {
+console.log(`${N} bot matches per row, accurate to about ${Math.ceil(98 / Math.sqrt(N))} points\nplayers  optional roles    village   mafia  jester  rounds`);
+for (const n of [5, 6]) for (const [label, settings] of [['none', {}], ['Jester', { jester: true }], ['Medium', { medium: true }], ['Jester + Medium', { jester: true, medium: true }]]) {
   const wins = { TOWN: 0, MAFIA: 0, JESTER: 0 }; let rounds = 0;
-  for (let i = 0; i < N; i++) { const r = play(n, { jester }); wins[r.winner]++; rounds += r.rounds; }
+  for (let i = 0; i < N; i++) { const r = play(n, { jester: false, medium: false, ...settings }); wins[r.winner]++; rounds += r.rounds; }
   const pc = (x) => `${(100 * x / N).toFixed(1)}%`.padStart(6);
-  console.log(`${String(n).padStart(7)}  ${jester ? 'yes' : 'no '}     ${pc(wins.TOWN)}  ${pc(wins.MAFIA)}  ${pc(wins.JESTER)}  ${(rounds / N).toFixed(2).padStart(6)}`);
+  console.log(`${String(n).padStart(7)}  ${label.padEnd(15)}   ${pc(wins.TOWN)}  ${pc(wins.MAFIA)}  ${pc(wins.JESTER)}  ${(rounds / N).toFixed(2).padStart(6)}`);
 }
