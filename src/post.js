@@ -11,7 +11,7 @@ export function createPost(renderer, scene, camera) {
   const half = { type: THREE.HalfFloatType, depthBuffer: false }, shared = () => ({ map: { value: null }, texel: { value: new THREE.Vector2() } });
   const picture = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
   const glow = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(1, 1, half));
-  const bright = pass(shared(), `${FOUR}void main(){vec3 c=min(four(1.),vec3(12.));float l=dot(c,vec3(.2126,.7152,.0722));gl_FragColor=vec4(c*smoothstep(.8,1.3,l),1.);}`);
+  const bright = pass(shared(), `${FOUR}void main(){vec3 c=min(four(1.),vec3(12.));float l=dot(c,vec3(.2126,.7152,.0722));if(!(l>=0.))c=vec3(0.);gl_FragColor=vec4(c*smoothstep(.8,1.3,l),1.);}`);
   const down = pass(shared(), `${FOUR}void main(){gl_FragColor=vec4(four(1.),1.);}`);
   const up = pass(shared(), `${FOUR}void main(){gl_FragColor=vec4(four(1.)*.8,1.);}`, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
   // The tiny noise hides the stripes a dark, smooth sky shows on most screens.

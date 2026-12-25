@@ -150,7 +150,7 @@ label:has(input[type=checkbox]) { justify-content: flex-start !important; cursor
 .interaction small { font-size: 13px; font-weight: 600; color: var(--muted); } .interaction small:empty { display: none; }
 .home-marker { position: absolute; z-index: 4; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; padding: 3px 10px; border-radius: 10px; background: #1d2233e6; font-size: 14px; font-weight: 800; white-space: nowrap; }
 .home-marker b { position: absolute; bottom: -6px; width: 12px; height: 12px; transform: rotate(45deg); background: var(--pick); } .home-marker em { font-style: normal; color: var(--pick); }
-.dead-badge { position: absolute; z-index: 4; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 8px 22px; border-radius: 14px; background: var(--red-dark); text-align: center; } .dead-badge strong { display: block; font: 400 21px var(--title); }
+.dead-badge { position: absolute; z-index: 4; left: 50%; top: 94px; transform: translateX(-50%); padding: 6px 20px; border-radius: 14px; background: #34406ae6; text-align: center; } .dead-badge strong { display: block; font: 400 21px var(--title); }
 .toast { position: absolute; z-index: 17; left: 50%; top: 112px; max-width: 90vw; transform: translate(-50%, -10px); padding: 10px 20px; border-radius: 12px; background: #fff; color: #1d2233; font-weight: 800; opacity: 0; transition: .2s; pointer-events: none; } .toast.show { opacity: 1; transform: translate(-50%, 0); } body:not(.in-game) .toast { top: auto; bottom: 110px; }
 
 /* What you have to do now */
@@ -278,3 +278,12 @@ body.reduce-motion * { animation-duration: .01s !important; } body.reduce-motion
 #talking { position: absolute; z-index: 4; left: 20px; bottom: 124px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } #talking span { padding: 4px 12px; border-radius: 10px; background: #1d2233e6; font-size: 14px; }
 body:has(#roster:not(.hidden)) #talking { display: none; }
 #micSelect { flex: 1; max-width: 200px; }
+
+/* ---- Ghosts ---- */
+.ghost-panel { position: fixed; right: 20px; bottom: 68px; z-index: 15; width: min(340px, calc(100vw - 40px)); max-height: calc(100vh - 170px); display: flex; flex-direction: column; background: var(--panel); border: 1px solid #ffffff1c; border-radius: 16px; box-shadow: 0 16px 48px #000a; overflow: hidden; }
+.ghost-panel header { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 6px 16px; border-bottom: 1px solid #ffffff14; } .ghost-panel header strong { font: 400 20px var(--title); }
+.ghost-panel header button { width: 34px; height: 34px; border: 0; background: none; color: var(--muted); font-size: 24px; line-height: 1; cursor: pointer; }
+.ghost-body { overflow-y: auto; padding: 10px 16px 14px; } .ghost-body p { margin: 0 0 8px; color: var(--muted); font-size: 14px; } .ghost-body h3 { margin: 14px 0 6px; font: 400 18px var(--title); }
+.ghost-body .chat-form { padding: 0 0 8px; border: 0; } body .ghost-body .game-target-list { grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 0; } body .ghost-body .game-target { min-height: 46px; padding: 4px 8px; gap: 7px; font-size: 14px; } body .ghost-body .game-target .face { width: 30px; height: 30px; }
+.ghost-body .game-target:disabled { opacity: .55; cursor: default; }
+.chat-msg.ghost { background: #34406a; } .r-bets { margin: 12px 0; text-align: center; } .r-bets h3 { margin: 0 0 4px; font: 400 18px var(--title); } .r-bets p { margin: 2px 0; } .r-bets .top { color: var(--pick); font-weight: 800; }

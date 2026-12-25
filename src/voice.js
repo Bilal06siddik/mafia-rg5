@@ -2,6 +2,7 @@
 // short texts needed to set it up (voiceSignal). Who may be heard is decided by the match (shared/voice.js), not by the players.
 import { RTC } from '../shared/ice.js';
 import { silentReason } from '../shared/voice.js';
+import { isGhost } from '../shared/ghosts.js';
 import { duck, volume } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,7 +22,7 @@ function announce() { announcedAt = performance.now(); hooks.send('voiceState', 
 // ---- Connections ---------------------------------------------------------------------------------------------------------------
 function open(peer, n) {
   peer.pc?.close(); peer.n = n; peer.live = false; peer.work = Promise.resolve();
-  const pc = peer.pc = new RTCPeerConnection(RTC); peer.sender = null; peer.receiver = null;
+  const pc = peer.pc = new RTCPeerConnection(RTC); peer.sender = null; peer.sent = undefined; peer.receiver = null;
   pc.onicecandidate = ({ candidate }) => { if (candidate) signal(peer, { type: 'ice', candidate }); };
   pc.ontrack = ({ track, receiver }) => { if (peer.pc !== pc) return; peer.receiver = receiver; peer.audio.srcObject = new MediaStream([track]); play(peer); };
   pc.onconnectionstatechange = () => {
@@ -35,7 +36,14 @@ const signal = (peer, message) => hooks.send('voiceSignal', { to: peer.id, data:
 function step(peer, run) { const pc = peer.pc; peer.work = peer.work.then(() => (peer.pc === pc && pc.signalingState !== 'closed' ? run(pc) : null)).catch((e) => console.warn(`voice: ${e.message}`)); }
 const play = (peer) => peer.audio.play().catch(() => {}); // refused before the first click: the click handler below tries again
 async function attach(peer, transceiver) {
-  transceiver.direction = 'sendrecv'; peer.sender = transceiver.sender; await peer.sender.replaceTrack(mic);
+  transceiver.direction = 'sendrecv'; peer.sender = transceiver.sender; peer.sent = trackFor(peer); await peer.sender.replaceTrack(peer.sent); route(peer);
+}
+// A ghost's voice is not even sent to the living: their connection carries no microphone at all until the results.
+const trackFor = (peer) => (silentReason(state, selfId, peer.id) === 'out' ? null : mic);
+let routing = 0; // connections that are changing over; the microphone stays shut until they have
+function route(peer) {
+  const track = trackFor(peer); if (!peer.sender || peer.sent === track) return;
+  peer.sent = track; routing++; peer.sender.replaceTrack(track).catch(() => {}).finally(() => { routing--; apply(); });
 }
 async function limit(sender) { try { const p = sender.getParameters(); if (!p.encodings?.length) return; p.encodings[0].maxBitrate = 32000; await sender.setParameters(p); } catch { /* the default is fine too */ } }
 
@@ -71,7 +79,7 @@ async function startMic(quiet = false) {
   } catch (e) { if (!quiet || e.name === 'NotAllowedError') hooks.toast(PROBLEM[e.name] || 'The microphone did not start. Another program may be using it.', 7000); if (e.name === 'NotAllowedError') store.set('mic', ''); } finally { asking = false; apply(); }
 }
 function stopMic() { const old = mic; mic = null; old?.stop(); meter?.source?.disconnect(); if (meter) meter.source = null; }
-function swapMic() { for (const p of peers.values()) p.sender?.replaceTrack(mic).catch(() => {}); }
+function swapMic() { for (const p of peers.values()) route(p); }
 function listenToSelf(track) {
   try {
     const AC = window.AudioContext || window.webkitAudioContext; if (!meter) { const ac = new AC(), node = ac.createAnalyser(); node.fftSize = 512; meter = { ac, node, data: new Float32Array(512) }; }
@@ -88,8 +96,8 @@ function toggle() {
 
 // ---- What is heard, and what is shown --------------------------------------------------------------------------------------------
 function apply() {
-  if (mic) mic.enabled = inVoice() && !muted && !silentReason(state, selfId);
-  for (const [id, p] of peers) { p.audio.muted = !soundOn || ignored.has(id) || Boolean(silentReason(state, id)); p.audio.volume = Math.min(1, volume.voices * volume.master); }
+  swapMic(); if (mic) mic.enabled = inVoice() && !muted && !routing && !silentReason(state, selfId);
+  for (const [id, p] of peers) { p.audio.muted = !soundOn || ignored.has(id) || Boolean(silentReason(state, id, selfId)); p.audio.volume = Math.min(1, volume.voices * volume.master); }
   draw();
 }
 const talkingUntil = new Map();
@@ -98,7 +106,7 @@ function hear(now) {
   loud(selfId, ownLevel()); for (const [id, p] of peers) if (p.live && !p.audio.muted) loud(id, p.receiver?.getSynchronizationSources?.()[0]?.audioLevel || 0);
   duck([...peers.keys()].some(isTalking));
 }
-const isTalking = (id) => (talkingUntil.get(id) || 0) > performance.now() && !silentReason(state, id);
+const isTalking = (id) => (talkingUntil.get(id) || 0) > performance.now() && !silentReason(state, id, selfId);
 function markOf(id) {
   const v = voiceOf(id), p = peers.get(id);
   if (!v) return ['', '']; if (id !== selfId && ignored.has(id)) return ['🔕', 'You do not hear this player. Click to hear them again.'];
@@ -109,7 +117,7 @@ function markOf(id) {
 const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 function draw() {
   const on = inVoice(), why = on && silentReason(state, selfId);
-  const [face, label] = asking ? ['🎤', 'Allow the microphone…'] : !mic ? ['🎤', 'Turn on microphone'] : muted ? ['🔇', 'Muted'] : why === 'asleep' ? ['💤', 'Silent while asleep'] : why === 'out' ? ['🤫', 'You are out: only listening'] : ['🎤', 'Microphone on'];
+  const [face, label] = asking ? ['🎤', 'Allow the microphone…'] : !mic ? ['🎤', 'Turn on microphone'] : muted ? ['🔇', 'Muted'] : why === 'asleep' ? ['💤', 'Silent while asleep'] : why === 'out' ? ['🤫', 'Watching: only listening'] : isGhost(state, selfId) ? ['👻', 'Only ghosts hear you'] : ['🎤', 'Microphone on'];
   for (const b of document.querySelectorAll('.voice-btn')) {
     b.classList.toggle('hidden', !on); b.classList.toggle('muted', Boolean(mic) && muted); b.classList.toggle('ask', !mic); b.classList.toggle('talking', on && isTalking(selfId));
     put(b.querySelector('i'), face); put(b.querySelector('span'), label); b.setAttribute('aria-pressed', String(Boolean(mic) && !muted));
