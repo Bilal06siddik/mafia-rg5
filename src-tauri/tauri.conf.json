@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Mafia RG5",
-  "version": "../package.json",
+  "version": "0.20.0",
   "identifier": "com.mafiarg5.game",
   "build": {
     "frontendDist": "../dist",

@@ -1,13 +1,15 @@
 [package]
 name = "mafia-rg5"
-version = "0.0.0" # the real version is in package.json
+version = "0.0.0" # the real version is in tauri.conf.json
 edition = "2024"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+flate2 = "1"
 serde_json = "1" # used by the code Tauri generates for the plugin settings
+tar = { version = "0.4", default-features = false }
 tauri = { version = "2", features = [] }
 tauri-plugin-process = "2"
 tauri-plugin-single-instance = "2"

@@ -1,6 +1,7 @@
-# Publishes the desktop app when main gets a new version number in package.json: builds both installers and puts them on the
-# Releases page. Installed apps look there for updates (src/window.js). Needs the secret TAURI_SIGNING_PRIVATE_KEY, whose public
-# half is in src-tauri/tauri.conf.json; apps refuse any update that was not signed with it.
+# Publishes a new version when main gets a new version number in package.json. Usually only the game files are new: installed apps
+# fetch those by themselves (src-tauri/src/game.rs), and the installers from before are published again, which takes a few minutes.
+# The Windows and Mac apps are built only when src-tauri/tauri.conf.json has a new version too. It must then be the same number.
+# Needs the secret TAURI_SIGNING_PRIVATE_KEY, whose public half is in src-tauri/tauri.conf.json; apps refuse anything not signed with it.
 name: Release
 on:
   push: { branches: [main] }
@@ -12,32 +13,56 @@ jobs:
   look:
     name: Is this a new version?
     runs-on: ubuntu-latest
-    outputs: { version: '${{ steps.look.outputs.version }}' }
+    outputs: { version: '${{ steps.look.outputs.version }}', app: '${{ steps.look.outputs.app }}', build: '${{ steps.look.outputs.build }}' }
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
       - id: look
         env: { GH_TOKEN: '${{ github.token }}', KEY: '${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}' }
         run: |
-          version=$(node -p "require('./package.json').version")
-          if [ -z "$KEY" ] || [ -z "$(node -p "require('./src-tauri/tauri.conf.json').plugins.updater.pubkey")" ]; then echo "::notice::No release: the signing key for updates is not set up yet."
-          elif gh release view "v$version" >/dev/null 2>&1; then echo "Version $version is already out."
-          else echo "version=$version" >> "$GITHUB_OUTPUT"; fi
-  build:
+          version=$(node -p "require('./package.json').version"); app=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          out() { gh release view "v$1" >/dev/null 2>&1; }
+          if [ -z "$KEY" ]; then echo "::notice::No release: the signing key for updates is not set up."; exit; fi
+          if out "$version"; then echo "Version $version is already out."; exit; fi
+          if out "$app"; then
+            if ! git diff --quiet "v$app" HEAD -- src-tauri; then echo "::error::src-tauri changed since the app was last built (v$app). Set the version in src-tauri/tauri.conf.json to $version."; exit 1; fi
+            build=false
+          elif [ "$app" = "$version" ]; then build=true
+          else echo "::error::The app version in src-tauri/tauri.conf.json ($app) was never published. Set it to $version."; exit 1; fi
+          echo "Version $version, app $app, build the app: $build"
+          printf 'version=%s\napp=%s\nbuild=%s\n' "$version" "$app" "$build" >> "$GITHUB_OUTPUT"
+  game:
     needs: look
     if: needs.look.outputs.version != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build && tar -czf game.tar.gz -C dist .
+      - run: npx tauri signer sign --app-version "$VERSION" game.tar.gz
+        env: { VERSION: '${{ needs.look.outputs.version }}', TAURI_SIGNING_PRIVATE_KEY: '${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}', TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' }
+      - uses: actions/upload-artifact@v7
+        with: { name: game, path: game.tar.gz*, if-no-files-found: error }
+  build:
+    needs: look
+    if: needs.look.outputs.build == 'true'
     uses: ./.github/workflows/desktop.yml
     with: { release: true }
     secrets: inherit
   publish:
-    needs: [look, build]
+    needs: [look, game, build]
+    if: ${{ !cancelled() && needs.game.result == 'success' && (needs.build.result == 'success' || needs.look.outputs.build == 'false') }}
     runs-on: ubuntu-latest
     permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}', VERSION: '${{ needs.look.outputs.version }}', APP: '${{ needs.look.outputs.app }}' }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
         with: { path: built, merge-multiple: true }
-      - run: node tools/release.mjs built "$VERSION" "$GITHUB_REPOSITORY"
-        env: { VERSION: '${{ needs.look.outputs.version }}' }
-      - run: |
-          gh release create "v$VERSION" release/* --target "$GITHUB_SHA" --title "Mafia RG5 $VERSION" --notes "Windows: Mafia-RG5-Windows.exe. macOS: Mafia-RG5-Mac.dmg. Installed apps update themselves."
-        env: { GH_TOKEN: '${{ github.token }}', VERSION: '${{ needs.look.outputs.version }}' }
+      - name: Take the installers from before
+        if: needs.look.outputs.build == 'false'
+        run: gh release download "v$APP" --dir release --pattern latest.json --pattern '*.exe' --pattern '*.dmg'
+      - run: node tools/release.mjs built "$VERSION" "$APP" "$GITHUB_REPOSITORY"
+      - run: gh release create "v$VERSION" release/* --target "$GITHUB_SHA" --title "Mafia RG5 $VERSION" --notes "Windows - Mafia-RG5-Windows.exe. macOS - Mafia-RG5-Mac.dmg. Installed apps update themselves."

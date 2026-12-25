@@ -15,7 +15,7 @@ npm run play     # builds the game and serves everything on port 3001
 ## Desktop app (Windows and macOS)
 The same game in its own window. There is no server: the match runs in the host's app, and friends connect to it directly.
 
-- **Get it:** open [the latest release](https://github.com/Bilal06siddik/mafia-rg5/releases/latest) and download `Mafia-RG5-Windows.exe` or `Mafia-RG5-Mac.dmg`. It updates itself after that.
+- **Get it:** open [the latest release](https://github.com/Bilal06siddik/mafia-rg5/releases/latest) and download `Mafia-RG5-Windows.exe` or `Mafia-RG5-Mac.dmg`. You install it once: the app fetches new versions of the game by itself, usually without a restart.
 - **First start:** the app is not signed with a paid certificate, so the system warns once. Windows: **More info > Run anyway**. macOS: open it once, then **System Settings > Privacy & Security > Open Anyway**.
 - **Host:** create a game and send the room code. The match ends when the host closes the app.
 - **Join with the code:** type it and press Join. Public relays introduce the two computers (they see only encrypted text), then the game runs directly between them.
@@ -66,10 +66,15 @@ npm run balance    # win rates of thousands of bot matches
 | `src/desktop.js`, `src/p2p.js`, `src/relay.js` | Desktop app: choosing a game, direct connections, room codes |
 | `src/host.worker.js`, `server/worker-io.js` | Desktop app: the game server inside the host's app |
 | `src-tauri/`, `src/window.js` | Desktop app: window, installers, updates (Tauri) |
+| `.github/workflows/release.yml` | Publishes each new version (see below) |
 | `server/rules.js` | Pure rules: roles, night result, votes, victory |
 | `server/botbrain.js` | How bots decide |
 | `shared/world.js` | House, wall, door and furniture geometry, used by both sides |
 | `shared/dreams.js`, `src/dreams.js` | Dream mini-games: the rules, and drawing them |
 | `src/main.js`, `src/ui.js`, `src/audio.js` | 3D game, panels, sound |
+
+**New version of the game:** raise `version` in `package.json` and get it into `main`. GitHub publishes it in a few minutes, and installed apps fetch it at the next start (or within 15 minutes while open). Friends need the same first two numbers to play together.
+
+**New version of the app itself:** only after a change in `src-tauri/`. Also set `version` in `src-tauri/tauri.conf.json` to the same number. GitHub then builds both installers, which takes much longer.
 
 Rules and features: `MAFIA_RG5_FEATURES.md`. Audit: `AUDIT_REPORT.md`. Tests: `TEST_REPORT.md`. Art credits: `CREDITS.md`.

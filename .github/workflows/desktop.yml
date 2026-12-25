@@ -7,7 +7,7 @@ on:
   workflow_call: # from release.yml
     inputs: { release: { type: boolean, default: false } }
   pull_request:
-    paths: ['src-tauri/**', 'src/desktop.js', 'src/p2p.js', 'src/relay.js', 'src/window.js', 'src/host.worker.js', 'server/worker-io.js', 'shared/invite.js', 'tests/app-check.js', '.github/workflows/desktop.yml']
+    paths: ['src-tauri/**', 'src/desktop.js', 'src/p2p.js', 'src/relay.js', 'src/window.js', 'src/host.worker.js', 'server/worker-io.js', 'shared/invite.js', 'tests/app-check.js', 'tests/update-check.*', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 concurrency:
@@ -49,11 +49,22 @@ jobs:
           $p = Start-Process src-tauri/target/debug/mafia-rg5.exe -PassThru -RedirectStandardOutput check.log; $null = $p.Handle
           while (-not $p.HasExited) { Start-Sleep 1; [M]::SetCursorPos(500, 400) | Out-Null; [M]::mouse_event(2, 0, 0, 0, 0); [M]::mouse_event(4, 0, 0, 0, 0); [M]::mouse_event(1, 7, 3, 0, 0) }
           Get-Content check.log; exit $p.ExitCode
+      - name: Try game updates (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 8
+        run: node tests/update-check.mjs src-tauri/target/debug/mafia-rg5.exe
       - name: Add both Mac chips
         if: runner.os == 'macOS'
         run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
       - run: npx tauri build ${{ matrix.args }} ${{ inputs.release && '--config src-tauri/release.conf.json' || '' }}
         env: { TAURI_SIGNING_PRIVATE_KEY: '${{ inputs.release && secrets.TAURI_SIGNING_PRIVATE_KEY || '''' }}', TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' }
+      - name: The Mac app may ask for the microphone
+        if: runner.os == 'macOS'
+        run: |
+          app=$(ls -d src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
+          codesign --verify --deep --strict "$app"
+          codesign -d --entitlements - --xml "$app" | grep -o com.apple.security.device.audio-input
+          plutil -extract NSMicrophoneUsageDescription raw "$app/Contents/Info.plist"
       - uses: actions/upload-artifact@v7
         with: { name: 'Mafia-RG5-${{ matrix.name }}', path: '${{ matrix.out }}', if-no-files-found: error }
   mac-check:
