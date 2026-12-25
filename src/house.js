@@ -17,8 +17,17 @@ export function loadHouseKit() {
       if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
       if (o.name && !map.has(o.name) && (o.isMesh || o.children.length)) map.set(o.name, o);
     });
-    // Glass should read as glass at night (warm interior light leaks through).
-    for (const o of map.values()) o.traverse((m) => { if (m.isMesh && /glass/i.test(m.material?.name || '')) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = .45; m.material.depthWrite = false; m.castShadow = false; } });
+    // Walls and roofs are dull, so the simple light model looks the same and is much cheaper to draw.
+    const dull = new Map();
+    for (const o of map.values()) o.traverse((m) => {
+      if (!m.isMesh) return; const from = m.material;
+      if (!dull.has(from)) {
+        const glass = /glass/i.test(from.name), to = new THREE.MeshLambertMaterial({ name: from.name, map: from.map, color: from.color, normalMap: from.normalMap, normalScale: from.normalScale, side: from.side, alphaTest: from.alphaTest, transparent: from.transparent });
+        if (glass) Object.assign(to, { transparent: true, opacity: .45, depthWrite: false }); // warm light from inside leaks through
+        dull.set(from, to); dull.set(to, to);
+      }
+      m.material = dull.get(from); if (/glass/i.test(from.name)) m.castShadow = false;
+    });
     return map;
   });
   return kitPromise;
@@ -83,8 +92,11 @@ export function buildHouseVisual(g, kit, index) {
   const hinge = new THREE.Group(); hinge.position.set(DOOR.hingeX, 0, DOOR.z); g.add(hinge);
   put('Door_1_Round', 0, 0, 0, 0, hinge);
   if (index % 3 === 0) put('Prop_Vine1', 2, 3.0, H + .02);
-  const variant = `${brick}|${index % 3 === 0}`;
+  let glass = null; const variant = `${brick}|${index % 3 === 0}`;
   if (!shellCache.has(variant)) shellCache.set(variant, mergeStatic(shell));
-  for (const part of shellCache.get(variant)) { const m = new THREE.Mesh(part.geometry, part.material); m.castShadow = part.cast; m.receiveShadow = true; g.add(m); }
-  return { hinge, backWindows };
+  for (const part of shellCache.get(variant)) {
+    const m = new THREE.Mesh(part.geometry, part.material); if (/glass/i.test(part.material.name)) { m.material = glass = part.material.clone(); glass.emissive.setHex(0xffa850); glass.emissiveIntensity = 0; }
+    m.castShadow = part.cast; m.receiveShadow = true; g.add(m);
+  }
+  return { hinge, backWindows, glass }; // glass: this house's own panes, so lit rooms glow at night
 }

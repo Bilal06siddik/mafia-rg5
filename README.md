@@ -72,6 +72,7 @@ npm run balance    # win rates of thousands of bot matches
 | `shared/world.js` | House, wall, door and furniture geometry, used by both sides |
 | `shared/dreams.js`, `src/dreams.js` | Dream mini-games: the rules, and drawing them |
 | `src/main.js`, `src/ui.js`, `src/audio.js` | 3D game, panels, sound |
+| `src/scenery.js`, `src/post.js`, `src/art.js` | Ground, grass, sky, rain; glow and smooth edges; painted textures |
 
 **New version of the game:** raise `version` in `package.json` and get it into `main`. GitHub publishes it in a few minutes, and installed apps fetch it at the next start (or within 15 minutes while open). Friends need the same first two numbers to play together.
 
