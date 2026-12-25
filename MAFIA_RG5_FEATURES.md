@@ -47,6 +47,8 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 - During the Mafia, Doctor and Bodyguard turns, every possible target's name floats over their house (seen through walls, only by the player whose turn it is), with the same number as in the list. The list shows how far each house is
 - The Mafia picks a name (number keys or click) and that player's house lights up, only on their screen, with a marker and distance. Victims are visible asleep in bed
 - Sleeping players see closed eyelids and only hear the world. Each sound has a rough distance and a side: left, right, behind or in front
+- **Dreams:** Space starts a 20 second mini-game in bed: catch falling stars, outrun a shadow, or fly through moon rings. A different one comes first each night. Every sleeper gets them, whatever their role, so talking about dreams gives no role away. Waking up for your turn ends the dream, and you can start it again afterwards
+- Winning the first finished dream of the night gives one vague, true clue in the morning, such as "someone crept past the well". It never tells a name, a house number or a time, and never shows your own steps. Later dreams that night are just for fun
 - They hear footsteps, running and doors depending on distance; rain, storm and wind make footsteps harder to hear
 - Waking up: eyelids flutter, you sit up, then stand. The Mafia also looks around the room
 - Being killed: you face the wall, hear steps, take the hit, and become a spectator

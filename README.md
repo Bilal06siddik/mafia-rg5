@@ -69,6 +69,7 @@ npm run balance    # win rates of thousands of bot matches
 | `server/rules.js` | Pure rules: roles, night result, votes, victory |
 | `server/botbrain.js` | How bots decide |
 | `shared/world.js` | House, wall, door and furniture geometry, used by both sides |
+| `shared/dreams.js`, `src/dreams.js` | Dream mini-games: the rules, and drawing them |
 | `src/main.js`, `src/ui.js`, `src/audio.js` | 3D game, panels, sound |
 
 Rules and features: `MAFIA_RG5_FEATURES.md`. Audit: `AUDIT_REPORT.md`. Tests: `TEST_REPORT.md`. Art credits: `CREDITS.md`.
