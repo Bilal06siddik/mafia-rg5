@@ -1,6 +1,6 @@
 // Volume buses and quiet synthesized ambience (wind, rain, crickets, birds, thunder). No sound files.
 const load = (k, d) => { try { const v = localStorage.getItem('rg5.vol.' + k); return v === null ? d : Number(v); } catch { return d; } };
-export const volume = { master: load('master', .9), effects: load('effects', 1), ambience: load('ambience', .6), music: load('music', .8), narrator: load('narrator', 1) };
+export const volume = { master: load('master', .9), effects: load('effects', 1), ambience: load('ambience', .6), music: load('music', .8), voices: load('voices', 1), narrator: load('narrator', 1) };
 let ctx = null, buses = null, amb = null, nextBug = 0, nextBird = 0;
 
 function graph(ac) {

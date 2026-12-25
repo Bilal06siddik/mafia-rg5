@@ -48,6 +48,10 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 7px; border-radius: 6
 .join-row input::placeholder { text-transform: none; }
 .join-row button { min-width: 104px; font-size: 17px; }
 .menu-screen.invited .join-row { order: -1; }
+.join-row input.any-text { text-transform: none; }
+.update-note { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--panel); } .update-note span { flex: 1; }
+.invite-card, .invite-card #inviteBack { display: flex; flex-direction: column; gap: 10px; } .invite-card p { margin: 0; }
+.invite-card textarea { width: 100%; padding: 10px; border: 2px solid var(--line); border-radius: 10px; background: #141827; color: var(--text); font: 13px monospace; resize: none; overflow-wrap: anywhere; }
 .connection-hint { padding: 8px 12px; border-radius: 10px; background: var(--panel); }
 .connection-hint:empty { display: none; }
 .menu-links { display: flex; gap: 10px; margin-top: 8px; }
@@ -264,3 +268,13 @@ body.reduce-motion * { animation-duration: .01s !important; } body.reduce-motion
   .menu-box { gap: 7px; } .menu-box .logo { font-size: 52px; margin-bottom: 4px; } .char { height: 80px; } }
 
 .ready-vote { position: absolute; z-index: 4; top: 98px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border: 3px solid transparent; border-radius: 12px; background: #1d2233e6; font-size: 16px; font-weight: 800; pointer-events: auto; } .ready-vote.on { border-color: var(--go); }
+
+/* ---- Voice chat ---- */
+.voice-btn { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; } .voice-btn i { font-style: normal; }
+.voice-btn.muted { --edge: var(--red-dark); background: var(--red); } .voice-btn.ask { --edge: var(--go-dark); background: var(--go); }
+.corner-keys .voice-btn { margin: -7px 0; padding: 5px 12px 5px 6px; border: 0; border-radius: 10px; pointer-events: auto; } .corner-keys .voice-btn:not(.muted, .ask) { background: #1d2233e6; } .corner-keys .voice-btn kbd { margin: 0; }
+.mic { flex: none; padding: 2px 4px; border: 0; border-radius: 8px; background: none; font-size: 15px; line-height: 1.2; pointer-events: auto; } .mic:empty { display: none; }
+.voice-btn.talking, .mic.talking { box-shadow: 0 0 0 3px #4fd273; } .mic.talking { background: #4fd27355; }
+#talking { position: absolute; z-index: 4; left: 20px; bottom: 124px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } #talking span { padding: 4px 12px; border-radius: 10px; background: #1d2233e6; font-size: 14px; }
+body:has(#roster:not(.hidden)) #talking { display: none; }
+#micSelect { flex: 1; max-width: 200px; }

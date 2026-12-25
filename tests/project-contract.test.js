@@ -10,7 +10,7 @@ const client = readFileSync(resolve(root, 'src/main.js'), 'utf8');
 const html = readFileSync(resolve(root, 'index.html'), 'utf8');
 
 test('server and client JavaScript parse successfully', () => {
-  for (const file of ['server.js', 'server/game.js', 'src/main.js']) {
+  for (const file of ['server.js', 'server/game.js', 'server/worker-io.js', 'src/main.js', 'src/desktop.js', 'src/p2p.js', 'src/relay.js', 'src/voice.js', 'src/window.js', 'src/host.worker.js']) {
     const result = spawnSync(process.execPath, ['--check', resolve(root, file)], { encoding: 'utf8' });
     assert.equal(result.status, 0, `${file}: ${result.stderr}`);
   }
@@ -45,9 +45,10 @@ test('phases 4–8 systems have server/client event paths', () => {
   }
 });
 
-test('no in-game voice stack is present', () => {
-  const all = `${server}\n${client}\n${html}`;
-  assert.doesNotMatch(all, /getUserMedia|RTCPeerConnection|LiveKit|mediasoup|push-to-talk|microphone/i);
+test('voice chat is a lobby option that starts switched off, and sound never passes through the server', () => {
+  assert.match(server, /DEFAULT_SETTINGS = \{[^}]*voice: false/);
+  assert.match(html, /<input id="settingVoice" type="checkbox"> /);
+  assert.doesNotMatch(server, /getUserMedia|RTCPeerConnection|LiveKit|mediasoup/i);
 });
 
 test('all literal client DOM selectors resolve to unique HTML IDs', () => {
@@ -100,7 +101,7 @@ test('Votes and night choices are only sent after a confirmation', () => {
 });
 
 test('No code is switched off by a comment in the middle of a line', () => {
-  for (const f of ['server.js', 'server/game.js', 'server/rules.js', 'server/botbrain.js', 'shared/world.js', ...['main', 'ui', 'avatar', 'dances', 'audio', 'music', 'fx', 'house', 'props', 'art'].map((n) => `src/${n}.js`)])
+  for (const f of ['server.js', 'server/game.js', 'server/rules.js', 'server/botbrain.js', 'server/worker-io.js', 'shared/world.js', 'shared/invite.js', 'src/host.worker.js', ...['main', 'ui', 'avatar', 'dances', 'audio', 'music', 'fx', 'house', 'props', 'art', 'desktop', 'p2p', 'relay', 'window'].map((n) => `src/${n}.js`)])
     readFileSync(resolve(root, f), 'utf8').split('\n').forEach((line, i) => { const m = /[;{}]\s*\/\/ (.*)$/.exec(line); if (m) assert.ok(!/[\w)\]]\s*=[^=>]|\w\(.*\);|;\s*\w+[.(]/.test(m[1]), `${f}:${i + 1} has code after a comment`); });
   assert.match(readFileSync(resolve(root, 'src/main.js'), 'utf8'), /^ localCharacter\.head\.visible=[^\n/]*localCharacter\.update\(dt,/m);
 });
@@ -123,4 +124,10 @@ test('Every house always shows its owner; targets on a night walk get the same k
   assert.match(client, /addHuntLabel\(p\.id,p\.name,b\)/);
   assert.match(client, /const on=started&&!cine&&!isSleeping&&Boolean\(latestGameState\)&&latestGameState\.phase!=='LOBBY';\n for\(const l of houseLabels\)/);
   assert.doesNotMatch(client, /textContent:`House \$\{/);
+});
+
+test('Updates: the app version is a game version that is not ahead, and both look at the same releases', () => {
+  const read = (f) => readFileSync(resolve(root, f), 'utf8'), app = JSON.parse(read('src-tauri/tauri.conf.json')), num = (v) => { const [a, b, c] = v.split('.').map(Number); return a * 1e6 + b * 1e3 + c; };
+  assert.match(app.version, /^\d+\.\d+\.\d+$/); assert.ok(num(app.version) <= num(JSON.parse(read('package.json')).version), 'src-tauri/tauri.conf.json is ahead of package.json');
+  const releases = app.plugins.updater.endpoints[0].replace('latest.json', ''); assert.ok(read('src-tauri/src/game.rs').includes(`"${releases}game.json"`));
 });
