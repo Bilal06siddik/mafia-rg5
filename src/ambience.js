@@ -16,8 +16,8 @@ function layer(ac, name) {
 /** How loud each layer is. In bed everything steps back, so that footsteps outside stay clear. */
 export function ambienceLevels({ night, weather, inside, asleep, on }) {
   if (!on) return { wind: 0, rain: 0, roof: 0, birds: 0 };
-  const storm = weather === 'STORM', wet = storm || weather === 'RAIN', k = asleep ? .3 : inside ? .6 : 1, rain = storm ? .4 : .25;
-  return { wind: (storm ? .3 : weather === 'FOG' ? .18 : .12) * k, rain: !wet ? 0 : inside ? rain * (asleep ? .06 : .15) : rain, roof: wet && inside ? rain * (asleep ? .25 : .55) : 0, birds: !night && !wet && !asleep ? (inside ? .06 : .15) : 0 };
+  const storm = weather === 'STORM', wet = storm || weather === 'RAIN', k = asleep ? .3 : inside ? .6 : 1, rain = storm ? .25 : .16;
+  return { wind: (storm ? .22 : weather === 'FOG' ? .18 : .12) * k, rain: !wet ? 0 : inside ? rain * (asleep ? .06 : .15) : rain, roof: wet && inside ? rain * (asleep ? .25 : .55) : 0, birds: !night && !wet && !asleep ? (inside ? .06 : .15) : 0 };
 }
 /** Call a few times per second. */
 export function updateAmbience(ac, now) {
