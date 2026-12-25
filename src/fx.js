@@ -1,5 +1,6 @@
-// Screen-space cinematics: eyelids, narrator voice + subtitles, death effect, a few synthesized sounds.
-import { out, narratorLevel } from './audio.js';
+// Screen-space cinematics: eyelids, narrator voice + subtitles, death effect.
+import { narratorLevel } from './audio.js';
+import { heartbeat, hit } from './sounds.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let root, lidTop, lidBot, blurEl, subtitle, shade, flash, deathText, lid = 0;
 
@@ -46,7 +47,7 @@ async function runSubtitles() {
 }
 function pickVoice() {
   const vs = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang)); if (!vs.length) return null;
-  const pref = [/Daniel|George|Ryan|Arthur|Guy|Christopher|Male/i, /en-GB/i];
+  const pref = [/(Ryan|Thomas|Guy|Christopher|Brian|Andrew).*Natural/i, /Natural/i, /Daniel|George|Ryan|Arthur|Guy|Christopher|\bMale/i, /en-GB/i]; // the natural voices sound far less like a robot
   for (const p of pref) { const v = vs.find((x) => p.test(x.name) || p.test(x.lang)); if (v) return v; }
   return vs[0];
 }
@@ -60,29 +61,11 @@ export function narrate(text, { speak = true } = {}) {
   try {
     voice ||= pickVoice();
     const u = new SpeechSynthesisUtterance(text); if (voice) u.voice = voice; u.lang = voice?.lang || 'en-GB';
-    u.rate = .9; u.pitch = .72; u.volume = narratorLevel(); speechSynthesis.speak(u);
+    u.rate = .92; u.pitch = .92; u.volume = narratorLevel(); speechSynthesis.speak(u);
   } catch {}
 }
 
-// ---- Sounds ----------------------------------------------------------------------------------
-export function heartbeat(ac, count = 3, gap = 700, vol = .5) {
-  if (!ac) return; const now = ac.currentTime;
-  for (let i = 0; i < count; i++) for (const [off, f] of [[0, 62], [.16, 55]]) {
-    const t = now + i * gap / 1000 * (1 - i * .08) + off, o = ac.createOscillator(), g = ac.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(30, t + .18);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + .22);
-    o.connect(g).connect(out(ac, 'effects')); o.start(t); o.stop(t + .25);
-  }
-}
-export function hitSound(ac) {
-  if (!ac) return; const now = ac.currentTime, len = .5, buf = ac.createBuffer(1, ac.sampleRate * len, ac.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
-  const src = ac.createBufferSource(), lp = ac.createBiquadFilter(), g = ac.createGain(); src.buffer = buf; lp.type = 'lowpass'; lp.frequency.value = 900;
-  g.gain.setValueAtTime(.9, now); src.connect(lp).connect(g).connect(out(ac, 'effects')); src.start(now);
-  const o = ac.createOscillator(), og = ac.createGain(); o.frequency.setValueAtTime(90, now); o.frequency.exponentialRampToValueAtTime(35, now + .35);
-  og.gain.setValueAtTime(.7, now); og.gain.exponentialRampToValueAtTime(.001, now + .4); o.connect(og).connect(out(ac, 'effects')); o.start(now); o.stop(now + .45);
-}
-
+// ---- Death -----------------------------------------------------------------------------------
 /**
  * The victim's last moments: half-open eyes facing the wall, heartbeat, steps behind, a shadow, the blow.
  * hooks: { ac, step(dist), roll(on) }
@@ -94,7 +77,7 @@ export async function deathCinematic(hooks) {
   heartbeat(hooks.ac, 4, 820, .45); await W(wait(1500));
   hooks.step?.(2.2); await W(wait(650)); hooks.step?.(1.2); await W(wait(500));
   shade.classList.add('show'); heartbeat(hooks.ac, 3, 380, .6); await W(wait(900));
-  hitSound(hooks.ac); flash.classList.add('show'); hooks.roll?.(true);
+  hit(hooks.ac); flash.classList.add('show'); hooks.roll?.(true);
   await W(lidTo(1, 900)); flash.classList.remove('show');
   deathText.classList.add('show'); await W(wait(2600));
   shade.classList.remove('show'); hooks.roll?.(false); deathText.classList.remove('show');

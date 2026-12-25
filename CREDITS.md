@@ -1,4 +1,4 @@
-# Art credits (all CC0 / public domain — free for any use)
+# Art and sound credits (all CC0 / public domain — free for any use)
 
 - **Houses** (walls, roofs, doors, windows, shutters, chimneys, borders): *Medieval Village MegaKit* by **Quaternius** — https://quaternius.itch.io/medieval-village-megakit
 - **Characters**: original models made in Blender for this game (`tools/characters`).
@@ -8,3 +8,12 @@
 
 `tools/pack.mjs` and `tools/kit.mjs` are the scripts used to convert these packs into `public/models/*.glb`
 (needs `npm i -D @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions sharp` only if you want to re-run them).
+
+## Sounds
+All CC0, no credit required. `tools/sounds.mjs` cuts and levels the recordings into `public/sounds/*.mp3`.
+
+- **Steps, doors, hits, bell, wood, paper, cloth, clicks**: *Impact Sounds*, *RPG Audio* and *Interface Sounds* by **Kenney** — https://kenney.nl (taken from the npm package `game-sound-effects` 0.2.5)
+- **Freesound** recordings (taken from the npm package `com.mavrodiev.asset-library` 1.4.0):
+  crickets by sengjinn (https://freesound.org/s/175020/), birds by Nox_Sound (https://freesound.org/s/570492/), wind by keweldog (https://freesound.org/s/181801/),
+  rain by loopbasedmusic (https://freesound.org/s/157487/), rain on a roof by PhilllChabbb (https://freesound.org/s/232731/),
+  thunder by Fission9 (https://freesound.org/s/534023/) and loganzsound (https://freesound.org/s/840628/), creaking door by JarredGibb (https://freesound.org/s/219499/)
