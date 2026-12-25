@@ -88,6 +88,20 @@ export function soundSide(ear, yaw, source) {
   return -Math.sin(yaw) * dx - Math.cos(yaw) * dz > 0 ? 'ahead' : 'behind';
 }
 
+// What a won dream can show: how somebody moved and roughly where, or a sound of the house. Never a name, a house number or a time.
+const STIR = { STEP: 'walked', RUN: 'ran', CREEP: 'crept, crouching low,', DOOR: 'opened a door without caring about the noise', QUIET_DOOR: 'opened a door very softly', LAMP: 'touched a lamp', WINDOW: 'moved a window' };
+/** Remembers one thing a player did tonight. `stirs`: Map text -> Set of player ids. Steps need `at`, and `well` for the landmark. */
+export function noteStir(stirs, id, kind, at = null, well = null) {
+  let text = STIR[kind];
+  if (at) { const r = Math.hypot(at.x, at.z); text += Math.hypot(at.x - well.x, at.z - well.z) < 4 ? ' past the well' : r < 10 ? ' across the village square' : r < 17 ? ' along one of the paths' : r < 28 ? ' close by the houses' : ' behind the houses'; }
+  if (!stirs.has(text)) stirs.set(text, new Set()); stirs.get(text).add(id);
+}
+/** One of tonight's sightings, picked at random. The dreamer's own steps are never shown to them. */
+export function dreamClue(stirs, dreamer, rng = Math.random) {
+  const seen = [...stirs].filter(([, ids]) => [...ids].some((id) => id !== dreamer)).map(([text]) => text);
+  return seen.length ? `In your dream, someone ${seen[Math.floor(rng() * seen.length)]}.` : 'In your dream, the village lay still and nothing stirred.';
+}
+
 /** Match log entries carry a visibility: PUBLIC, PLAYER (to: id), ROLE (role) or SERVER. */
 export function visibleTo(entry, viewerId, role) {
   if (entry.vis === 'PUBLIC') return true;
