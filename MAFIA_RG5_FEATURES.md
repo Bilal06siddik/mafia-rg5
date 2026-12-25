@@ -5,7 +5,7 @@
 ---
 
 ## 1. What it is
-A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends join with a room code and talk on Discord. Players physically walk, open doors, sleep, sneak and sit, and what they leave behind becomes evidence.
+A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends join with a room code and talk in the game's voice chat or on Discord. Players physically walk, open doors, sleep, sneak and sit, and what they leave behind becomes evidence.
 
 - 6 to 12 players; bots can fill empty seats
 - Tech: Three.js (client), Node.js + Socket.IO (server), Vite
@@ -125,7 +125,7 @@ Spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 - End match, back to lobby (host only, for everyone, asks twice)
 - Leave game (asks twice)
 - Host controls: start match, skip timer, bots, settings
-- Settings, also on the title screen and in the lobby: graphics low / medium / high, shadows, narrator voice, mouse speed, field of view, five volume sliders, subtitles off / normal / large, reduce motion. All are remembered
+- Settings, also on the title screen and in the lobby: graphics low / medium / high, shadows, narrator voice, mouse speed, field of view, six volume sliders, microphone, subtitles off / normal / large, reduce motion. All are remembered
 
 **In-game screen:** phase title with countdown, role badge, location, interaction prompt, house/table marker, action panel only when you must choose something, list of living players during the meeting, and who voted for whom after each vote.
 
@@ -148,7 +148,7 @@ Spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 **Bots:** walk home, sleep, use night roles, sneak and kill, walk to the table, vote, dance in the lobby and when they win. They remember who lives where, doors open at dawn, shared clues and votes, and decide from that with some randomness. They never receive secret roles.
 
 ## 12. Decided, please do not suggest
-- No built-in voice chat (players use Discord)
+- Voice chat is off until the host turns it on. Two players whose networks block direct connections cannot hear each other
 - No hiding places, secret passages or hidden rooms
 - No town hall building
 - The narrator must not give away clues
