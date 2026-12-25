@@ -1,7 +1,7 @@
-// The village around you: wind, rain, thunder, crickets at night and birds by day. Recordings, looped without a seam.
+// The village around you: a low wind, rain, thunder, and now and then a bird by day. Steps, doors and voices matter more, so all of it stays far below them.
 import { out } from './audio.js';
-import { play, sound } from './sounds.js';
-const LAYERS = ['wind', 'rain', 'roof', 'crickets', 'birds'], FADE = 1.5; let ctx = null, layers = {};
+import { pick, play, sound } from './sounds.js';
+const LAYERS = ['wind', 'rain', 'roof'], FADE = 1.5; let ctx = null, layers = {}, nextBird = 0;
 
 /** The end of the recording melts into its start, so the loop has no gap or click. */
 function seamless(ac, b) {
@@ -15,16 +15,17 @@ function layer(ac, name) {
 }
 /** How loud each layer is. In bed everything steps back, so that footsteps outside stay clear. */
 export function ambienceLevels({ night, weather, inside, asleep, on }) {
-  if (!on) return { wind: 0, rain: 0, roof: 0, crickets: 0, birds: 0 };
-  const storm = weather === 'STORM', wet = storm || weather === 'RAIN', k = asleep ? .3 : inside ? .6 : 1, rain = storm ? 1 : .7;
-  return { wind: (storm ? .8 : weather === 'FOG' ? .4 : .28) * k, rain: wet ? rain * (inside ? .12 : .8) * (asleep ? .3 : 1) : 0, roof: wet && inside ? rain * (asleep ? .12 : .6) : 0, crickets: night && !wet ? .4 * k : 0, birds: !night && !wet ? .5 * k : 0 };
+  if (!on) return { wind: 0, rain: 0, roof: 0, birds: 0 };
+  const storm = weather === 'STORM', wet = storm || weather === 'RAIN', k = asleep ? .3 : inside ? .6 : 1, rain = storm ? .25 : .16;
+  return { wind: (storm ? .22 : weather === 'FOG' ? .18 : .12) * k, rain: !wet ? 0 : inside ? rain * (asleep ? .06 : .15) : rain, roof: wet && inside ? rain * (asleep ? .25 : .55) : 0, birds: !night && !wet && !asleep ? (inside ? .06 : .15) : 0 };
 }
 /** Call a few times per second. */
 export function updateAmbience(ac, now) {
-  if (!ac || ac.state !== 'running') return; if (ctx !== ac) { ctx = ac; layers = {}; }
+  if (!ac || ac.state !== 'running') return; if (ctx !== ac) { ctx = ac; layers = {}; nextBird = 0; }
   const want = ambienceLevels(now), t = ac.currentTime;
+  if (want.birds && t > nextBird) { if (nextBird) play(ac, pick('bird', 3), { gain: want.birds, rate: .94 + Math.random() * .12, pan: Math.random() * 1.4 - .7, cut: now.inside ? 3500 : 0, echo: .1, bus: 'ambience' }); nextBird = t + 6 + Math.random() * 12; }
   for (const n of LAYERS) { const l = layer(ac, n); if (!l) continue; l.g.setTargetAtTime(want[n] * (n === 'wind' ? 1 + Math.sin(t * .23) * .3 : 1), t, 1.2); l.f.setTargetAtTime(now.inside && n !== 'roof' ? 1400 : 9000, t, .5); }
 }
 let clap = 0;
 /** The flash comes first, the thunder rolls in after it. */
-export function thunder(ac, { asleep = false, inside = false } = {}) { if (ac?.state === 'running') play(ac, `thunder${clap++ % 2}`, { gain: asleep ? .3 : .75, cut: inside ? 700 : 5000, at: .5 + Math.random() * 1.2, rate: .92 + Math.random() * .12, bus: 'ambience' }); }
+export function thunder(ac, { asleep = false, inside = false } = {}) { if (ac?.state === 'running') play(ac, `thunder${clap++ % 2}`, { gain: asleep ? .15 : .4, cut: inside ? 700 : 5000, at: .5 + Math.random() * 1.2, rate: .92 + Math.random() * .12, bus: 'ambience' }); }

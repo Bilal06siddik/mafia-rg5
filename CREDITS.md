@@ -12,8 +12,9 @@
 ## Sounds
 All CC0, no credit required. `tools/sounds.mjs` cuts and levels the recordings into `public/sounds/*.mp3`.
 
-- **Steps, doors, hits, bell, wood, paper, cloth, clicks**: *Impact Sounds*, *RPG Audio* and *Interface Sounds* by **Kenney** — https://kenney.nl (taken from the npm package `game-sound-effects` 0.2.5)
+- **Doors, hits, bell, wood, paper, cloth, clicks**: *Impact Sounds*, *RPG Audio* and *Interface Sounds* by **Kenney** — https://kenney.nl (taken from the npm package `game-sound-effects` 0.2.5)
 - **Freesound** recordings (taken from the npm package `com.mavrodiev.asset-library` 1.4.0):
-  crickets by sengjinn (https://freesound.org/s/175020/), birds by Nox_Sound (https://freesound.org/s/570492/), wind by keweldog (https://freesound.org/s/181801/),
+  birds by Nox_Sound (https://freesound.org/s/570492/), wind by keweldog (https://freesound.org/s/181801/),
   rain by loopbasedmusic (https://freesound.org/s/157487/), rain on a roof by PhilllChabbb (https://freesound.org/s/232731/),
-  thunder by Fission9 (https://freesound.org/s/534023/) and loganzsound (https://freesound.org/s/840628/), creaking door by JarredGibb (https://freesound.org/s/219499/)
+  thunder by Fission9 (https://freesound.org/s/534023/) and loganzsound (https://freesound.org/s/840628/), creaking door by JarredGibb (https://freesound.org/s/219499/),
+  steps on grass by Fission9 (https://freesound.org/s/521587/), on floorboards by conleec (https://freesound.org/s/148466/) and on concrete by cris (https://freesound.org/s/167685/)
