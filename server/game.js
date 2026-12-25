@@ -1,5 +1,6 @@
-import { HOUSE, SEAT_R, WORLD_LIMIT, houseAt, houseOrigin as originOf, toWorld, canWalk } from '../shared/world.js';
-import { buildRoles, assignRoles, adjacentHouses, resolveNight as resolveNightActions, winnerOf, tallyVotes, nightChoiceError, teamOf, visibleTo, shuffle, turnFloor, soundSide } from './rules.js';
+import { HOUSE, SEAT_R, WORLD_LIMIT, houseAt, houseOrigin as originOf, toWorld, canWalk, wellSpot } from '../shared/world.js';
+import { DREAM_KINDS, DREAM_SECONDS, dreamWon } from '../shared/dreams.js';
+import { buildRoles, assignRoles, adjacentHouses, resolveNight as resolveNightActions, winnerOf, tallyVotes, nightChoiceError, teamOf, visibleTo, shuffle, turnFloor, soundSide, noteStir, dreamClue } from './rules.js';
 import { newBrain, sawPlayerAtHouse, sawOpenDoor, sawVotes, sawNightDeath, chooseVote, chooseNight } from './botbrain.js';
 
 // The whole match: rooms, phases, timers and bots. `io` is the Socket.IO server from
@@ -60,6 +61,15 @@ function addTrace(room,t){const g=room.game;(g.traces=g.traces||[]).push({id:`t$
 function sendEvidence(room, event, radius, clue) { for(const p of room.players.values()){ if(!p.connected || !room.game.alive.has(p.id)) continue; const d=Math.hypot(p.position.x-event.x,p.position.z-event.z); if(d<=radius && p.id!==event.actorId && !p.isBot){ p.clueAt=p.clueAt||{}; const k=`${event.actorId}:${event.type}`; if(Date.now()-(p.clueAt[k]||0)<9000)continue; p.clueAt[k]=Date.now(); addJournal(room,p,{kind:event.type,source:'heard',clue,place:d<5?placeOf(room,p.position.x,p.position.z):'Somewhere nearby',confidence:d<5?'CLOSE':'DISTANT'}); } } }
 
 
+// ---- dreams --------------------------------------------------------------------------------
+// Every sleeper may play one dream a night that counts, whatever their role, so talking about dreams gives no role away.
+function newDreams(room){const g=room.game;g.stirs=new Map();for(const id of g.alive){const pl=room.players.get(id);if(!pl||pl.isBot)continue;
+  let kinds=shuffle([...DREAM_KINDS]);if(kinds[0]===pl.dream?.kinds[0])kinds=[...kinds.slice(1),kinds[0]]; // never the same one two nights in a row
+  pl.dream={round:g.round,kinds,kind:null,startedAt:0,done:false,won:false};sendDream(room,pl);}}
+function sendDream(room,pl){io.to(pl.id).emit('dream',{kinds:pl.dream.kinds,done:pl.dream.done,clue:room.game.settings.evidence});}
+function dreaming(room,pl){const g=room?.game;return g?.phase==='NIGHT_ACTIONS'&&g.alive.has(pl?.id)&&pl.sleeping&&pl.dream?.round===g.round&&!pl.dream.done;}
+function rememberDreams(room){const g=room.game;if(g.settings.evidence)for(const id of g.alive){const pl=room.players.get(id);if(pl?.dream?.won&&pl.dream.round===g.round)addJournal(room,pl,{kind:'DREAM',source:'dream',clue:dreamClue(g.stirs,id),place:'From your dream',confidence:'DISTANT'});}}
+
 // ---- shared movement side effects (humans and bots) ----------------------------------------
 function nightSound(room,actor,kind,radius){ // sleepers hear things; they see nothing
   if(room.game?.phase!=='NIGHT_ACTIONS')return;
@@ -102,6 +112,7 @@ function moveSideEffects(room, player, payload, now){
     const weatherMask=['RAIN','STORM','WIND'].includes(g?.weather)?0.55:1;
     const radius=(payload.crouched?4:payload.sprinting?34:24)*weatherMask;
     nightSound(room,player,payload.sprinting?'RUN':'STEP',radius);
+    if(night&&!houseAt(houseCountOf(room),player.position.x,player.position.z))noteStir(g.stirs,id,payload.crouched?'CREEP':payload.sprinting?'RUN':'STEP',player.position,wellSpot(houseCountOf(room)));
   }
   // Muddy footprints: anyone walking upright at night leaves a trail the village can see at dawn.
   if(night&&payload.moving&&!payload.crouched&&now-(player.lastFootprintAt||0)>(payload.sprinting?700:1100)){
@@ -118,6 +129,7 @@ function setDoor(room,house,open,actor=null,quiet=false){
   if(!night)room.game?.dawnDoors?.delete(house); // touched since dawn: no longer a clue
   if(actor){const ev=pushEvent(room,{type:'DOOR',actorId:actor.id,x:actor.position.x,z:actor.position.z,house,open,quiet:Boolean(quiet)});
     if(!quiet)nightSound(room,actor,'DOOR',36);
+    if(night&&open)noteStir(room.game.stirs,actor.id,quiet?'QUIET_DOOR':'DOOR');
     if(room.game?.settings?.evidence&&room.game.phase==='NIGHT_ACTIONS')sendEvidence(room,ev,quiet?3:15,quiet?'A door moved very softly, right next to you.':open?'A door was flung open with a loud creak.':'A door banged shut somewhere nearby.');}
 }
 
@@ -371,7 +383,7 @@ function beginNightActions(room,forceSleep=false) {
   const dealt=new Set(g.roster.map(r=>r.role)); g.nightWindows={...room.windows}; g.nightLamps={...room.lamps}; for(const p of room.players.values())p.heard={};
   const baseOrder=NIGHT_ROLES.filter(r=>dealt.has(r)&&r!=='DETECTIVE');
   g.nightOrder=[...shuffle(baseOrder),...(dealt.has('DETECTIVE')?['DETECTIVE']:[])];
-  g.turnIndex=-1; g.turnRole=null;
+  g.turnIndex=-1; g.turnRole=null; newDreams(room);
   io.to(room.code).emit('hostAnnouncement',{phase:'NIGHT_ACTIONS',message:'The village is asleep. The night has begun.'}); io.to(room.code).emit('weatherChanged',{weather:g.weather,round:g.round});
   if(g.settings.weather&&g.weather==='BLACKOUT'){g.blackoutUntil=Date.now()+18000;io.to(room.code).emit('environmentEvent',{type:'BLACKOUT',message:'A village-wide power failure cuts the lamps.'});}
   nextNightTurn(room);
@@ -393,7 +405,7 @@ function startNightTurn(room){
   const floor=turnFloor(role,ids.length>0,g.settings.nightSeconds,g.settings.infiltration),seconds=ids.length?g.settings.nightSeconds:TEST?Math.min(g.settings.nightSeconds,6):floor;
   g.turnFloorAt=Date.now()+(TEST&&!env.TEST_FLOOR?0:floor*1000);
   g.deadline=Date.now()+g.settings.nightSeconds*1000;
-  for(const id of ids){const pl=room.players.get(id);pl.awake=true;pl.viewAt=null;pl.sees=new Set(ids);pl.atHouse=null;pl.goal=null;pl.sleeping=false;pl.plan=null;pl.route=[];pl.wait=0;const ex=houseBedExit(hc,pl.house);pl.position={x:ex.x,y:0,z:ex.z};pl.lastPositionAt=Date.now();}
+  for(const id of ids){const pl=room.players.get(id);pl.awake=true;if(pl.dream)pl.dream.startedAt=0;pl.viewAt=null;pl.sees=new Set(ids);pl.atHouse=null;pl.goal=null;pl.sleeping=false;pl.plan=null;pl.route=[];pl.wait=0;const ex=houseBedExit(hc,pl.house);pl.position={x:ex.x,y:0,z:ex.z};pl.lastPositionAt=Date.now();}
   for(const id of ids){const pl=room.players.get(id);for(const viewer of ids)io.to(viewer).emit('playerSleep',{id,sleeping:false,position:pl.position,yaw:pl.yaw});io.to(id).emit('privateWake',{role,deadline:g.deadline,teammateIds:ids.filter(x=>x!==id)});if(role==='DETECTIVE'&&g.settings.infiltration)io.to(id).emit('detectiveTrails',{footprints:shuffled(g.nightPrints||[])});}
   io.to(room.code).emit('nightTurn',{role:null,deadline:g.deadline});
   emitGame(room);
@@ -482,7 +494,7 @@ function dawn(room,eliminatedId){
   // Open doors are never announced: players have to notice them on their way to the table.
   g.nightPrints=shuffled(g.nightPrints||[]); // the order would tell the route and the turn
   io.to(room.code).emit('dawnClues',{footprints:g.nightPrints});
-  announce();
+  announce(); rememberDreams(room);
   g.timer=setTimeout(()=>beginDiscussion(room),g.settings.gatherSeconds*1000);
 }
 function freeSeat(room,pl){const taken=i=>[...room.players.values()].some(o=>o!==pl&&o.sitting&&o.seatIndex===i);if(Number.isInteger(pl.homeSeat)&&!taken(pl.homeSeat))return pl.homeSeat;return SEAT_SPOTS.findIndex((_,i)=>!taken(i));}
@@ -559,6 +571,7 @@ io.on('connection', socket => {
       io.to(player.id).emit('privateWake', { resumed: true, role: g.turnRole, deadline: g.deadline, teammateIds: roleIds(room, g.turnRole).filter(x => x !== player.id) });
       if (g.turnRole === 'DETECTIVE' && g.settings.infiltration) io.to(player.id).emit('detectiveTrails', { footprints: shuffled(g.nightPrints || []) });
     }
+    if (dreaming(room, player)) sendDream(room, player);
     // Choices already made stay made.
     io.to(player.id).emit('actionState', { submitted: g.phase === 'VOTING' ? g.votes.has(player.id) : g.phase === 'NIGHT_ACTIONS' ? hasActed(g, player.id) : false, confirmed: g.confirmations.has(player.id) });
     io.to(player.id).emit('history', g.history || []);
@@ -665,6 +678,7 @@ io.on('connection', socket => {
     if(room.game?.phase!=='NIGHT_ACTIONS')socket.to(code).emit('worldObjectState',{kind:payload.kind,house:payload.house,side:payload.side,open:payload.open});
     else{for(const o of room.players.values())if(o!==pl&&o.awake&&!o.isBot&&houseAt(hc,o.position.x,o.position.z)===payload.house)io.to(o.id).emit('worldObjectState',{kind:payload.kind,house:payload.house,side:payload.side,open:payload.open});}
     if(room.game?.phase==='NIGHT_ACTIONS'){if(pl.touched?.round!==room.game.round)pl.touched={round:room.game.round,windows:{},lamps:{}};pl.touched[payload.kind==='WINDOW'?'windows':'lamps'][key]=payload.open;}
+    if(room.game?.phase==='NIGHT_ACTIONS')noteStir(room.game.stirs,pl.id,payload.kind);
     if(room.game?.phase==='NIGHT_ACTIONS')addTrace(room,{kind:payload.kind,x:pos.x,z:pos.z,house:payload.house,clue:payload.kind==='WINDOW'?'The window latch was moved during the night.':'The lamp switch was touched during the night.'});
     const ev=pushEvent(room,{type:payload.kind,actorId:socket.data.pid,x:pl.position.x,z:pl.position.z,house:payload.house,open:payload.open});if(room.game?.settings?.evidence)sendEvidence(room,ev,13,payload.kind==='WINDOW'?(payload.open?'A window was opened somewhere nearby.':'A window was shut nearby.'):(payload.open?'A lamp flickered on inside a house.':'A light was switched off inside a house.'));
   });
@@ -713,7 +727,7 @@ io.on('connection', socket => {
     // Players who are not connected at start are not part of this match.
     for(const p of room.players.values()){if(!g.alive.has(p.id)){p.house=null;p.spectator=true;if(p.sitting)releaseSeat(room,p.id);}}
     const houseOrder=shuffle(ids.map((_,i)=>i+1)); const seatOrder=shuffle([...ids]);
-    ids.forEach((id,i)=>{const pl=room.players.get(id);pl.house=houseOrder[i];pl.evidence=[];pl.sleeping=false;pl.awake=false;if(pl.sitting)releaseSeat(room,id);});
+    ids.forEach((id,i)=>{const pl=room.players.get(id);pl.house=houseOrder[i];pl.evidence=[];pl.dream=null;pl.sleeping=false;pl.awake=false;if(pl.sitting)releaseSeat(room,id);});
     seatOrder.forEach((id,i)=>{const pl=room.players.get(id);pl.homeSeat=seatFor(i,ids.length);seatPlayer(room,id,pl.homeSeat);});
     for(const id of ids)sendRole(room,id);
     g.deadline=Date.now()+30000;emitGame(room);
@@ -728,6 +742,15 @@ io.on('connection', socket => {
   });
   socket.on('sleepAtHome',()=>{
     const code=socketRoom.get(socket.data.pid),room=rooms.get(code),pl=room?.players.get(socket.data.pid); if(room&&pl)goToBed(room,pl);
+  });
+  socket.on('dreamStart',(payload={})=>{
+    const room=rooms.get(socketRoom.get(socket.data.pid)),pl=room?.players.get(socket.data.pid); if(!dreaming(room,pl)||!DREAM_KINDS.includes(payload.kind))return;
+    pl.dream.kind=payload.kind; pl.dream.startedAt=Date.now();
+  });
+  // The browser runs the dream and reports the score. The clue is vague, so the server only checks that the time adds up.
+  socket.on('dreamEnd',(payload={},ack=()=>{})=>{
+    const room=rooms.get(socketRoom.get(socket.data.pid)),pl=room?.players.get(socket.data.pid),d=pl?.dream; if(!dreaming(room,pl)||!d.startedAt||payload.kind!==d.kind)return ack({counted:false});
+    d.done=true; d.won=dreamWon(d.kind,payload.score)&&Date.now()-d.startedAt>=(TEST?.2:DREAM_SECONDS-2)*1000; ack({counted:true,won:d.won});
   });
   socket.on('readyToVote',(ready)=>{
     const room=rooms.get(socketRoom.get(socket.data.pid)),g=room?.game,id=socket.data.pid; if(g?.phase!=='DISCUSSION'||!g.alive.has(id)||typeof ready!=='boolean'||g.readyToVote.has(id)===ready)return;
