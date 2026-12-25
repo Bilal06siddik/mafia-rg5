@@ -266,3 +266,21 @@ test('W. Every sleeper is offered a dream; a good one becomes one vague clue in 
   const clue = dreams[3][0].clue; assert.match(clue, /^In your dream, someone crept, crouching low, /); assert.doesNotMatch(clue, /P\d|\d/); assert.ok(doc);
   m.close();
 });
+test('Ghosts talk, fly and bet among themselves; the living learn nothing, and one whisper reaches the Medium at dawn', async () => {
+  const m = await match(['MAFIA', 'MEDIUM', 'CIVILIAN', 'CIVILIAN', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN'], { medium: true }), [maf, medium, ghost, second, alive] = m.cs, spy = new Client(m.srv.port, 'Spy'); await spy.ready; assert.ok((await spy.ask('joinRoom', { name: 'Spy', code: m.code, resumeToken: spy.token })).spectator);
+  const at = { x: 1, y: 9, z: 2, yaw: 0 }, haunt = (c, text) => { c.s.emit('ghostMove', at); c.s.emit('ghostWhisper', { text }); c.s.emit('ghostBet', { targetId: maf.id }); };
+  await m.night({ MAFIA: 2 }, async (r) => { if (r === 'MAFIA') for (const c of [alive, spy]) haunt(c, 'LEAK alive'); });
+  await ghost.until((c) => c.got('ghostState').length); ghost.s.emit('chatMessage', { text: 'LEAK day' }); ghost.s.emit('ghostWhisper', { text: 'LEAK by day' });
+  await m.vote({ 0: null, 1: null, 3: null, 4: null, 5: null, 6: null }); let asleep = false;
+  await m.night({ MAFIA: 3 }, async () => { if (asleep) return; asleep = true;
+    ghost.s.emit('chatMessage', { text: 'LEAK night' }); alive.s.emit('chatMessage', { text: 'from bed' }); ghost.s.emit('ghostMove', { ...at, y: 900 }); ghost.s.emit('ghostWhisper', { text: 'x'.repeat(200) }); await wait(60); assert.equal(ghost.got('ghostWhisper').at(-1).whisper.length, 60);
+    haunt(ghost, 'WHISPER it is P0'); ghost.s.emit('ghostBet', { targetId: medium.id }); ghost.s.emit('ghostBet', { targetId: ghost.id }); ghost.s.emit('ghostBet', { targetId: maf.id }); await wait(60); });
+  assert.deepEqual(ghost.got('chatMessage').map((x) => x.text), ['LEAK day', 'LEAK night'], 'nobody else spoke, and a sleeper cannot');
+  await second.until((c) => c.got('ghostState').length); await wait(60); assert.deepEqual(second.got('ghostState')[0].ghosts, [{ id: ghost.id, ...at }]); assert.deepEqual(second.got('chatHistory').at(-1).map((x) => x.text), ['LEAK day', 'LEAK night'], 'a new ghost can read back');
+  second.s.emit('ghostMove', at); await ghost.until((c) => c.got('ghostMoved').length); assert.equal(ghost.got('ghostMoved')[0].id, second.id);
+  const heard = [...medium.journal.values()].filter((e) => e.kind === 'WHISPER'); assert.equal(heard.length, 1); assert.match(heard[0].clue, /WHISPER it is P0/); assert.ok(!JSON.stringify(heard).includes('P2'), 'the sender stays secret');
+  medium.s.emit('shareEvidence', { id: heard[0].id }); second.s.close(); await wait(60); second.log = []; second.open(); await second.ready; assert.ok((await second.ask('resumeSession', { resumeToken: second.token })).ok); await second.until((c) => c.got('chatHistory').at(-1)?.length === 2);
+  second.s.emit('ghostBet', { targetId: medium.id }); await wait(60); const before = JSON.stringify(m.cs.filter((c) => ![ghost, second].includes(c)).concat(spy).map((c) => c.log.filter((x) => c !== medium || x.d?.kind !== 'WHISPER')));
+  for (const word of ['LEAK', 'WHISPER', 'ghostState', 'ghostMoved', 'ghostBet', 'ghostWhisper']) assert.ok(!before.includes(word), `${word} reached someone who is not a ghost`);
+  await m.vote({ 0: 4, 1: 0, 4: 0, 5: 0, 6: 0 }); await maf.until((c) => c.results); assert.deepEqual(maf.results.bets, [{ id: ghost.id, right: 1, total: 1, name: 'P2' }, { id: second.id, right: 0, total: 1, name: 'P3' }]); spy.s.close(); m.close();
+});

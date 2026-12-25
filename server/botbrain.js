@@ -34,3 +34,15 @@ export function chooseNight(b, { me, role, alive, mates = [], matePick = null, l
   let r = rng() * w.reduce((x, y) => x + y, 0); for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return pool[i]; }
   return pool[pool.length - 1] ?? null;
 }
+/** A dead bot names one living player for the Medium, or nobody. It only knows what it saw while it was alive. */
+export function chooseWhisper(b, { me, role, alive, mates = [], rng = Math.random }) {
+  digest(b, me, alive); const pool = [...alive].filter((id) => !mates.includes(id)), sure = pool.find((id) => b.known.get(id) === 'MAFIA'); if (sure) return sure;
+  if (role === 'MAFIA') return pool[Math.floor(rng() * pool.length)] ?? null; // a dead Mafia member still lies for the team
+  const best = pool.filter((id) => b.known.get(id) !== 'NOT_MAFIA').sort((x, y) => (b.sus.get(y) || 0) - (b.sus.get(x) || 0))[0];
+  return best && (b.sus.get(best) || 0) >= 1 ? best : null;
+}
+/** A bot Medium understands only a message that names exactly one player and does not defend them. people: [{ id, name }] */
+export function heardWhisper(b, me, text, people) {
+  const low = text.toLowerCase(), named = people.filter((p) => p.id !== me && low.includes(p.name.toLowerCase()));
+  if (named.length === 1 && !/\b(not|isn'?t|innocent|safe|trust|good|clear)\b/.test(low)) add(b, named[0].id, 1.5);
+}

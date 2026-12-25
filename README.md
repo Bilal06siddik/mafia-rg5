@@ -35,7 +35,7 @@ Create a room, send the 6-character code, add bots if you are fewer than 6, and 
 ## Voice chat
 Off by default. The host turns it on in the lobby: **Change rules > Voice chat**. Then everyone hears everyone, and each player presses **M** (or the microphone button) once to allow their microphone, and again to mute.
 
-- **The game does the silencing:** you are silent once you lie down to sleep, everyone is silent at night, and dead players only listen until the results.
+- **The game does the silencing:** you are silent once you lie down to sleep, the living are all silent at night, and dead players hear the table but are heard only by other ghosts until the results.
 - **One loud friend:** click the microphone sign next to a name in the lobby or at the table to stop hearing that player. Volume and microphone are in Settings.
 - **Use headphones** if you can, so your microphone does not pick up the others.
 - **In a browser** the microphone needs an `https` link or `localhost`. On a plain `http://192.168…` address people can only listen; the desktop app has no such limit.
@@ -71,6 +71,7 @@ npm run balance    # win rates of bot matches with 5 and 6 players
 | `server/botbrain.js` | How bots decide |
 | `shared/world.js` | House, wall, door and furniture geometry, used by both sides |
 | `shared/dreams.js`, `src/dreams.js` | Dream mini-games: the rules, and drawing them |
+| `shared/ghosts.js`, `src/ghosts.js` | Ghosts: what the dead may do, how they look, the bet and whisper panel |
 | `src/main.js`, `src/ui.js` | 3D game, panels |
 | `src/sounds.js`, `src/ambience.js`, `src/audio.js` | Sound effects, wind and weather, volume. The recordings are in `public/sounds` |
 
