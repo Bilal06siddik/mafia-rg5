@@ -1,0 +1,4 @@
+# v0.20.2: quiet background
+- Fixed the noise like rain that played in the menu and in dry weather. It came from the wind, bird and cricket recordings, which were mostly hiss.
+- The menu has no background sound. In dry weather there is only a faint low wind, and now and then a bird by day.
+- Rain, storms and thunder are much quieter, so steps, doors and voices stand out.

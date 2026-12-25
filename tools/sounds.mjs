@@ -13,10 +13,10 @@ const LIST = [
   ['shutter', hit('impactWood_medium_000')], ['knock', hit('impactWood_heavy_000')], ['tap', hit('impactWood_light_000')], ['latch', rpg('metalLatch')],
   ['punch', hit('impactPunch_heavy_000')], ['thud', hit('impactSoft_heavy_000')], ['knife', rpg('knifeSlice')], ['bell', hit('impactBell_heavy_001')],
   ['page', rpg('bookFlip1')], ['cloth0', rpg('cloth1')], ['cloth1', rpg('cloth3')], ['click', ui('click_001')], ['pluck', ui('pluck_001')], ['tick', ui('tick_001')],
-  ['crickets', `${field}/Soundscape/Bed/Bed-Crickets-Night.ogg`, { from: 20, length: 13, rate: 48, hz: 32000, loop: true }],
-  ['birds', `${field}/Soundscape/Bed/Bed-Forest-Birds-Wind.ogg`, { from: 1, length: 28, rate: 40, hz: 24000, loop: true, cut: 250 }],
-  ['wind', `${field}/Soundscape/Bed/Bed-Wind.ogg`, { from: 19.5, length: 11, rate: 32, hz: 22050, loop: true }],
-  ['rain', `${field}/Soundscape/Mid/Mid-Rain-Steady-Close.ogg`, { from: 8, length: 13, rate: 56, hz: 32000, loop: true, cut: 150 }],
+  // Only the songs themselves: the rest of this recording is forest noise, which sounds like rain.
+  ...[[3, 1.9], [23.4, 2], [25.6, 2.5]].map(([from, length], i) => [`bird${i}`, `${field}/Soundscape/Bed/Bed-Forest-Birds-Wind.ogg`, { from, length, rate: 48, hz: 32000, fade: .4, pre: 'highpass=f=2800,highpass=f=2800,volume=25dB,afftdn=nr=30:nf=-40,afade=t=in:d=0.2' }]),
+  ['wind', `${field}/Soundscape/Bed/Bed-Wind.ogg`, { from: 19.5, length: 11, rate: 32, hz: 22050, loop: true, pre: 'lowpass=f=350,lowpass=f=350' }], // above that it hisses like rain,
+  ['rain', `${field}/Soundscape/Mid/Mid-Rain-Steady-Close.ogg`, { from: 8, length: 13, rate: 56, hz: 32000, loop: true, cut: 250 }],
   ['roof', `${field}/Soundscape/Mid/Mid-Rain-Indoor-Cabin-Roof.ogg`, { from: 2, length: 12, rate: 40, hz: 24000, loop: true, cut: 100 }],
   ['thunder0', `${field}/Effects/Weather/Thunder-Mid-Crack-Rumble.ogg`, { from: .4, length: 11, rate: 40, hz: 24000, fade: 3 }],
   ['thunder1', `${field}/Effects/Weather/Thunder-Close-Strike.ogg`, { from: .55, length: 9, rate: 40, hz: 24000, fade: 4 }],
@@ -29,7 +29,7 @@ function level(args, filters, loop) {
   return 10 * Math.log10(best);
 }
 for (const [name, src, o = {}] of LIST) {
-  const args = [...(o.from ? ['-ss', String(o.from)] : []), ...(o.length ? ['-t', String(o.length)] : []), '-i', src], base = [`highpass=f=${o.cut || 35}`, ...(o.fade ? [`afade=t=out:st=${o.length - o.fade}:d=${o.fade}`] : [])].join(',');
+  const args = [...(o.from ? ['-ss', String(o.from)] : []), ...(o.length ? ['-t', String(o.length)] : []), '-i', src], base = [`highpass=f=${o.cut || 35}`, ...(o.pre ? [o.pre] : []), ...(o.fade ? [`afade=t=out:st=${o.length - o.fade}:d=${o.fade}`] : [])].join(',');
   const gain = (o.loop ? -24 : -14) - level(args, base, o.loop);
   ff([...args, '-af', `${base},volume=${gain.toFixed(2)}dB,alimiter=limit=0.89:level=0`, '-ac', '1', '-ar', String(o.hz || 44100), '-map_metadata', '-1', '-c:a', 'libmp3lame', '-b:a', `${o.rate || 64}k`, `${OUT}${name}.mp3`]);
   console.log(name, gain.toFixed(1), 'dB', statSync(`${OUT}${name}.mp3`).size);

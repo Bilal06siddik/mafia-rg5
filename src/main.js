@@ -669,7 +669,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  if(deathAt!==null&&nowMs-deathAt>3200&&poseMode!=='sleep')player.visible=false;
  {const show=homeHouse&&!isSleeping&&isLocalAlive()&&bedUsable();homeBeacon.visible=!!show;if(show){const h=houseInfo(homeHouse);homeBeacon.position.set(h.x,11,h.z);homeBeacon.material.opacity=.12+Math.sin(nowMs/300)*.05;}}
  lantern.visible=lanternOn&&poseMode==='stand';lanternGlow.visible=lantern.visible;
- {const k=houseAt(currentHouseCount,player.position.x,player.position.z)?.16:1;lantern.intensity=damp(lantern.intensity,38*k,5,dt);lanternGlow.intensity=damp(lanternGlow.intensity,3.2*(k<1?.45:1),5,dt);}updateWeather(dt);updateDayNight(dt);updateLightPool();if(performance.now()-lastLocationUpdate>250){if(audioContext)updateAmbience(audioContext,{night:dayAmount<.5,weather:currentWeather,inside:started&&Boolean(houseAt(currentHouseCount,player.position.x,player.position.z)),asleep:isSleeping,on:audioEnabled});setLocation();lastLocationUpdate=performance.now();}
+ {const k=houseAt(currentHouseCount,player.position.x,player.position.z)?.16:1;lantern.intensity=damp(lantern.intensity,38*k,5,dt);lanternGlow.intensity=damp(lanternGlow.intensity,3.2*(k<1?.45:1),5,dt);}updateWeather(dt);updateDayNight(dt);updateLightPool();if(performance.now()-lastLocationUpdate>250){if(audioContext)updateAmbience(audioContext,{night:dayAmount<.5,weather:currentWeather,inside:started&&Boolean(houseAt(currentHouseCount,player.position.x,player.position.z)),asleep:isSleeping,on:audioEnabled&&started});setLocation();lastLocationUpdate=performance.now();}
  for(const r of remotePlayers.values()){
   updateRemote(r,dt);
   const isMoving=r.speed>.6;

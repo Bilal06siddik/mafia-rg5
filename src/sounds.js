@@ -1,7 +1,7 @@
 // The game's recorded sounds (public/sounds, made by tools/sounds.mjs) and how each moment uses them.
 import { out } from './audio.js';
 const five = (n) => [0, 1, 2, 3, 4].map((i) => n + i);
-export const FILES = [...five('grass'), ...five('stone'), ...five('wood'), ...five('gravel'), 'door_open0', 'door_open1', 'door_close0', 'door_close1', 'creak', 'shutter', 'knock', 'tap', 'latch', 'punch', 'thud', 'knife', 'bell', 'page', 'cloth0', 'cloth1', 'click', 'pluck', 'tick', 'crickets', 'birds', 'wind', 'rain', 'roof', 'thunder0', 'thunder1'];
+export const FILES = [...five('grass'), ...five('stone'), ...five('wood'), ...five('gravel'), 'door_open0', 'door_open1', 'door_close0', 'door_close1', 'creak', 'shutter', 'knock', 'tap', 'latch', 'punch', 'thud', 'knife', 'bell', 'page', 'cloth0', 'cloth1', 'click', 'pluck', 'tick', 'bird0', 'bird1', 'bird2', 'wind', 'rain', 'roof', 'thunder0', 'thunder1'];
 const bytes = new Map(), ready = new Map(); let decodedFor = null;
 const fetched = (name) => { if (!bytes.has(name)) bytes.set(name, fetch(`/sounds/${name}.mp3`).then((r) => { if (!r.ok) throw new Error(`${name}: ${r.status}`); return r.arrayBuffer(); })); return bytes.get(name); };
 /** Downloads everything early. A browser only lets a page make sound after the first click, so decoding waits for loadSounds. */
@@ -24,7 +24,7 @@ export function play(ac, name, { gain = 1, pan = 0, rate = 1, cut = 0, echo = 0,
 const near = (v, by) => v * (1 + (Math.random() * 2 - 1) * by); // no two steps or doors are exactly the same
 const last = {};
 /** One of the recordings of a kind, never the same one twice in a row. */
-function pick(kind, n) { let i = Math.floor(Math.random() * (n - 1)); if (i >= (last[kind] ?? n)) i++; last[kind] = i; return kind + i; }
+export function pick(kind, n) { let i = Math.floor(Math.random() * (n - 1)); if (i >= (last[kind] ?? n)) i++; last[kind] = i; return kind + i; }
 
 const GROUND = { GRASS: ['grass', .85], STONE: ['stone', .8], WOOD: ['wood', .8], GRAVEL: ['gravel', .75] };
 /** A step you hear while awake. `distance` is 0 for your own. */
