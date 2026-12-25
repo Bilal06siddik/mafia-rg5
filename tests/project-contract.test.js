@@ -71,10 +71,10 @@ test('public door/window state does not disclose the interacting player id', () 
   assert.match(server, /socket\.to\(code\)\.emit\('worldObjectState',\{kind:payload\.kind,house:payload\.house,side:payload\.side,open:payload\.open\}\)/);
 });
 
-test('house assignments are private; only walking night roles receive the target-to-house map', () => {
+test('house owners are public; only walking night roles receive the target list', () => {
   const publicRoom = server.match(/function publicRoom\(room, viewerId=null\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
   assert.ok(publicRoom.length > 0);
-  assert.doesNotMatch(publicRoom, /house\s*:\s*p\.house/);
+  assert.match(publicRoom, /house\s*:\s*p\.house/);
   assert.match(server, /targetHomes=\['MAFIA','DOCTOR','BODYGUARD'\]\.includes\(role\)/);
   assert.match(server, /io\.to\(playerId\)\.emit\('privateRole'/);
 });
@@ -119,8 +119,9 @@ test('every character model has the full skeleton and valid weights, and the sha
   }
 });
 
-test('Names over the houses show only while walking to a target, with the same key as the list', () => {
+test('Every house always shows its owner; targets on a night walk get the same key as the list', () => {
   assert.match(client, /const on=isHunting\(\)&&!cine;for\(const l of huntLabels\)/);
   assert.match(client, /addHuntLabel\(p\.id,p\.name,b\)/);
+  assert.match(client, /const on=started&&!cine&&!isSleeping&&Boolean\(latestGameState\)&&latestGameState\.phase!=='LOBBY';\n for\(const l of houseLabels\)/);
   assert.doesNotMatch(client, /textContent:`House \$\{/);
 });

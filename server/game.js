@@ -190,7 +190,7 @@ function publicRoom(room, viewerId=null) {
     doors: Object.fromEntries(Object.entries(room.doors).filter(([h])=>canSeeDoor(room,room.players.get(viewerId)||{},Number(h)))),
     windows:roomObjects(room,viewerId,'windows'), lamps:roomObjects(room,viewerId,'lamps'), left: g?.left||[],
     players: [...room.players.values()].map(p => { const mask=maskedFor(room,p,viewerId),at=mask||p.position,me=room.players.get(viewerId); return ({
-      id: p.id, name: p.name, position: night && viewerId && p.id!==viewerId && g.alive.has(viewerId) && Math.hypot(at.x-(me?.position.x||0),at.z-(me?.position.z||0))>16 ? null : { ...at }, yaw: mask ? houseYaw(hc,p.house) : p.yaw, character: p.character || null, spectator: Boolean(p.spectator),
+      id: p.id, name: p.name, house: p.house || null, position: night && viewerId && p.id!==viewerId && g.alive.has(viewerId) && Math.hypot(at.x-(me?.position.x||0),at.z-(me?.position.z||0))>16 ? null : { ...at }, yaw: mask ? houseYaw(hc,p.house) : p.yaw, character: p.character || null, spectator: Boolean(p.spectator),
       isBot: Boolean(p.isBot), voice: g?.settings?.voice && p.voice || null, ready: p.ready, connected: p.connected, sitting: p.sitting, seatIndex: p.sitting ? p.seatIndex : null, sleeping: mask ? true : Boolean(p.sleeping), gesture: p.gesture || null, body: g?.bodyInBed===p.id && g?.pendingVictim!==p.id, alive: !room.game?.alive || room.game.phase==='LOBBY' ? true : room.game.alive.has(p.id)||room.game.pendingVictim===p.id
     }); }),
     count: room.players.size
@@ -250,7 +250,7 @@ function botThink(room,bot,dt){
   if(ph==='NIGHT_ACTIONS'&&bot.awake&&g.turnRole===g.roles.get(bot.id)){
     const role=g.roles.get(bot.id),walk=g.settings.infiltration;
     if(role==='DETECTIVE'&&walk){
-      if(!bot.plan){bot.plan='patrol';bot.wait=now+1000+Math.random()*1500;const hc=houseCountOf(room),other=((bot.house||1)%hc)+1;bot.route=botRouteToPorch(room,bot.house,other);bot.goal=other;return;}
+      if(!bot.plan){if(!hasActed(g,bot.id)){const pick=chooseNight(bot.brain,{me:bot.id,role,alive:g.alive});if(pick)submitNight(room,bot,pick);}bot.plan='patrol';bot.wait=now+1000+Math.random()*1500;const hc=houseCountOf(room),other=((bot.house||1)%hc)+1;bot.route=botRouteToPorch(room,bot.house,other);bot.goal=other;return;}
       if(bot.route.length)return;
       if(bot.plan==='patrol'){bot.plan='return';const back=botRouteFromPorch(room,bot.goal||bot.house,bot.house);if(Math.random()<.7)back.splice(back.length-1,0,{close:bot.house});bot.route=back;return;}
       goToBed(room,bot); return;
@@ -433,12 +433,12 @@ function submitNight(room,actor,targetId){
     if(g.settings.infiltration){const target=room.players.get(targetId);if(!target?.house||!nearHousePorch(room,actor,target.house))return reject('Walk to their front porch first.');walkBack=true;}
     g.actions.bodyguard={playerId:id,targetId};
   } else {
-    if(g.settings.infiltration)return reject('Step outside to follow the glowing trails, then return to bed (E).');
+    walkBack=Boolean(g.settings.infiltration); // still awake: the trails outside are there to follow
     const result=g.roles.get(targetId)==='MAFIA'?'MAFIA':'NOT_MAFIA',name=room.players.get(targetId)?.name||'Player'; g.actions.detective={playerId:id,targetId}; g.stats.investigations.push({round:g.round,target:name,result});
     if(actor.isBot)actor.brain.known.set(targetId,result); else{ io.to(id).emit('privateInvestigation',{targetId,targetName:name,result}); addJournal(room,actor,{kind:'INVESTIGATION',source:'result',inspected:true,clue:`${name} is ${result==='MAFIA'?'MAFIA':'not Mafia'}.`,place:'Your investigation',confidence:'CERTAIN'}); }
   }
   logEvent(room,'NIGHT_ACTION','ROLE',{by:actor.name,target:room.players.get(targetId)?.name},{role});
-  io.to(id).emit('actionSubmitted',{phase:'NIGHT_ACTIONS',message:walkBack?'Done. Walk back home and lie down in your bed (E). Close the doors behind you or someone may notice.':null});
+  io.to(id).emit('actionSubmitted',{phase:'NIGHT_ACTIONS',message:!walkBack?null:role==='DETECTIVE'?`${room.players.get(targetId)?.name} is ${g.roles.get(targetId)==='MAFIA'?'Mafia':'not Mafia'}. Follow the glowing trails outside, or go back to bed (E).`:'Done. Walk back home and lie down in your bed (E). Close the doors behind you or someone may notice.'});
   if(!walkBack)putToBed(room,id,false); // chosen from bed or self-protect: no walk home
   if(turnDone(room))endTurn(room,1500);
 }
