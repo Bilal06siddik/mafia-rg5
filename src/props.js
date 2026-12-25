@@ -5,11 +5,22 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const loader = new GLTFLoader();
 const cache = new Map();
+// Every model file carries its own copy of its pack's colours. Sharing one saves a lot of graphics memory.
+const shared = new Map();
+function lookOf(m, tree) {
+  const key = `${m.name}|${m.map?.name}|${tree}`; if (shared.has(key)) { m.map?.dispose(); m.map?.source?.data?.close?.(); return shared.get(key); }
+  const out = new THREE.MeshLambertMaterial({ name: m.name, map: m.map, color: m.color }); shared.set(key, out);
+  // The nature pack's greens are a cold emerald; turn the leaves into forest green, darker near the ground.
+  if (tree) out.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHigh;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHigh=position.y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHigh;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n{float g=diffuseColor.g;float leaf=smoothstep(1.05,1.6,g/max(diffuseColor.r,.001));diffuseColor.rgb=mix(diffuseColor.rgb*.8,vec3(.42,.62,.2)*g*1.15,leaf)*mix(.5,1.15,smoothstep(.05,.9,vHigh));}');
+  };
+  return out;
+}
 export function loadProp(path) {
   if (!cache.has(path)) cache.set(path, loader.loadAsync(`/models/${path}.glb`).then((g) => {
-    g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true;
-      // The nature pack's greens are very saturated; pull them toward a calmer forest tone.
-      if (path.startsWith('nature/tree') && o.material) { o.material = o.material.clone(); o.material.color.setRGB(.62, .7, .6); } } });
+    g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.material = lookOf(o.material, path.startsWith('nature/tree')); } });
     return g.scene;
   }));
   return cache.get(path);
@@ -41,7 +52,7 @@ export function createPropBatch(parent) {
       list.items.push({ x, y, z, ry, s });
     },
     build() {
-      const mPlacement = new THREE.Matrix4(), mFinal = new THREE.Matrix4();
+      const tint = new THREE.Color(), mPlacement = new THREE.Matrix4(), mFinal = new THREE.Matrix4();
       const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3(), eul = new THREE.Euler();
       for (const { path, shadow, items } of buckets.values()) {
         if (!items.length) continue;
@@ -63,6 +74,8 @@ export function createPropBatch(parent) {
               mPlacement.compose(pos, quat, scl);
               mFinal.multiplyMatrices(mPlacement, mesh.matrixWorld);
               inst.setMatrixAt(i, mFinal);
+              // No two trees have quite the same green.
+              if (path.startsWith('nature/tree')) { const v = Math.abs(Math.sin(it.x * 12.9 + it.z * 78.2)); inst.setColorAt(i, tint.setRGB(.8 + v * .5, .84 + v * .3, .85)); }
             }
             inst.instanceMatrix.needsUpdate = true;
             inst.computeBoundingSphere();

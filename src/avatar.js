@@ -20,7 +20,9 @@ function loadAnimations() {
 export function loadModel(name) {
   if (!cache.has(name)) cache.set(name, Promise.all([loader.loadAsync(`/models/chars/${name}.glb`), loadAnimations()]).then(([gltf, sharedClips]) => {
     gltf.scene.updateMatrixWorld(true);
-    gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+    gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true;
+      // Skip characters that are out of view. The sphere is wide enough for every pose, dance and bed.
+      if (o.isSkinnedMesh) o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 2.6); else o.frustumCulled = false; } });
     // Weapons/shields that ship attached to the rig do not belong in a village of townsfolk.
     gltf.scene.traverse((o) => { if (/sword|shield|axe|staff|wand|crossbow|dagger|knife|spellbook|arrow|quiver|mug|throwable/i.test(o.name)) o.visible = false; });
     const dances = buildDanceClips(gltf.scene);
