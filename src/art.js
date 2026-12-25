@@ -206,7 +206,7 @@ export function createMaterials() {
     rug: dull({ color: 0x5a3f3a, roughness: 1 }),
     shade: new THREE.MeshStandardMaterial({ color: 0xf2deb0, emissive: 0xffc977, emissiveIntensity: 1.2, roughness: 1 })
   };
-  m.grass.map.repeat.set(22, 22);
+  m.grass.map.repeat.set(36, 36);
   return m;
 }
 

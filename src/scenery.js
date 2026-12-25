@@ -5,6 +5,7 @@ import { HOUSE, TABLE_R, houseOrigin, toLocal } from '../shared/world.js';
 import { rng, cloudTexture, moonTexture, glowTexture } from './art.js';
 
 const AREA = 96, MAP = 1024;                         // metres covered by the painted ground map, and its size in pixels
+const LAND = 132;                                      // the ground reaches the hills, also for ghosts looking down
 const PLAZA = 7, PATH = { half: 1, from: 6, to: 21.2 }; // the same shapes as surfaceAt() in main.js, so steps sound right
 const wind = { value: 0 };
 let cloudMap = null; const clouds = () => (cloudMap ||= cloudTexture());
@@ -44,7 +45,7 @@ export function createGround(scene, mats) {
       if(day>.02)diffuseColor.rgb*=1.-day*.3*smoothstep(.46,.68,texture2D(cloudMap,vGround*.011+time*.0035).r);`)
       .replace('#include <emissivemap_fragment>', `if(lit>.01){vec2 glow_=texture2D(spillMap,vec2(vGround.x,-vGround.y)/${AREA.toFixed(1)}+.5).rg;totalEmissiveRadiance+=diffuseColor.rgb*lit*(vec3(1.9,1.02,.4)*glow_.r+vec3(1.,.72,.4)*glow_.g*.8);}`);
   };
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), material); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(LAND, 64), material); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   return {
     set lit(v) { lit.value = v; }, set day(v) { day.value = v; },
     /** Light on the grass in front of lit windows and under street lamps. @param dark numbers of the houses without light */
@@ -144,7 +145,7 @@ export function createSky(scene) {
   const material = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: u,
     vertexShader: 'varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `uniform vec3 top,bottom,cloud,warm,sun,moon;uniform float day,cover,time;uniform sampler2D clouds;varying vec3 vP;
-    void main(){vec3 d=normalize(vP);float h=max(d.y,0.);vec3 c=mix(bottom,top,pow(min(h*1.5,1.),.62));
+    void main(){vec3 d=normalize(vP);float h=clamp(d.y,0.,1.);vec3 c=mix(bottom,top,pow(min(h*1.5,1.),.62));
       float s=max(dot(d,sun),0.),m=max(dot(d,moon),0.);
       c+=warm*(pow(1.-h,7.)*(.35+.65*s*s)+pow(s,9.)*.35);
       c+=vec3(1.,.86,.62)*day*(pow(s,48.)*.3+smoothstep(.9988,.9994,s)*5.);
@@ -165,19 +166,19 @@ export function createSky(scene) {
   const moon = new THREE.Mesh(new THREE.CircleGeometry(7, 40), new THREE.MeshBasicMaterial({ map: moonTexture(), fog: false, transparent: true, depthWrite: false })); moon.position.set(-75, 95, 45); moon.lookAt(0, 0, 0); scene.add(moon);
   // Two rows of hills behind the forest, tinted like the haze in front of them.
   const hillPos = [], hillTint = [], hills = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide });
-  for (const [r, low, high, tone, seed] of [[158, 30, 22, 1, 1.3], [128, 21, 15, .82, 4.1]]) {
-    const top = (i) => { const a = i / 96 * Math.PI * 2; return low + high * (.5 + .28 * Math.sin(a * 5 + seed) + .16 * Math.sin(a * 11 + seed * 3) + .08 * Math.sin(a * 23 + seed)) * .8; }, at = (i, y) => { const a = i / 96 * Math.PI * 2; hillPos.push(Math.sin(a) * r, y, Math.cos(a) * r); const t = tone * (y > 0 ? .93 : 1.12); hillTint.push(t, t, t); };
+  for (const [r, low, high, tone, seed] of [[158, 21, 20, 1, 1.3], [128, 13, 13, .8, 4.1]]) {
+    const top = (i) => { const a = i / 96 * Math.PI * 2; return low + high * (.5 + .28 * Math.sin(a * 5 + seed) + .16 * Math.sin(a * 11 + seed * 3) + .08 * Math.sin(a * 23 + seed)) * .8; }, at = (i, y) => { const a = i / 96 * Math.PI * 2; hillPos.push(Math.sin(a) * r, y, Math.cos(a) * r); const t = tone * (y > 0 ? .86 : 1.3); hillTint.push(t, t, t); };
     for (let i = 0; i < 96; i++) { at(i, -12); at(i + 1, -12); at(i, top(i)); at(i + 1, -12); at(i + 1, top(i + 1)); at(i, top(i)); }
   }
   const hillMesh = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(hillPos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(hillTint, 3)), hills); hillMesh.renderOrder = 4; hillMesh.frustumCulled = false; scene.add(hillMesh);
-  const colours = { hillDay: new THREE.Color(0x4f7a6c), hillNight: new THREE.Color(0x0c1a2a), cloudDay: new THREE.Color(0xf4f2ec), cloudNight: new THREE.Color(0x1b2836), warm: new THREE.Color(0xff8a4a) };
+  const colours = { hillDusk: new THREE.Color(0x4b4a72), hillDay: new THREE.Color(0x4f7a6c), hillNight: new THREE.Color(0x0c1a2a), cloudDay: new THREE.Color(0xf4f2ec), cloudNight: new THREE.Color(0x1b2836), warm: new THREE.Color(0xff8a4a) };
   return {
     /** day 0..1, sun = where the light comes from by day, gloom = cloud cover 0..1 */
     set(top, bottom, day, sun, gloom) {
       u.top.value.copy(top); u.bottom.value.copy(bottom); u.day.value = day; u.sun.value.copy(sun).normalize(); u.cover.value = .44 - gloom * .26;
       u.cloud.value.lerpColors(colours.cloudNight, colours.cloudDay, day).multiplyScalar(1 - gloom * .35);
       u.warm.value.copy(colours.warm).multiplyScalar(duskAmount(day) * .5 * (1 - gloom));
-      hills.color.lerpColors(colours.hillNight, colours.hillDay, day).lerp(bottom, .45 + gloom * .25).lerp(colours.warm, duskAmount(day) * .08);
+      hills.color.lerpColors(colours.hillNight, colours.hillDay, day).lerp(bottom, .45 + gloom * .25).lerp(colours.hillDusk, duskAmount(day) * .55);
       stars.material.opacity = Math.max(0, 1 - day * 2) * (1 - gloom * .9); stars.visible = day < .5; moon.material.opacity = Math.max(0, 1 - day * 1.6) * (1 - gloom * .6); moon.visible = day < .62;
     },
   };
@@ -207,7 +208,8 @@ export function createHalos(scene) {
   // Light falling from each lamp: one open cone, brightest at the top and fading at its edges.
   const u = { strength: { value: 0 } }, shafts = new THREE.InstancedMesh(new THREE.CylinderGeometry(.16, 2.1, 4.35, 24, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: u,
     vertexShader: 'varying float vHigh;varying vec3 vN,vV;void main(){vHigh=uv.y;vec4 p=viewMatrix*instanceMatrix*vec4(position,1.);vN=normalize((viewMatrix*vec4(normal,0.)).xyz);vV=-p.xyz;gl_Position=projectionMatrix*p;}',
-    fragmentShader: 'uniform float strength;varying float vHigh;varying vec3 vN,vV;void main(){float edge=abs(dot(normalize(vN),normalize(vV)));gl_FragColor=vec4(vec3(1.,.74,.4)*strength*pow(edge,2.2)*pow(vHigh,1.8)*smoothstep(.6,3.,length(vV)),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }), 12);
+    fragmentShader: 'uniform float strength;varying float vHigh;varying vec3 vN,vV;void main(){float edge=abs(dot(normalize(vN),normalize(vV)));gl_FragColor=vec4(vec3(1.,.74,.4)*strength*pow(clamp(edge,0.,1.),2.2)*pow(clamp(vHigh,0.,1.),1.8)*smoothstep(.6,3.,length(vV)),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }), 12);
+  // (Edge smoothing reads slightly past a shape's border, where uv goes below 0. The clamp keeps that from becoming a broken, glowing pixel.)
   shafts.frustumCulled = false; scene.add(shafts);
   // Bunting from lamp to lamp around the square, with small lights between the flags.
   const flags = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { adjacentHouses, assignRoles, buildRoles, soundSide, mafiaCount, nightChoiceError, resolveMafiaTarget, resolveNight, tallyVotes, visibleTo, winnerOf } from '../server/rules.js';
+import { adjacentHouses, assignRoles, buildRoles, soundSide, mafiaCount, nightChoiceError, resolveMafiaTarget, resolveNight, scoreBets, tallyVotes, visibleTo, winnerOf } from '../server/rules.js';
 import { canWalk, houseAt, houseOrigin, toLocal, toWorld, wellSpot, FURNITURE, HOUSE } from '../shared/world.js';
-import { chooseNight, chooseVote, newBrain, sawOpenDoor, sawPlayerAtHouse } from '../server/botbrain.js';
+import { chooseNight, chooseVote, chooseWhisper, heardWhisper, newBrain, sawOpenDoor, sawPlayerAtHouse } from '../server/botbrain.js';
 
 const roles = new Map([['m1', 'MAFIA'], ['m2', 'MAFIA'], ['doc', 'DOCTOR'], ['det', 'DETECTIVE'], ['bg', 'BODYGUARD'], ['c1', 'CIVILIAN'], ['c2', 'CIVILIAN'], ['jes', 'JESTER']]);
 const all = () => new Set(roles.keys());
@@ -101,4 +101,21 @@ test('A night sound comes from the side a sleeper would hear it on', () => {
 });
 test('In bed, the next house number is on the left and the previous one on the right, as the journal says', () => {
   for (const n of [6, 9, 12]) for (let h = 1; h <= n; h++) { const bed = toWorld(h, n, -2, -1.5), yaw = (h - 1) * Math.PI * 2 / n - Math.PI, nb = adjacentHouses(h, n); assert.equal(soundSide(bed, yaw, houseOrigin(nb.right, n)), 'left'); assert.equal(soundSide(bed, yaw, houseOrigin(nb.left, n)), 'right'); }
+});
+test('Medium: optional, replaces one Civilian, and fits next to the Jester in every room size', () => {
+  const count = (list, r) => list.filter((x) => x === r).length;
+  for (let n = 6; n <= 12; n++) for (const mafia of [0, 5]) for (const preset of ['classic', 'expanded']) {
+    const plain = buildRoles(n, preset, Math.random, mafia, true), list = buildRoles(n, preset, Math.random, mafia, true, true); assert.equal(list.length, n); assert.equal(count(plain, 'MEDIUM'), 0); assert.equal(count(list, 'MEDIUM'), 1);
+    for (const r of ['MAFIA', 'DOCTOR', 'DETECTIVE', 'BODYGUARD', 'JESTER']) assert.equal(count(list, r), count(plain, r), `${n} ${r}`); assert.equal(count(list, 'CIVILIAN'), count(plain, 'CIVILIAN') - 1);
+  }
+});
+test('Ghost bets: a point for each round on a Mafia member; dead Mafia members do not count', () => {
+  const on = (...t) => new Map(t.map((x, i) => [i + 1, x]));
+  assert.deepEqual(scoreBets(new Map([['c1', on('doc', 'm1')], ['m2', on('m1')], ['c2', on('m1', 'm2', 'jes')], ['jes', new Map()]]), roles), [{ id: 'c2', right: 2, total: 3 }, { id: 'c1', right: 1, total: 2 }]);
+});
+test('Bots: a dead bot whispers what it knows, and a bot Medium suspects the one player a whisper names', () => {
+  const b = newBrain(), alive = new Set(['m1', 'c1', 'c2']), me = 'det'; assert.equal(chooseWhisper(b, { me, role: 'DETECTIVE', alive }), null); b.known.set('m1', 'MAFIA'); assert.equal(chooseWhisper(b, { me, role: 'DETECTIVE', alive }), 'm1');
+  assert.notEqual(chooseWhisper(newBrain(), { me: 'm2', role: 'MAFIA', alive, mates: ['m1'] }), 'm1');
+  const people = [{ id: 'a', name: 'Sara' }, { id: 'b', name: 'Omar' }], after = (text) => { const x = newBrain(); heardWhisper(x, 'me', text, people); return [...x.sus.keys()]; };
+  assert.deepEqual(after('its omar!'), ['b']); assert.deepEqual(after('omar is innocent'), []); assert.deepEqual(after('sara or omar'), []); assert.deepEqual(after('run'), []);
 });
