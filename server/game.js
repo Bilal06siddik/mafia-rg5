@@ -23,7 +23,7 @@ const SPAWNS = [
   { x: -4.2, z: 11.5 }, { x: 0, z: 6.5 }, { x: 0, z: 13.5 }
 ] ;
 
-const DEFAULT_SETTINGS = { gatherSeconds:40, roleReveal: true, doctorRepeat: false, infiltration: true, evidence: true, weather: true, nightSeconds: 45, returnSeconds: 50, discussionSeconds: 90, votingSeconds: 30, rolePreset: 'expanded', mafiaCount: 0, jester: false, medium: false, voice: false, callRoles: true };
+const DEFAULT_SETTINGS = { gatherSeconds:40, roleReveal: true, doctorRepeat: false, infiltration: true, evidence: true, footprints: false, weather: true, nightSeconds: 45, returnSeconds: 50, discussionSeconds: 90, votingSeconds: 30, rolePreset: 'expanded', mafiaCount: 0, jester: false, medium: false, voice: false, callRoles: true };
 const WEATHER_TYPES = ['CLEAR','RAIN','FOG','WIND','STORM','BLACKOUT'];
 const HOUSE_RING = HOUSE.ring, HOUSE_DEPTH = HOUSE.D;
 const TEST = env.NODE_ENV === 'test';          // automated tests only: short timers and fixed roles
@@ -61,7 +61,8 @@ const pad=n=>String(n).padStart(2,'0');
 function placeOf(room,x,z){const hc=houseCountOf(room),inside=houseAt(hc,x,z);if(inside)return `Inside house ${pad(inside)}`;let best=0,bd=8;for(let i=1;i<=hc;i++){const h=houseOrigin(hc,i),d=Math.hypot(h.x-x,h.z-z);if(d<bd){bd=d;best=i;}}if(best)return `Outside house ${pad(best)}`;return Math.hypot(x,z)<10?'Village square':'On the paths';}
 function addJournal(room,p,entry){if(p.isBot)return null;const g=room.game,rec={id:`j${Date.now().toString(36)}${Math.random().toString(36).slice(2,6)}`,at:Date.now(),round:g.round,available:true,inspected:false,shared:false,...entry};p.evidence.unshift(rec);p.evidence.splice(60);io.to(p.id).emit('privateEvidence',rec);return rec;}
 const DAY=['MORNING','DISCUSSION','VOTING','ROUND_COMPLETE'];
-function dawnPrints(g){return g.settings.evidence?g.nightPrints||[]:[];} // with clues switched off, the morning shows no footprints
+function footstepClues(g){return g.settings.evidence&&g.settings.footprints;} // off unless the host turns it on
+function dawnPrints(g){return footstepClues(g)?g.nightPrints||[]:[];}
 function knownHistory(g){const h=g.history||[];return g.phase==='NIGHT_RESOLUTION'?h.slice(0,-1):h;} // tonight's result is not told before dawn
 function updateJournal(p,rec){io.to(p.id).emit('privateEvidence',rec);}
 function addTrace(room,t){const g=room.game;(g.traces=g.traces||[]).push({id:`t${g.traces?.length||0}-${g.round}`,round:g.round,...t});}
@@ -108,11 +109,12 @@ function nightSound(room,actor,kind,radius){ // sleepers hear things; they see n
     const d=Math.hypot(p.position.x-actor.position.x,p.position.z-actor.position.z); if(d>radius)continue; const ear=soundSide(p.position,houseYaw(hc,p.house)-Math.PI,actor.position); // the sleeper faces the back wall, as in setLocalSleeping
     io.to(p.id).emit('nightSound',{kind,distance:d<6?4:d<14?10:24,side:ear}); // three steps and four sides only, never the exact place
     if(!room.game.settings.evidence||!p.house||!actorHouse)continue; // adjacent-house role-free journal clue
+    if(kind!=='DOOR'&&(kind!=='RUN'||!footstepClues(room.game)))continue; // walking is heard but never written down
     const nb=adjacentHouses(p.house,hc); // left and right seen from the front door; in bed you face the other way, so they swap
     const side=actorHouse===p.house?'right outside your house':actorHouse===nb.left?`near the neighbor on your right (House ${pad(nb.left)})`:actorHouse===nb.right?`near the neighbor on your left (House ${pad(nb.right)})`:null;
     if(!side)continue;
     const g=room.game,key=`${g.round}:${actorHouse}:${kind}`,near=d<6?2:d<14?1:0,had=p.heard?.[key]; if(had&&had.near>=near)continue;
-    const clue=`${kind==='DOOR'?'A door creaked':kind==='RUN'?'Running steps':'Footsteps'} ${side} during the night.`;
+    const clue=`${kind==='DOOR'?'A door creaked':'Running steps'} ${side} during the night.`;
     if(had){had.near=near;had.rec.clue=clue;updateJournal(p,had.rec);}else (p.heard=p.heard||{})[key]={near,rec:addJournal(room,p,{kind:kind==='DOOR'?'DOOR':'SOUND',source:'heard',clue,place:'From your bed',confidence:near===2?'CLOSE':'DISTANT'})}; }
 }
 // Players who died this match may watch the Mafia turn, but only as one nameless shadow. Nothing about it can point to a person:
@@ -144,8 +146,8 @@ function moveSideEffects(room, player, payload, now){
     nightSound(room,player,payload.sprinting?'RUN':'STEP',radius);
     if(night&&!houseAt(houseCountOf(room),player.position.x,player.position.z))noteStir(g.stirs,id,payload.crouched?'CREEP':payload.sprinting?'RUN':'STEP',player.position,wellSpot(houseCountOf(room)));
   }
-  // Muddy footprints: anyone walking upright at night leaves a trail the village can see at dawn.
-  if(night&&g.settings.infiltration&&payload.moving&&!payload.crouched&&now-(player.lastFootprintAt||0)>(payload.sprinting?700:1100)){
+  // Muddy footprints: only running at night leaves a trail. The Detective sees it that night, the village at dawn if footstep clues are on.
+  if(night&&g.settings.infiltration&&payload.moving&&payload.sprinting&&!payload.crouched&&now-(player.lastFootprintAt||0)>700){
     player.lastFootprintAt=now; g.nightPrints=g.nightPrints||[]; if(g.nightPrints.length<160)g.nightPrints.push({x:Math.round(player.position.x*100)/100,z:Math.round(player.position.z*100)/100,yaw:player.facing??player.yaw??0});
   }
   const movement={id,position:player.position,yaw:player.yaw,facing:player.facing,moving:Boolean(payload.moving),sprinting:Boolean(payload.sprinting),crouched:Boolean(payload.crouched)};
@@ -810,7 +812,7 @@ io.on('connection', socket => {
   });
   socket.on('updateSettings',(payload={})=>{
     const code=socketRoom.get(socket.data.pid),room=rooms.get(code),g=room?.game; if(!room||!g||room.hostId!==socket.data.pid||g.phase!=='LOBBY')return;
-    const s=g.settings; if([0,1,2,3,4,5].includes(payload.mafiaCount))s.mafiaCount=payload.mafiaCount; if(typeof payload.jester==='boolean')s.jester=payload.jester; if(typeof payload.medium==='boolean')s.medium=payload.medium; if(typeof payload.callRoles==='boolean')s.callRoles=payload.callRoles; if(typeof payload.doctorRepeat==='boolean')s.doctorRepeat=payload.doctorRepeat; if(typeof payload.roleReveal==='boolean')s.roleReveal=payload.roleReveal; if(typeof payload.infiltration==='boolean')s.infiltration=payload.infiltration; if(typeof payload.evidence==='boolean')s.evidence=payload.evidence; if(typeof payload.weather==='boolean')s.weather=payload.weather; if(typeof payload.voice==='boolean'){s.voice=payload.voice;if(!s.voice)for(const p of room.players.values())p.voice=null;} if(['classic','expanded'].includes(payload.rolePreset))s.rolePreset=payload.rolePreset;
+    const s=g.settings; if([0,1,2,3,4,5].includes(payload.mafiaCount))s.mafiaCount=payload.mafiaCount; if(typeof payload.jester==='boolean')s.jester=payload.jester; if(typeof payload.medium==='boolean')s.medium=payload.medium; if(typeof payload.callRoles==='boolean')s.callRoles=payload.callRoles; if(typeof payload.doctorRepeat==='boolean')s.doctorRepeat=payload.doctorRepeat; if(typeof payload.roleReveal==='boolean')s.roleReveal=payload.roleReveal; if(typeof payload.infiltration==='boolean')s.infiltration=payload.infiltration; if(typeof payload.evidence==='boolean')s.evidence=payload.evidence; if(typeof payload.footprints==='boolean')s.footprints=payload.footprints; if(typeof payload.weather==='boolean')s.weather=payload.weather; if(typeof payload.voice==='boolean'){s.voice=payload.voice;if(!s.voice)for(const p of room.players.values())p.voice=null;} if(['classic','expanded'].includes(payload.rolePreset))s.rolePreset=payload.rolePreset;
     for(const k of ['gatherSeconds','nightSeconds','returnSeconds','discussionSeconds','votingSeconds'])if(Number.isInteger(payload[k]))s[k]=Math.max(TEST?1:k==='nightSeconds'?30:15,Math.min(120,payload[k]));
     emitGame(room); socket.emit('settingsUpdated',s);
   });
@@ -822,7 +824,7 @@ io.on('connection', socket => {
     const {x,z}=pl.position,here=houseAt(hc,x,z),found=[];
     for(const h of g.dawnDoors||[]){const d=houseLocal(hc,h,0,HOUSE_DEPTH/2),r=Math.hypot(d.x-x,d.z-z);if(r<3&&room.doors[h])found.push({r,key:`door${h}`,kind:'DOOR',place:`Door of house ${pad(h)}`,clue:'This door was already open at dawn. Someone did not close it.'});}
     for(const t of g.traces||[]){const r=Math.hypot(t.x-x,t.z-z);if(r<3&&houseAt(hc,t.x,t.z)===here)found.push({r,key:t.id,kind:t.kind,place:`Inside house ${pad(t.house)}`,clue:t.clue});}
-    let print=null;for(const f of g.nightPrints||[]){const r=Math.hypot(f.x-x,f.z-z);if(r<2.2&&(!print||r<print.r)&&houseAt(hc,f.x,f.z)===here)print={r,f};}
+    let print=null;for(const f of dawnPrints(g)){const r=Math.hypot(f.x-x,f.z-z);if(r<2.2&&(!print||r<print.r)&&houseAt(hc,f.x,f.z)===here)print={r,f};}
     if(print){const f=print.f,home=-(Math.sin(f.yaw)*f.x+Math.cos(f.yaw)*f.z)>0,place=placeOf(room,f.x,f.z);found.push({r:print.r+.8,key:`print${place}${home}`,kind:'FOOTPRINT',place,clue:`Muddy footprints, heading ${home?'toward the square':'away from the square'}.`});}
     const fresh=found.filter(f=>!pl.evidence.some(e=>e.key===f.key&&e.round===g.round)).sort((a,b)=>a.r-b.r).slice(0,4);
     if(!found.length)for(let h=1;h<=hc;h++){const d=houseLocal(hc,h,0,HOUSE_DEPTH/2);if(room.doors[h]&&!g.dawnDoors?.has(h)&&Math.hypot(d.x-x,d.z-z)<3)return no('This door was opened after sunrise.');}

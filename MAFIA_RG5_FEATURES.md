@@ -1,4 +1,4 @@
-# MAFIA RG5: full feature list (v0.22.0)
+# MAFIA RG5: full feature list (v0.22.1)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
@@ -59,9 +59,9 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 ## 5. Evidence
 - **Doors:** all doors are shut at the start of the night. A door the Mafia forgets to close is still open at dawn. This is **never announced**; players must notice it
 - **Tap E** opens fast and loud. **Hold E** opens slowly and silently
-- **Muddy footprints** from anyone who walked upright at night are visible in the morning. Crouching leaves none
+- **Footstep clues** (host option, off by default): anyone who ran at night leaves muddy footprints that everyone sees in the morning, and neighbors get a journal note about the running. Walking and crouching leave none
 - **Journal (N):** Evidence, Votes, Players and Roles tabs. Each clue has a type, place, time, whether it is new, and whether it can still be found. You can share a clue with everyone
-- **R** in the morning inspects open doors, footprints, disturbed beds, windows and lamps from that night. It never names anyone. Traces are gone at the next dusk
+- **R** in the morning inspects open doors, footprints (if footstep clues are on), disturbed beds, windows and lamps from that night. It never names anyone. Traces are gone at the next dusk
 - **Windows and lamps** can be opened, closed and switched
 - Name tags are visible only from about 4 m at dusk and at night
 - Bots close the doors they use at night about 60% of the time
