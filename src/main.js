@@ -325,7 +325,7 @@ function updateDayNight(dt){
  skyTop.lerpColors(NIGHT.top,DAY.top,d);skyLow.lerpColors(NIGHT.bottom,DAY.bottom,d);sky.set(skyTop,skyLow,d,SUN_POS,gloom);
  scene.fog.color.lerpColors(nightVals.fog,DAY.fog,d).lerp(DUSK.fog,dusk*.35);scene.background.copy(scene.fog.color);
  hemi.intensity=nightVals.hemi+(1.75-nightVals.hemi)*d;hemi.color.lerpColors(NIGHT.sky,DAY.sky,d);hemi.groundColor.lerpColors(NIGHT.earth,DAY.earth,d);
- ambientFill.intensity=nightVals.amb+(.35-nightVals.amb)*d;
+ ambientFill.intensity=nightVals.amb+(.5-nightVals.amb)*d;
  moon.intensity=nightVals.moon+(4.4-nightVals.moon)*d+nightVals.flash;moon.color.lerpColors(NIGHT.moon,DAY.sun,d).lerp(DUSK.light,dusk*.7);moon.position.lerpVectors(MOON_POS,SUN_POS,d);
  renderer.toneMappingExposure=1.25-.2*d;
  post.strength=.05+.13*n;
@@ -335,7 +335,7 @@ function updateDayNight(dt){
  for(const l of houseLamps)if(l.glass)l.glass.emissiveIntensity=l.open&&l.house!==inside?lampsOn*n*1.5:0;
 }
 const skyTop=new THREE.Color(),skyLow=new THREE.Color();
-function setWeather(weather){const nextWeather=weather||'CLEAR';if(nextWeather===currentWeather)return;currentWeather=nextWeather;nightVals.flash=0;stormFlashTimer=0;const dark=['BLACKOUT','STORM'].includes(currentWeather);scene.fog.density=currentWeather==='FOG'?.012:currentWeather==='RAIN'?.008:.006;nightVals.fog.set(currentWeather==='FOG'?0x55605f:0x26343a);nightVals.hemi=dark?.8:1.35;nightVals.amb=currentWeather==='BLACKOUT'?.1:dark?.25:.38;nightVals.moon=currentWeather==='BLACKOUT'?.35:dark?.85:1.5;nightVals.dark=dark;for(const s of lampSources){const lampObj=s.house?houseLamps.find(l=>l.light===s):null;s.intensity=currentWeather==='BLACKOUT'||(lampObj&&!lampObj.open)?0:s.userData.baseIntensity;}updateLightPool(true);}
+function setWeather(weather){const nextWeather=weather||'CLEAR';if(nextWeather===currentWeather)return;currentWeather=nextWeather;nightVals.flash=0;stormFlashTimer=0;const dark=['BLACKOUT','STORM'].includes(currentWeather);scene.fog.density=currentWeather==='FOG'?.012:currentWeather==='RAIN'?.008:.006;nightVals.fog.set(currentWeather==='FOG'?0x55605f:0x26343a);nightVals.hemi=dark?.8:1.35;nightVals.amb=currentWeather==='BLACKOUT'?.22:dark?.36:.42;nightVals.moon=currentWeather==='BLACKOUT'?.35:dark?.85:1.5;nightVals.dark=dark;for(const s of lampSources){const lampObj=s.house?houseLamps.find(l=>l.light===s):null;s.intensity=currentWeather==='BLACKOUT'||(lampObj&&!lampObj.open)?0:s.userData.baseIntensity;}updateLightPool(true);}
 function updateWeather(dt){if(currentWeather==='STORM'){stormFlashTimer+=dt;if(stormFlashTimer>12){thunder(audioEnabled?audioContext:null);nightVals.flash=ui.comfort.reduce?.4:4;stormFlashTimer=-.25;}else if(stormFlashTimer>0)nightVals.flash=0;}rain.update(dt,currentWeather,camera.position,houseAt(currentHouseCount,camera.position.x,camera.position.z)>0);if(!ui.comfort.reduce)blowWind(dt);}
 function addEvidence(record){if(record)ui.addEvidence(record);}
 const SEAT_SIGNS={WAVE:'👋',POINT:'👉',RAISE_HAND:'✋',SHRUG:'🤷'};
