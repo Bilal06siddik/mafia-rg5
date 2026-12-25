@@ -21,7 +21,7 @@ const SPAWNS = [
   { x: -4.2, z: 11.5 }, { x: 0, z: 6.5 }, { x: 0, z: 13.5 }
 ] ;
 
-const DEFAULT_SETTINGS = { gatherSeconds:40, roleReveal: true, doctorRepeat: false, infiltration: true, evidence: true, weather: true, nightSeconds: 45, returnSeconds: 50, discussionSeconds: 90, votingSeconds: 30, rolePreset: 'expanded', mafiaCount: 0, jester: false };
+const DEFAULT_SETTINGS = { gatherSeconds:40, roleReveal: true, doctorRepeat: false, infiltration: true, evidence: true, weather: true, nightSeconds: 45, returnSeconds: 50, discussionSeconds: 90, votingSeconds: 30, rolePreset: 'expanded', mafiaCount: 0, jester: false, voice: false };
 const WEATHER_TYPES = ['CLEAR','RAIN','FOG','WIND','STORM','BLACKOUT'];
 const HOUSE_RING = HOUSE.ring, HOUSE_DEPTH = HOUSE.D;
 const TEST = env.NODE_ENV === 'test';          // automated tests only: short timers and fixed roles
@@ -191,7 +191,7 @@ function publicRoom(room, viewerId=null) {
     windows:roomObjects(room,viewerId,'windows'), lamps:roomObjects(room,viewerId,'lamps'), left: g?.left||[],
     players: [...room.players.values()].map(p => { const mask=maskedFor(room,p,viewerId),at=mask||p.position,me=room.players.get(viewerId); return ({
       id: p.id, name: p.name, house: p.house || null, position: night && viewerId && p.id!==viewerId && g.alive.has(viewerId) && Math.hypot(at.x-(me?.position.x||0),at.z-(me?.position.z||0))>16 ? null : { ...at }, yaw: mask ? houseYaw(hc,p.house) : p.yaw, character: p.character || null, spectator: Boolean(p.spectator),
-      isBot: Boolean(p.isBot), ready: p.ready, connected: p.connected, sitting: p.sitting, seatIndex: p.sitting ? p.seatIndex : null, sleeping: mask ? true : Boolean(p.sleeping), gesture: p.gesture || null, body: g?.bodyInBed===p.id && g?.pendingVictim!==p.id, alive: !room.game?.alive || room.game.phase==='LOBBY' ? true : room.game.alive.has(p.id)||room.game.pendingVictim===p.id
+      isBot: Boolean(p.isBot), voice: g?.settings?.voice && p.voice || null, ready: p.ready, connected: p.connected, sitting: p.sitting, seatIndex: p.sitting ? p.seatIndex : null, sleeping: mask ? true : Boolean(p.sleeping), gesture: p.gesture || null, body: g?.bodyInBed===p.id && g?.pendingVictim!==p.id, alive: !room.game?.alive || room.game.phase==='LOBBY' ? true : room.game.alive.has(p.id)||room.game.pendingVictim===p.id
     }); }),
     count: room.players.size
   };
@@ -545,8 +545,8 @@ io.on('connection', socket => {
   // Flood guard: normal play stays far below this.
   // Movement has its own allowance, so a burst of moves after a lag spike can never swallow a vote, a kill or a reconnect.
   const quota = (size, perMs) => { let left = size, last = Date.now(); return () => { const now = Date.now(); left = Math.min(size, left + (now - last) * perMs); last = now; if (left < 1) return false; left -= 1; return true; }; };
-  const moves = quota(120, .06), others = quota(60, .02);
-  socket.use(([event], next) => { if (event === 'playerMove' ? moves() : others()) next(); });
+  const moves = quota(120, .06), voice = quota(400, .05), others = quota(60, .02); // starting a voice chat with 11 others takes many small messages at once
+  socket.use(([event], next) => { if (event === 'playerMove' ? moves() : event === 'voiceSignal' ? voice() : others()) next(); });
   socket.emit('serverReady', { online: true, rooms: rooms.size });
 
   socket.on('resumeSession', (payload = {}, ack = () => {}) => {
@@ -559,7 +559,7 @@ io.on('connection', socket => {
     if (old) { old.data.replaced = true; old.emit('replaced'); setTimeout(() => old.disconnect(true), 50); old.leave(room.code); old.leave(player.id); }
     const back = !player.connected, boss = room.players.get(room.hostId);
     if (boss !== player && !boss?.connected && Date.now() - (boss?.awaySince || 0) > HOST_GRACE_MS) room.hostId = player.id; // never leave the room with an absent host, but give them a moment to return
-    socket.data.pid = player.id; player.socketId = socket.id; player.connected = true; player.disconnectTimer = null; player.lastMoveAt = 0; player.lastPositionAt = Date.now();
+    socket.data.pid = player.id; player.socketId = socket.id; player.connected = true; player.voice = null; player.disconnectTimer = null; player.lastMoveAt = 0; player.lastPositionAt = Date.now();
     socketRoom.set(player.id, room.code); socket.join([room.code, player.id]);
     ack({ ok: true, selfId: player.id, room: publicRoom(room, player.id) });
     const g = room.game, hc = houseCountOf(room);
@@ -763,7 +763,7 @@ io.on('connection', socket => {
   });
   socket.on('updateSettings',(payload={})=>{
     const code=socketRoom.get(socket.data.pid),room=rooms.get(code),g=room?.game; if(!room||!g||room.hostId!==socket.data.pid||g.phase!=='LOBBY')return;
-    const s=g.settings; if([0,1,2,3,4,5].includes(payload.mafiaCount))s.mafiaCount=payload.mafiaCount; if(typeof payload.jester==='boolean')s.jester=payload.jester; if(typeof payload.doctorRepeat==='boolean')s.doctorRepeat=payload.doctorRepeat; if(typeof payload.roleReveal==='boolean')s.roleReveal=payload.roleReveal; if(typeof payload.infiltration==='boolean')s.infiltration=payload.infiltration; if(typeof payload.evidence==='boolean')s.evidence=payload.evidence; if(typeof payload.weather==='boolean')s.weather=payload.weather; if(['classic','expanded'].includes(payload.rolePreset))s.rolePreset=payload.rolePreset;
+    const s=g.settings; if([0,1,2,3,4,5].includes(payload.mafiaCount))s.mafiaCount=payload.mafiaCount; if(typeof payload.jester==='boolean')s.jester=payload.jester; if(typeof payload.doctorRepeat==='boolean')s.doctorRepeat=payload.doctorRepeat; if(typeof payload.roleReveal==='boolean')s.roleReveal=payload.roleReveal; if(typeof payload.infiltration==='boolean')s.infiltration=payload.infiltration; if(typeof payload.evidence==='boolean')s.evidence=payload.evidence; if(typeof payload.weather==='boolean')s.weather=payload.weather; if(typeof payload.voice==='boolean'){s.voice=payload.voice;if(!s.voice)for(const p of room.players.values())p.voice=null;} if(['classic','expanded'].includes(payload.rolePreset))s.rolePreset=payload.rolePreset;
     for(const k of ['gatherSeconds','nightSeconds','returnSeconds','discussionSeconds','votingSeconds'])if(Number.isInteger(payload[k]))s[k]=Math.max(TEST?1:k==='nightSeconds'?30:15,Math.min(120,payload[k]));
     emitGame(room); socket.emit('settingsUpdated',s);
   });
@@ -803,6 +803,15 @@ io.on('connection', socket => {
     const msg={id:`c${now.toString(36)}${Math.random().toString(36).slice(2,5)}`,from:pl.name,fromId:pl.id,text,at:now};
     (room.chat=room.chat||[]).push(msg); if(room.chat.length>50)room.chat.shift();
     io.to(code).emit('chatMessage',msg);
+  });
+  // Voice chat runs directly between the players (src/voice.js). The server says who takes part and passes on what two of them need to connect.
+  socket.on('voiceState',(payload={})=>{
+    const room=rooms.get(socketRoom.get(socket.data.pid)),pl=room?.players.get(socket.data.pid); if(!pl||!room.game.settings.voice||typeof payload.key!=='string'||!/^[\w-]{8,64}$/.test(payload.key)||!['none','muted','on'].includes(payload.mic))return;
+    if(pl.voice?.key===payload.key&&pl.voice.mic===payload.mic)return; pl.voice={key:payload.key,mic:payload.mic}; emitRoom(room);
+  });
+  socket.on('voiceSignal',(payload={})=>{
+    const room=rooms.get(socketRoom.get(socket.data.pid)),pl=room?.players.get(socket.data.pid),to=room?.players.get(payload.to); if(!pl?.voice||!to?.voice||to===pl||typeof payload.data!=='string'||payload.data.length>20000)return;
+    io.to(to.id).emit('voiceSignal',{from:pl.id,data:payload.data});
   });
   socket.on('setCharacter',(name)=>{const room=rooms.get(socketRoom.get(socket.data.pid)),pl=room?.players.get(socket.data.pid);if(!pl||room.game.phase!=='LOBBY'||!CHARACTERS.includes(name))return;pl.character=name;emitRoom(room);});
 
@@ -848,7 +857,7 @@ io.on('connection', socket => {
     if (socket.data.replaced) return;
     const pid = socket.data.pid, room = rooms.get(socketRoom.get(pid)), player = room?.players.get(pid);
     if (!room || !player || player.socketId !== socket.id) return;
-    player.connected = false; player.moving = false; player.awaySince = Date.now();
+    player.connected = false; player.voice = null; player.moving = false; player.awaySince = Date.now();
     // Submitted choices stay valid. A missing choice counts as skipped when its timer ends.
     holdSeat(room, player);
     if (room.hostId === pid) player.hostTimer = setTimeout(() => { if (!player.connected && room.hostId === pid) passHost(room); }, HOST_GRACE_MS);
