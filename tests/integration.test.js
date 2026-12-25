@@ -196,8 +196,8 @@ test('R. Host drops for a moment: nobody else becomes host or gets the seat alon
   const me = new Client(m.srv.port, 'P0'); await me.ready; const r = await me.ask('resumeSession', { resumeToken: m.cs[0].token }); assert.ok(r.ok); assert.equal(r.room.hostId, m.cs[0].id); me.s.close(); spy.s.close(); m.close();
 });
 test('S. Doctor, Detective and Bodyguard walk freely at night, leave doors open and make noise; holding E keeps a door silent', async () => {
-  const roles = ['MAFIA', 'DOCTOR', 'DETECTIVE', 'BODYGUARD', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN'], m = await match(roles, { infiltration: true, nightSeconds: 4, rolePreset: 'expanded' }, { QA_NO_SPEEDCHECK: '1' }), n = 8, walkers = { DOCTOR: 1, DETECTIVE: 2, BODYGUARD: 3 }, spot = {};
-  await m.night({}, async (r) => { const c = m.cs[walkers[r]]; if (!c) return; const h = c.home.house, go = async (x, z) => { c.s.emit('playerMove', { position: { ...toWorld(h, n, x, z), y: 0 }, moving: true }); await wait(120); };
+  const roles = ['MAFIA', 'DOCTOR', 'DETECTIVE', 'BODYGUARD', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN'], m = await match(roles, { infiltration: true, footprints: true, nightSeconds: 4, rolePreset: 'expanded' }, { QA_NO_SPEEDCHECK: '1' }), n = 8, walkers = { DOCTOR: 1, DETECTIVE: 2, BODYGUARD: 3 }, spot = {};
+  await m.night({}, async (r) => { const c = m.cs[walkers[r]]; if (!c) return; const h = c.home.house, go = async (x, z) => { c.s.emit('playerMove', { position: { ...toWorld(h, n, x, z), y: 0 }, moving: true, sprinting: true }); await wait(120); };
     const doors = () => m.cs.flatMap((x) => x.got('nightSound').filter((s) => s.kind === 'DOOR')).length, before = doors(); await go(0, 1.5); c.s.emit('doorState', { house: h, open: true, quiet: true }); await wait(60); assert.equal(doors(), before, `${r}: holding E is silent`);
     c.s.emit('doorState', { house: h, open: false }); await wait(60); assert.ok(doors() > before, `${r}: a normal door is heard`); c.s.emit('doorState', { house: h, open: true }); for (const z of [3, 4.5, 6, 7.5]) await go(0, z); assert.equal(c.got('positionCorrection').length, 0, `${r} was held back`); spot[r] = h; });
   assert.equal(Object.keys(spot).length, 3); const view = m.cs[5]; await view.until((c) => c.room.game.phase === 'MORNING' && c.got('dawnClues').length); for (const h of Object.values(spot)) assert.equal(view.room.doors[h], true, 'the door is still open at dawn');
@@ -211,7 +211,7 @@ test('T. When a suspect leaves during the vote, their voters may choose again', 
 test('U. Hidden night turns, Doctor porch visit, Detective-last 3D trails, and adjacent-house clues', async () => {
   const m = await match(['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN'], { infiltration: true, nightSeconds: 6, returnSeconds: 1, gatherSeconds: 1 }, { QA_NO_SPEEDCHECK: '1' });
   const [maf, doc, det] = m.cs, victim = m.cs[3], n = 6, order = [];
-  const moveTo = (c, h, x, z) => c.s.emit('playerMove', { position: { ...toWorld(h, n, x, z), y: 0 }, moving: true });
+  const moveTo = (c, h, x, z) => c.s.emit('playerMove', { position: { ...toWorld(h, n, x, z), y: 0 }, moving: true, sprinting: true });
   await m.night({}, async (role) => {
     order.push(role);
     for (const c of m.cs) if (c.role !== role) assert.equal(c.st.nightTurn, null, `${c.name} should not know ${role} is awake`);
@@ -310,13 +310,27 @@ test('Narrator calls: everyone hears whose turn it is, dead roles are still call
 
 test('Agent finds: no clues means no footprints, far doors stay private, late spectators see footprints, one tab per player', async () => {
   // one browser key, one seat
-  const m = await match(six, { infiltration: true, nightSeconds: 4, gatherSeconds: 3 }, { QA_NO_SPEEDCHECK: '1' }), n = 6, twin = new Client(m.srv.port, 'Twin'); await twin.ready;
+  const m = await match(six, { infiltration: true, footprints: true, nightSeconds: 4, gatherSeconds: 3 }, { QA_NO_SPEEDCHECK: '1' }), n = 6, twin = new Client(m.srv.port, 'Twin'); await twin.ready;
   const no = await twin.ask('joinRoom', { name: 'Twin', code: m.code, resumeToken: m.cs[3].token }); assert.equal(no.ok, false); assert.match(no.error, /another tab/); assert.equal((await twin.ask('createRoom', { name: 'Twin', resumeToken: m.cs[3].token })).ok, false);
-  const maf = m.cs[six.indexOf('MAFIA')], doc = m.cs[six.indexOf('DOCTOR')], det = m.cs[six.indexOf('DETECTIVE')], out = (c, house) => { for (let i = 0; i < 2; i++) { const p = toWorld(house, n, 0, HOUSE.D / 2 + 4 + i); c.s.emit('playerMove', { position: { x: p.x, y: 0, z: p.z }, yaw: 0, facing: 0, moving: true }); } };
+  const maf = m.cs[six.indexOf('MAFIA')], doc = m.cs[six.indexOf('DOCTOR')], det = m.cs[six.indexOf('DETECTIVE')], out = (c, house) => { for (let i = 0; i < 2; i++) { const p = toWorld(house, n, 0, HOUSE.D / 2 + 4 + i); c.s.emit('playerMove', { position: { x: p.x, y: 0, z: p.z }, yaw: 0, facing: 0, moving: true, sprinting: true }); } };
   await m.night({}, async (role) => { if (role === 'MAFIA') { out(maf, maf.home.house); await wait(60); } if (role === 'DOCTOR') { const before = doc.got('doorState').length; for (let h = 1; h <= n; h++) if (h !== doc.home.house) doc.s.emit('doorState', { house: h, open: true }); await wait(80); assert.ok(doc.got('doorState').length - before <= 2, 'far doors are not told'); } });
   await det.until((c) => c.got('dawnClues').length); assert.ok(det.got('dawnClues').at(-1).footprints.length > 0); const late = new Client(m.srv.port, 'Late'); await late.ready; assert.ok((await late.ask('joinRoom', { name: 'Late', code: m.code, resumeToken: late.token })).spectator); await late.until((c) => c.got('dawnClues').length); late.s.close(); twin.s.close(); m.close();
-  const off = await match(six, { infiltration: true, evidence: false, nightSeconds: 4 }, { QA_NO_SPEEDCHECK: '1' }), walker = off.cs[six.indexOf('MAFIA')]; await off.night({}, async (role) => { if (role === 'MAFIA') { out(walker, walker.home.house); await wait(60); } });
+  const off = await match(six, { infiltration: true, footprints: true, evidence: false, nightSeconds: 4 }, { QA_NO_SPEEDCHECK: '1' }), walker = off.cs[six.indexOf('MAFIA')]; await off.night({}, async (role) => { if (role === 'MAFIA') { out(walker, walker.home.house); await wait(60); } });
   await off.cs[3].until((c) => c.got('dawnClues').length); assert.deepEqual(off.cs[3].got('dawnClues').at(-1).footprints, [], 'clues are off'); off.close();
+});
+
+test('Footstep clues: off by default, and when on only running leaves them', async () => {
+  const play = async (settings, sprinting) => {
+    const m = await match(six, { infiltration: true, nightSeconds: 4, ...settings }, { QA_NO_SPEEDCHECK: '1' }), maf = m.cs[six.indexOf('MAFIA')], det = m.cs[six.indexOf('DETECTIVE')];
+    await m.night({}, async (role) => { if (role !== 'MAFIA') return; const h = maf.home.house; for (const z of [4, 5]) { const p = toWorld(h, 6, 0, HOUSE.D / 2 + z); maf.s.emit('playerMove', { position: { x: p.x, y: 0, z: p.z }, yaw: 0, facing: 0, moving: true, sprinting }); } await wait(80); });
+    await det.until((c) => c.got('dawnClues').length);
+    const out = { dawn: det.got('dawnClues').at(-1).footprints.length, trail: det.got('detectiveTrails')[0].footprints.length, notes: m.cs.flatMap((c) => [...c.journal.values()]).filter((e) => /steps/i.test(e.clue)).length, heard: m.cs.flatMap((c) => c.got('nightSound')).length };
+    m.close(); return out;
+  };
+  const [byDefault, walked, ran] = await Promise.all([play({}, true), play({ footprints: true }, false), play({ footprints: true }, true)]);
+  assert.equal(byDefault.dawn, 0, 'off by default'); assert.equal(byDefault.notes, 0, 'no footstep notes by default'); assert.ok(byDefault.trail > 0, 'the Detective still sees where somebody ran'); assert.ok(byDefault.heard > 0, 'sleepers still hear steps');
+  assert.equal(walked.dawn, 0, 'walking leaves no prints'); assert.equal(walked.trail, 0, 'walking leaves no trail'); assert.equal(walked.notes, 0, 'walking leaves no notes'); assert.ok(walked.heard > 0);
+  assert.ok(ran.dawn > 0, 'running leaves prints'); assert.ok(ran.trail > 0); assert.ok(ran.notes > 0, 'running is noted');
 });
 
 test('Agent finds: in the lobby a new house never lands on somebody', async () => {
