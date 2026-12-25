@@ -4,10 +4,9 @@
 // Either people carry those two texts themselves, or a room code does it for them through public relays (see "Room codes").
 import { WebSocket as WebSocketTransport } from 'engine.io-client';
 import { meet } from './relay.js';
+import { RTC } from '../shared/ice.js';
 import { cleanCode, packText, sameGame, unpackText } from '../shared/invite.js';
 
-// These only tell a computer its own public address. The game never passes through them.
-const RTC = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:global.stun.twilio.com:3478'] }] };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Waits until this computer's addresses are in the description, so that one text holds everything. */

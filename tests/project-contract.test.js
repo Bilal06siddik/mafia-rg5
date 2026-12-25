@@ -10,7 +10,7 @@ const client = readFileSync(resolve(root, 'src/main.js'), 'utf8');
 const html = readFileSync(resolve(root, 'index.html'), 'utf8');
 
 test('server and client JavaScript parse successfully', () => {
-  for (const file of ['server.js', 'server/game.js', 'server/worker-io.js', 'src/main.js', 'src/desktop.js', 'src/p2p.js', 'src/relay.js', 'src/window.js', 'src/host.worker.js']) {
+  for (const file of ['server.js', 'server/game.js', 'server/worker-io.js', 'src/main.js', 'src/desktop.js', 'src/p2p.js', 'src/relay.js', 'src/voice.js', 'src/window.js', 'src/host.worker.js']) {
     const result = spawnSync(process.execPath, ['--check', resolve(root, file)], { encoding: 'utf8' });
     assert.equal(result.status, 0, `${file}: ${result.stderr}`);
   }
@@ -45,9 +45,10 @@ test('phases 4–8 systems have server/client event paths', () => {
   }
 });
 
-test('no in-game voice stack is present', () => {
-  const all = `${server}\n${client}\n${html}`;
-  assert.doesNotMatch(all, /getUserMedia|RTCPeerConnection|LiveKit|mediasoup|push-to-talk|microphone/i);
+test('voice chat is a lobby option that starts switched off, and sound never passes through the server', () => {
+  assert.match(server, /DEFAULT_SETTINGS = \{[^}]*voice: false/);
+  assert.match(html, /<input id="settingVoice" type="checkbox"> /);
+  assert.doesNotMatch(server, /getUserMedia|RTCPeerConnection|LiveKit|mediasoup/i);
 });
 
 test('all literal client DOM selectors resolve to unique HTML IDs', () => {
@@ -70,10 +71,10 @@ test('public door/window state does not disclose the interacting player id', () 
   assert.match(server, /socket\.to\(code\)\.emit\('worldObjectState',\{kind:payload\.kind,house:payload\.house,side:payload\.side,open:payload\.open\}\)/);
 });
 
-test('house assignments are private; only walking night roles receive the target-to-house map', () => {
+test('house owners are public; only walking night roles receive the target list', () => {
   const publicRoom = server.match(/function publicRoom\(room, viewerId=null\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
   assert.ok(publicRoom.length > 0);
-  assert.doesNotMatch(publicRoom, /house\s*:\s*p\.house/);
+  assert.match(publicRoom, /house\s*:\s*p\.house/);
   assert.match(server, /targetHomes=\['MAFIA','DOCTOR','BODYGUARD'\]\.includes\(role\)/);
   assert.match(server, /io\.to\(playerId\)\.emit\('privateRole'/);
 });
@@ -118,8 +119,9 @@ test('every character model has the full skeleton and valid weights, and the sha
   }
 });
 
-test('Names over the houses show only while walking to a target, with the same key as the list', () => {
+test('Every house always shows its owner; targets on a night walk get the same key as the list', () => {
   assert.match(client, /const on=isHunting\(\)&&!cine;for\(const l of huntLabels\)/);
   assert.match(client, /addHuntLabel\(p\.id,p\.name,b\)/);
+  assert.match(client, /const on=started&&!cine&&!isSleeping&&Boolean\(latestGameState\)&&latestGameState\.phase!=='LOBBY';\n for\(const l of houseLabels\)/);
   assert.doesNotMatch(client, /textContent:`House \$\{/);
 });

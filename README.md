@@ -1,6 +1,6 @@
 # MAFIA RG5
 
-A 3D multiplayer Mafia game that runs in the browser (Three.js + Socket.IO). 6 to 12 players, with bots for empty seats. Talk to your friends on Discord or any call.
+A 3D multiplayer Mafia game that runs in the browser (Three.js + Socket.IO). 6 to 12 players, with bots for empty seats. Talk with the built-in voice chat, or on any call.
 
 ## Play (Windows)
 1. Install Node.js 22 LTS from nodejs.org (once).
@@ -15,7 +15,7 @@ npm run play     # builds the game and serves everything on port 3001
 ## Desktop app (Windows and macOS)
 The same game in its own window. There is no server: the match runs in the host's app, and friends connect to it directly.
 
-- **Get it:** on GitHub, open **Actions > Desktop app**, choose the latest run and download `Mafia-RG5-Windows` or `Mafia-RG5-Mac`.
+- **Get it:** open [the latest release](https://github.com/Bilal06siddik/mafia-rg5/releases/latest) and download `Mafia-RG5-Windows.exe` or `Mafia-RG5-Mac.dmg`. It updates itself after that.
 - **First start:** the app is not signed with a paid certificate, so the system warns once. Windows: **More info > Run anyway**. macOS: open it once, then **System Settings > Privacy & Security > Open Anyway**.
 - **Host:** create a game and send the room code. The match ends when the host closes the app.
 - **Join with the code:** type it and press Join. Public relays introduce the two computers (they see only encrypted text), then the game runs directly between them.
@@ -31,6 +31,15 @@ Only the host needs the files. Friends open a link in Chrome or Edge.
 - **On a server or VPS:** `npm install && npm run build && npm start`. Set `PORT` to change the port.
 
 Create a room, send the 6-character code, add bots if you are fewer than 6, and start.
+
+## Voice chat
+Off by default. The host turns it on in the lobby: **Change rules > Voice chat**. Then everyone hears everyone, and each player presses **M** (or the microphone button) once to allow their microphone, and again to mute.
+
+- **The game does the silencing:** you are silent once you lie down to sleep, everyone is silent at night, and dead players only listen until the results.
+- **One loud friend:** click the microphone sign next to a name in the lobby or at the table to stop hearing that player. Volume and microphone are in Settings.
+- **Use headphones** if you can, so your microphone does not pick up the others.
+- **In a browser** the microphone needs an `https` link or `localhost`. On a plain `http://192.168…` address people can only listen; the desktop app has no such limit.
+- **Good to know:** sound goes directly between the players, so all players in the room can see each other's internet address. If a network blocks that, a warning sign shows next to the name.
 
 ## Settings on the server (environment variables)
 | Name | Default | Meaning |
@@ -60,6 +69,7 @@ npm run balance    # win rates of thousands of bot matches
 | `server/rules.js` | Pure rules: roles, night result, votes, victory |
 | `server/botbrain.js` | How bots decide |
 | `shared/world.js` | House, wall, door and furniture geometry, used by both sides |
+| `shared/dreams.js`, `src/dreams.js` | Dream mini-games: the rules, and drawing them |
 | `src/main.js`, `src/ui.js`, `src/audio.js` | 3D game, panels, sound |
 
 Rules and features: `MAFIA_RG5_FEATURES.md`. Audit: `AUDIT_REPORT.md`. Tests: `TEST_REPORT.md`. Art credits: `CREDITS.md`.

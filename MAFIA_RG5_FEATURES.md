@@ -1,11 +1,11 @@
-# MAFIA RG5: full feature list (v0.19.0)
+# MAFIA RG5: full feature list (v0.20.0)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
 ---
 
 ## 1. What it is
-A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends join with a room code and talk on Discord. Players physically walk, open doors, sleep, sneak and sit, and what they leave behind becomes evidence.
+A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends join with a room code and talk in the game's voice chat or on Discord. Players physically walk, open doors, sleep, sneak and sit, and what they leave behind becomes evidence.
 
 - 6 to 12 players; bots can fill empty seats
 - Tech: Three.js (client), Node.js + Socket.IO (server), Vite
@@ -32,7 +32,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 |---|---|---|
 | Mafia | Mafia | Leaves home at night, enters a house, presses E at the bed to kill, then must return to their own bed. Knows teammates |
 | Doctor | Village | Protects one living player per night, self included |
-| Detective | Village | Checks one player and privately learns Mafia / not Mafia |
+| Detective | Village | Checks one player and privately learns Mafia / not Mafia. May then go outside to follow the night's glowing trails |
 | Civilian | Village | No ability |
 | Bodyguard | Village | Protects one other player. Expanded preset, 8+ players |
 | Jester | Solo | Wins alone by being voted out; loses if killed at night. Host option, off by default, replaces one Civilian at any player count |
@@ -44,9 +44,11 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 - When every holder of a role is dead, that role still gets a fake turn of random length with the normal countdown, so nobody can tell
 
 ## 4. Night details
-- During the Mafia, Doctor and Bodyguard turns, every possible target's name floats over their house (seen through walls, only by the player whose turn it is), with the same number as in the list. The list shows how far each house is
+- During the Mafia, Doctor and Bodyguard turns, the name over each possible target's house also shows that player's number key from the list (only to the player whose turn it is). The list shows how far each house is
 - The Mafia picks a name (number keys or click) and that player's house lights up, only on their screen, with a marker and distance. Victims are visible asleep in bed
 - Sleeping players see closed eyelids and only hear the world. Each sound has a rough distance and a side: left, right, behind or in front
+- **Dreams:** Space starts a 20 second mini-game in bed: catch falling stars, outrun a shadow, or fly through moon rings. A different one comes first each night. Every sleeper gets them, whatever their role, so talking about dreams gives no role away. Waking up for your turn ends the dream, and you can start it again afterwards
+- Winning the first finished dream of the night gives one vague, true clue in the morning, such as "someone crept past the well". It never tells a name, a house number or a time, and never shows your own steps. Later dreams that night are just for fun
 - They hear footsteps, running and doors depending on distance; rain, storm and wind make footsteps harder to hear
 - Waking up: eyelids flutter, you sit up, then stand. The Mafia also looks around the room
 - Being killed: you face the wall, hear steps, take the hit, and become a spectator
@@ -78,7 +80,8 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 - Round meeting table with 12 chairs, noticeboard, well, street lamps, barrels, crates, forest
 - Day/night cycle with sun, moon, stars and glowing lamps
 - Weather chosen at random each night: clear, rain, fog, wind, storm, blackout (optional)
-- Your own house shows your name (only you see it), and a marker with distance leads you home and to the table
+- Every house shows its owner's name and house number to everyone for the whole match, from any distance and through walls. The names of eliminated players are faded
+- Your own house also has your name on the plaque by the door (only you see that), and a marker with distance leads you home and to the table
 
 ## 8. Characters and emotes
 - 5 rigged 3D characters to choose from in the lobby: Guard, Woodsman, Scholar, Traveler, Stranger. The choice is remembered and has no link to roles
@@ -125,7 +128,7 @@ Spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 - End match, back to lobby (host only, for everyone, asks twice)
 - Leave game (asks twice)
 - Host controls: start match, skip timer, bots, settings
-- Settings, also on the title screen and in the lobby: graphics low / medium / high, shadows, narrator voice, mouse speed, field of view, five volume sliders, subtitles off / normal / large, reduce motion. All are remembered
+- Settings, also on the title screen and in the lobby: graphics low / medium / high, shadows, narrator voice, mouse speed, field of view, six volume sliders, microphone, subtitles off / normal / large, reduce motion. All are remembered
 
 **In-game screen:** phase title with countdown, role badge, location, interaction prompt, house/table marker, action panel only when you must choose something, list of living players during the meeting, and who voted for whom after each vote.
 
@@ -148,7 +151,7 @@ Spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 **Bots:** walk home, sleep, use night roles, sneak and kill, walk to the table, vote, dance in the lobby and when they win. They remember who lives where, doors open at dawn, shared clues and votes, and decide from that with some randomness. They never receive secret roles.
 
 ## 12. Decided, please do not suggest
-- No built-in voice chat (players use Discord)
+- Voice chat is off until the host turns it on. Two players whose networks block direct connections cannot hear each other
 - No hiding places, secret passages or hidden rooms
 - No town hall building
 - The narrator must not give away clues
