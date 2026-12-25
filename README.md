@@ -83,4 +83,4 @@ node tools/look.mjs <path of Chrome>  # after npm run build: pictures of every t
 
 **New version of the app itself:** only after a change in `src-tauri/`. Also set `version` in `src-tauri/tauri.conf.json` to the same number. GitHub then builds both installers, which takes much longer.
 
-Rules and features: `MAFIA_RG5_FEATURES.md`. Audit: `AUDIT_REPORT.md`. Tests: `TEST_REPORT.md`. Art credits: `CREDITS.md`.
+All changes by version: `changes/`. Rules and features: `MAFIA_RG5_FEATURES.md`. Audit: `AUDIT_REPORT.md`. Tests: `TEST_REPORT.md`. Art credits: `CREDITS.md`.
