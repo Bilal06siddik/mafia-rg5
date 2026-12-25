@@ -2,7 +2,7 @@
 // short texts needed to set it up (voiceSignal). Who may be heard is decided by the match (shared/voice.js), not by the players.
 import { RTC } from '../shared/ice.js';
 import { silentReason } from '../shared/voice.js';
-import { volume } from './audio.js';
+import { duck, volume } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const store = { get(k) { try { return localStorage.getItem('rg5.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('rg5.' + k, v); } catch { /* private mode */ } } };
@@ -96,6 +96,7 @@ const talkingUntil = new Map();
 function hear(now) {
   const loud = (id, level) => { if (level > LOUD) talkingUntil.set(id, now + 300); };
   loud(selfId, ownLevel()); for (const [id, p] of peers) if (p.live && !p.audio.muted) loud(id, p.receiver?.getSynchronizationSources?.()[0]?.audioLevel || 0);
+  duck([...peers.keys()].some(isTalking));
 }
 const isTalking = (id) => (talkingUntil.get(id) || 0) > performance.now() && !silentReason(state, id);
 function markOf(id) {
@@ -118,7 +119,7 @@ function draw() {
   const box = $('talking'); if (box.dataset.names !== names.join('\n')) { box.dataset.names = names.join('\n'); box.replaceChildren(...names.map((n) => { const e = document.createElement('span'); e.textContent = `🎤 ${n}`; return e; })); }
 }
 function tick() {
-  if (!inVoice()) return; const now = performance.now();
+  if (!inVoice()) { duck(false); return; } const now = performance.now();
   for (const p of peers.values()) if (p.caller && now > p.retryAt) call(p);
   hear(now); draw();
 }

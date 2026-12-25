@@ -71,7 +71,8 @@ npm run balance    # win rates of thousands of bot matches
 | `server/botbrain.js` | How bots decide |
 | `shared/world.js` | House, wall, door and furniture geometry, used by both sides |
 | `shared/dreams.js`, `src/dreams.js` | Dream mini-games: the rules, and drawing them |
-| `src/main.js`, `src/ui.js`, `src/audio.js` | 3D game, panels, sound |
+| `src/main.js`, `src/ui.js` | 3D game, panels |
+| `src/sounds.js`, `src/ambience.js`, `src/audio.js` | Sound effects, wind and weather, volume. The recordings are in `public/sounds` |
 
 **New version of the game:** raise `version` in `package.json` and get it into `main`. GitHub publishes it in a few minutes, and installed apps fetch it at the next start (or within 15 minutes while open). Friends need the same first two numbers to play together.
 
