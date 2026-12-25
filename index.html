@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#1d2233" />
+  <link rel="icon" href="data:,">
   <title>Mafia RG5</title>
 </head>
 <body>
@@ -35,12 +36,13 @@
       <div id="botControls" class="bot-controls hidden"><button id="fillBotsBtn" class="secondary-btn">Fill with bots</button><button id="addBotBtn" class="secondary-btn">Add bot</button><button id="removeBotBtn" class="secondary-btn">Remove bot</button></div>
       </div><div class="lobby-col">
       <div class="lobby-list-head"><h3>Your character</h3></div>
-      <div id="characterPicker" class="character-picker"></div>
+      <div id="characterPicker" class="look-card"></div>
       <div class="lobby-list-head"><h3>Game rules</h3></div>
       <div id="lobbySummary" class="lobby-summary" aria-label="Room settings"></div>
       <details id="hostSettings" class="host-settings hidden"><summary>Change rules</summary><div class="settings-grid">
         <label><input id="settingVoice" type="checkbox"> Voice chat</label>
         <label><input id="settingRoleReveal" type="checkbox" checked> Reveal roles after match</label>
+        <label><input id="settingCallRoles" type="checkbox" checked> Narrator calls each role (“Doctor, wake up”)</label>
         <label><input id="settingInfiltration" type="checkbox" checked> Physical night walks &amp; 3D trails</label>
         <label><input id="settingEvidence" type="checkbox" checked> Clues</label>
         <label><input id="settingWeather" type="checkbox" checked> Changing weather</label>
@@ -99,6 +101,7 @@
       <div id="ghostWhisper"><h3>Whisper to the Medium</h3><form id="ghostForm" class="chat-form"><input id="ghostText" aria-label="Whisper" autocomplete="off"/><button id="ghostSend" type="submit" class="secondary-btn">Send</button></form><p id="ghostWhisperNote" aria-live="polite"></p></div></div></aside>
     <div id="seatAsk" class="seat-ask hidden" role="alertdialog"></div>
     <section id="resultsPanel" class="modal hidden"><div class="modal-card results-card"><div id="resultsBody"></div><div class="exit-row"><button id="resultsLobbyBtn" class="primary-btn">Back to lobby</button><span id="resultsWait">The host can take everyone back to the lobby.</span><button id="resultsClose" class="secondary-btn">Close</button></div></div></section>
+    <section id="closetPanel" class="modal hidden" role="dialog" aria-label="Change your look"></section>
     <section id="tutorialPanel" class="modal hidden"><div class="modal-card tut-card"><small id="tutCount"></small><h2 id="tutTitle"></h2><p id="tutText"></p><div class="exit-row"><button id="tutBack" class="secondary-btn">Back</button><button id="tutSkip" class="secondary-btn">Skip</button><button id="tutNext" class="primary-btn">Next</button></div></div></section><div id="toast" class="toast"></div>
     <div id="sleepVeil" class="sleep-veil hidden"><canvas id="dreamCanvas" aria-hidden="true"></canvas><div class="dream-head"><h2 id="dreamName"></h2><p id="dreamHow"></p><div class="dream-time"><i id="dreamTime"></i></div><b id="dreamScore"></b></div><strong>You are asleep</strong><span id="sleepVeilText">Eyes closed…</span><em id="sleepTimer"></em><b id="sleepHeard" aria-live="polite"></b><p id="dreamNote" aria-live="polite"></p><p id="dreamAsk" class="hidden"><kbd>Space</kbd><span id="dreamAskText"></span></p><small>You face the back wall, so the village is behind you. Headphones help you hear where a sound comes from.</small></div>
     <div id="loading" class="loading"><div class="logo">MAFIA <span>RG5</span></div><span>Loading…</span><div class="loader-track"><i></i></div></div>

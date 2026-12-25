@@ -1,20 +1,22 @@
-# Test report (v0.17.2)
+# Test report (v0.22.0)
 
 ## What was tested
 | Kind | What | Result |
 |---|---|---|
-| Unit | Night result, Mafia picks, votes, victory, role counts, geometry, bot limits (14 tests) | Pass |
-| Contract | Source and page checks kept from earlier versions (12 tests) | Pass |
-| Full matches | 20 scenarios with a real server process and 6 to 8 real network clients (below) | Pass |
-| Movement check | About 1.7 million random steps the browser allows, half of them around open and closed doors, compared with the server's wall check | None refused, no spot without a way out |
+| Automated tests | `npm test`: 92 tests. Rules, page and code checks, full-match scenarios with a real server and real network clients, and the wardrobe, house and prop files | Pass |
 | Multiplayer smoke | Seats, doors, movement between two clients (15 checks) | Pass |
-| Simulated lag | `tests/lag.mjs`: 140 to 260 ms delay with stalls up to 0.75 s, 3 runs; plus a speed hack | No false corrections, hack stopped |
-| Browser | A full match to the results screen; a Mafia turn (kill, walk home, sleep, inspect); two browsers in one room, where one leaves and gets the seat back with the host's approval; menu at four screen sizes | Pass, no page errors |
-| Package | Clean install from the zip, build, one-port start and all 47 tests, run from the unpacked zip | Pass |
-| AI play-testers | Five testers on v0.15.2: about 220 full matches, about 130 disconnect matches, a cheating player, two browser playthroughs | Confirmed bugs fixed in v0.15.3 |
-| Dependencies | `npm audit` | 0 known vulnerabilities |
+| Browser, full rounds | Three rounds with two browsers and five bots, ending with the vote (as Civilian, Mafia and Detective; the last one on the final merged version) | Pass, no page errors |
+| Looks in the browser | Wardrobe tabs, colours, wearing a mix; the other browser sees the same look; kept after a page reload | Pass |
+| Many changes | One player changes clothes 75 times in a room | Right look at the end, nothing left behind |
+| Hand signs and dances | Seven, seen from the other browser | Pass |
+| By eye | Every head, hat, outfit and accessory; the 20 new looks standing, running, sitting and asleep; 27 random mixes while walking, crouching, sitting and dancing; ten houses from front and back; five interiors | Problems found were fixed |
+| Drawing cost, 12 players | Compared with v0.18.0: 6 to 40% fewer draw calls, 24 to 44% more triangles | Not measured on a real graphics card |
 
-## The 20 scenarios (`tests/integration.test.js`)
+Ten AI testers each attacked one part of v0.22.0 (night, cheating, wardrobe, votes, connections, village, clues, browser matches, bots, ghosts and settings). The bots tester finished 93 matches. What they found is fixed and listed in `changes/CHANGES_v0_22_0.md`. Voice chat with real microphones and the desktop app were not tested.
+
+Earlier versions were also tested with simulated lag, long random walks and AI play-testers.
+
+## Scenarios (`tests/integration.test.js`)
 A. Mafia wins; history and statistics are right; results stay private.
 B. Village wins; Doctor save; the last vote is announced.
 C. Two Mafia disagree; exactly one victim.
@@ -35,6 +37,10 @@ Q. Jester option: off by default, Doctor save, tie, killed at night, loses when 
 R. The host drops for a moment: nobody else becomes host or takes the seat alone.
 S. Doctor, Detective and Bodyguard walk freely, leave doors open and make noise; holding E is silent.
 T. When a suspect leaves during the vote, their voters may choose again.
+
+U. Hidden night turns, Doctor porch visit, Detective trails, clues from neighbours.
+V. Sleepers hear which side a sound comes from; the vote opens early when everyone is ready.
+Looks. Checked by the server, the same for everyone, kept after a reconnect, locked during a match.
 
 These use short timers and fixed roles.
 

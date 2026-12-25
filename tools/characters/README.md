@@ -13,7 +13,7 @@ blender --background --python tools/characters/export.py -- --blend characters.b
 
 The second form also saves a rigged scene you can open and edit by hand. The skeleton is the
 KayKit one already stored in the `.glb` files; the export keeps it exactly as it is. The KayKit clips are in
-`public/models/chars/animations.glb`, which all five characters share, so sitting, lying, walking, gestures and dances
+`public/models/chars/rig.glb`, which all five characters share, so sitting, lying, walking, gestures and dances
 need no changes. Colour and soft shadows are stored per vertex, so there are no texture files.
 
 After an export, run `node tools/characters/lod.mjs`. It writes `lighter.bin`: shorter triangle lists for the same models,

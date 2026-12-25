@@ -85,6 +85,18 @@ const DANCES = {
 };
 export const DANCE_NAMES = Object.keys(DANCES);
 
+// Hand signs. They only move the arms, head and chest, so they are laid over standing, walking or sitting.
+const SIGNS = {
+  WAVE: { period: .7, pose(t) { const s = Math.sin(t / .7 * TAU); return { upperarmr: arm(-1, -4 + s * 4, 16), lowerarmr: mul(q(Z, -62 + s * 26), elbow(-1, 10)), chest: q(Z, 3), head: q(Z, 5 + s * 3) }; } },
+  POINT: { period: 1.4, pose(t) { const s = Math.sin(t / 1.4 * TAU); return { upperarmr: arm(-1, 4, s * 2, -62), lowerarmr: elbow(-1, 4), chest: q(Y, -6), head: q(X, 2 + s) }; } },
+  RAISE_HAND: { period: 1.6, pose(t) { const s = Math.sin(t / 1.6 * TAU); return { upperarmr: arm(-1, -42 + s * 2, 10), lowerarmr: mul(q(Z, -14 + s * 3), elbow(-1, 4)), chest: q(Z, 5), head: q(X, -5) }; } },
+  SHRUG: { period: 1.9, pose(t) { const k = ease(Math.min(1, Math.sin(Math.PI * t / 1.9) * 1.6)); return { upperarml: arm(1, 62 - k * 14, 24), lowerarml: mul(q(Z, 32 * k), elbow(1, 74)), upperarmr: arm(-1, 62 - k * 14, 24), lowerarmr: mul(q(Z, -32 * k), elbow(-1, 74)), head: mul(q(Z, 12 * k), q(X, -4 * k)) }; } },
+  THUMBS_UP: { period: 1.2, pose(t) { const s = Math.sin(t / 1.2 * TAU); return { upperarmr: arm(-1, 52, 52 + s * 4), lowerarmr: mul(q(X, -48), elbow(-1, 30)), head: q(X, 6 + s * 6) }; } },
+  NO: { period: .8, pose(t) { const s = Math.sin(t / .8 * TAU); return { head: q(Y, s * 24), upperarmr: arm(-1, 56, 48, 8 + s * 10), lowerarmr: mul(q(X, -62), elbow(-1, 30 + s * 12)) }; } },
+};
+// Bent knees and a forward lean, added on top of any standing or walking movement.
+const CROUCH = () => ({ hipsY: -.105, hips: q(X, 10), spine: q(X, 9), chest: q(X, 7), head: q(X, -22), upperlegl: q(X, -58), upperlegr: q(X, -58), lowerlegl: q(X, 88), lowerlegr: q(X, 88), footl: q(X, -40), footr: q(X, -40), upperarml: q(X, -18), upperarmr: q(X, -18) });
+
 /** Build looping clips for a loaded KayKit scene (rest pose must be untouched). */
 export function buildDanceClips(scene) {
   scene.updateMatrixWorld(true);
@@ -98,27 +110,25 @@ export function buildDanceClips(scene) {
   const hipsRest = bones.hips?.position.clone();
   // Height of the hips in model space → convert a model-space offset into the hips' local space.
   const hipsParentWorld = bones.hips ? new THREE.Matrix4().copy(bones.hips.parent.matrixWorld).invert() : null;
-  const clips = {};
-  for (const [name, dance] of Object.entries(DANCES)) {
-    const fps = 30, frames = Math.round(dance.period * fps * (name === 'ROBOT' ? 1 : 2)), dur = frames / fps;
+  const clips = {}, tmp = new THREE.Vector3();
+  const bake = (name, period, frames, poseAt, add = false) => {
     const times = [], tracks = {}, hipsPos = [];
     for (let f = 0; f <= frames; f++) {
-      const t = f / fps; times.push(t);
-      const pose = dance.pose(t % dance.period);
+      const t = f / 30, pose = poseAt(t % period); times.push(t);
       for (const [bn, D] of Object.entries(pose)) {
         if (bn === 'hipsY' || !bones[bn]) continue;
         const W = parentW[bn]; inv.copy(W).invert();
-        const local = inv.clone().multiply(D).multiply(W).multiply(rest[bn]);
+        const local = inv.clone().multiply(D).multiply(W).multiply(rest[bn]); if (add) local.premultiply(inv.copy(rest[bn]).invert());
         (tracks[bn] ||= []).push(local.x, local.y, local.z, local.w);
       }
-      if (bones.hips && hipsParentWorld) {
-        const world = bones.hips.getWorldPosition(new THREE.Vector3()); world.y += (pose.hipsY || 0) * 2.4;
-        const local = world.applyMatrix4(hipsParentWorld); hipsPos.push(local.x, local.y, local.z);
-      }
+      if (bones.hips && 'hipsY' in pose) { bones.hips.getWorldPosition(tmp); tmp.y += (pose.hipsY || 0) * 2.4; tmp.applyMatrix4(hipsParentWorld); if (add) tmp.sub(hipsRest); hipsPos.push(tmp.x, tmp.y, tmp.z); }
     }
     const kf = Object.entries(tracks).map(([bn, v]) => new THREE.QuaternionKeyframeTrack(`${bones[bn].name}.quaternion`, times, v));
     if (hipsPos.length) kf.push(new THREE.VectorKeyframeTrack(`${bones.hips.name}.position`, times, hipsPos));
-    clips[name] = new THREE.AnimationClip(`DANCE_${name}`, dur, kf);
-  }
+    return new THREE.AnimationClip(name, frames / 30, kf, add ? THREE.AdditiveAnimationBlendMode : THREE.NormalAnimationBlendMode);
+  };
+  for (const [name, d] of Object.entries(DANCES)) clips[name] = bake(`DANCE_${name}`, d.period, Math.round(d.period * 30 * (name === 'ROBOT' ? 1 : 2)), (t) => ({ hipsY: 0, ...d.pose(t) }));
+  for (const [name, d] of Object.entries(SIGNS)) clips[`SIGN_${name}`] = bake(`SIGN_${name}`, d.period, Math.round(d.period * 30), d.pose);
+  clips.CROUCH = bake('CROUCH', 1, 1, CROUCH, true);
   return clips;
 }

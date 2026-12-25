@@ -1,4 +1,4 @@
-# MAFIA RG5: full feature list (v0.21.6)
+# MAFIA RG5: full feature list (v0.22.0)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
@@ -69,7 +69,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 ## 6. Narrator
 English computer voice (from the browser) with subtitles. It only says:
 - "Everyone, go to sleep." / "Everyone, wake up."
-- "Doctor, wake up." / "Doctor, go back to sleep." (same for Mafia, Detective, Bodyguard)
+- "Doctor, wake up." / "Doctor, go back to sleep." (same for Mafia, Detective, Bodyguard). Everyone hears it, and roles that are out are called too. Host option "Narrator calls each role", on by default; when off, night turns are secret
 - Who died, or that nobody died
 
 It never mentions doors, clues or suspicions. Vote results and the winner appear as text only. The voice can be turned off.
@@ -77,7 +77,8 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 ## 7. World
 - Quiet synthesized ambience: wind, rain, thunder, crickets at night, birds by day
 - One house per player, arranged in a circle; the village rebuilds itself for the player count
-- Timber and stone houses with real interiors: bed, nightstand, lamp, cabinet, desk, chair, books, rug, shelf
+- Ten different house looks (thatched cottage, dark timber, desert, stone and timber, snowy, light timber, medieval, elegant, old rustic, dark mysterious) with the same real interiors: bed, nightstand, lamp, cabinet, desk, chair, books, rug, shelf
+- Benches, flowers, a cart, signposts, fences and a decorated meeting table, all low and away from the paths
 - Round meeting table with 12 chairs, noticeboard, well, street lamps, barrels, crates, forest
 - Day/night cycle with sun, moon, stars and glowing lamps
 - Weather chosen at random each night: clear, rain, fog, wind, storm, blackout (optional)
@@ -85,9 +86,12 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 - Your own house also has your name on the plaque by the door (only you see that), and a marker with distance leads you home and to the table
 
 ## 8. Characters and emotes
-- 5 rigged 3D characters to choose from in the lobby: Guard, Woodsman, Scholar, Traveler, Stranger. The choice is remembered and has no link to roles
+- **Wardrobe in the lobby:** 25 ready-made characters (20 new, 5 original) on a preview you can turn, or your own mix of 22 heads, 27 hats, 24 outfits, 11 face, 9 back, 9 neck and 6 hand items
+- Colours for skin (8), hair (12) and three parts of the clothes (20 each)
+- Everyone sees your look. It is remembered, kept after a reconnect, locked during a match, and has no link to roles
 - Animations: idle, walk, run, crouch, sit, lie down, sleep, get up, die, interact
-- **Emote wheel (hold B):** Wave, Cheer, Point, Hand up, and six dances with original music: Floss, Wiggle, Robot, Disco, Hype, Twist
+- **Emote wheel (hold B):** Wave, Cheer, Point, Hand up, Shrug, No, and six dances with original music: Floss, Wiggle, Robot, Disco, Hype, Twist
+- Hand signs also work while walking and in your chair
 - Dance music gets quieter with distance; moving stops the dance
 
 ## 9. Controls
@@ -99,7 +103,7 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 | C | Crouch | H | Show controls |
 | E | Interact (hold on doors = quiet) | Tab | Free the cursor |
 | V | First / third person | Esc | Menu |
-| F | Lantern | 1–4 | Quick gestures |
+| F | Lantern | 1–4 | Quick hand signs |
 
 Ghosts and spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 
@@ -123,7 +127,7 @@ Equal points: the winning side goes first, then whoever survived, then they shar
 
 **Tutorial:** eight short cards the first time you enter, skippable, and available from "How to play".
 
-**Lobby screen:** room code and invite link with copy buttons, players with portraits and host, bot and ready tags, character picker, summary of the room settings, leave, walk around. The host also gets start game, fill with bots, add/remove bot and game rules.
+**Lobby screen:** room code and invite link with copy buttons, players with portraits and host, bot and ready tags, your look with a button to the wardrobe, summary of the room settings, leave, walk around. The host also gets start game, fill with bots, add/remove bot and game rules.
 
 **Host game settings**
 - Reveal roles after the match
@@ -135,6 +139,7 @@ Equal points: the winning side goes first, then whoever survived, then they shar
 - Role preset: classic / expanded (Bodyguard at 8+ players)
 - Jester on / off
 - Medium on / off
+- Narrator calls each role: on / off
 - Mafia members: automatic or 1 to 5, always fewer than half of the players
 - Dead players see one pixelated, nameless figure during the Mafia turn. Its path outside is not the real one, so it never shows whose house it left
 - Seconds for: night turn, going home, walking to the table, discussion, voting

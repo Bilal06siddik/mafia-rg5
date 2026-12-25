@@ -324,7 +324,7 @@ def to_blender(d, name, arm):
 
 
 def write_glb(d, name, rig_glb, out):
-    """Put the new mesh on the untouched KayKit skeleton of rig_glb. The clips live in animations.glb, shared by every character."""
+    """Put the new mesh on the untouched KayKit skeleton of rig_glb. The clips live in rig.glb, shared by every character."""
     raw = open(rig_glb, 'rb').read(); jl = struct.unpack_from('<I', raw, 12)[0]; J = json.loads(raw[20:20 + jl]); src = raw[28 + jl:]; J.pop('animations', None)
     buf, views, accs = bytearray(), [], []
 

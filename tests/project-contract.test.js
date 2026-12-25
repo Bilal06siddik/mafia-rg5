@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
+import { CLASSICS } from '../shared/wardrobe.js';
 
 const root = resolve(import.meta.dirname, '..');
 const server = ['server.js', 'server/game.js'].map((f) => readFileSync(resolve(root, f), 'utf8')).join('\n');
@@ -101,17 +102,17 @@ test('Votes and night choices are only sent after a confirmation', () => {
 });
 
 test('No code is switched off by a comment in the middle of a line', () => {
-  for (const f of ['server.js', 'server/game.js', 'server/rules.js', 'server/botbrain.js', 'server/worker-io.js', 'shared/world.js', 'shared/invite.js', 'src/host.worker.js', ...['main', 'ui', 'avatar', 'dances', 'audio', 'sounds', 'ambience', 'music', 'fx', 'house', 'props', 'art', 'scenery', 'post', 'desktop', 'p2p', 'relay', 'window'].map((n) => `src/${n}.js`)])
+  for (const f of ['server.js', 'server/game.js', 'server/rules.js', 'server/botbrain.js', 'server/worker-io.js', 'shared/world.js', 'shared/invite.js', 'shared/wardrobe.js', 'shared/dreams.js', 'src/host.worker.js', ...['main', 'ui', 'avatar', 'dances', 'audio', 'sounds', 'ambience', 'music', 'fx', 'house', 'props', 'art', 'scenery', 'post', 'desktop', 'p2p', 'relay', 'window', 'wear', 'closet', 'dreams'].map((n) => `src/${n}.js`)])
     readFileSync(resolve(root, f), 'utf8').split('\n').forEach((line, i) => { const m = /[;{}]\s*\/\/ (.*)$/.exec(line); if (m) assert.ok(!/[\w)\]]\s*=[^=>]|\w\(.*\);|;\s*\w+[.(]/.test(m[1]), `${f}:${i + 1} has code after a comment`); });
   assert.match(readFileSync(resolve(root, 'src/main.js'), 'utf8'), /^ localCharacter\.head\.visible=[^\n/]*localCharacter\.update\(dt,/m);
 });
 test('every character model has the full skeleton and valid weights, and the shared file has all the clips the game plays', () => {
-  const avatar = readFileSync(new URL('../src/avatar.js', import.meta.url), 'utf8'), names = [...avatar.match(/MODELS = \[(.*?)\]/)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
+  const avatar = readFileSync(new URL('../src/avatar.js', import.meta.url), 'utf8'), names = CLASSICS;
   const clips = new Set([...avatar.matchAll(/'((?:Idle|Walking|Running|Sit|Lie|Death|Cheer|Throw|Interact|Hit|Use)\w*)'/g)].map((m) => m[1])); assert.equal(names.length, 5); assert.ok(clips.size > 10);
-  const ab = readFileSync(new URL('../public/models/chars/animations.glb', import.meta.url)), have = new Set(JSON.parse(ab.subarray(20, 20 + ab.readUInt32LE(12))).animations.map((a) => a.name)); for (const c of clips) assert.ok(have.has(c), `animations.glb is missing ${c}`);
+  const ab = readFileSync(new URL('../public/models/chars/rig.glb', import.meta.url)), have = new Set(JSON.parse(ab.subarray(20, 20 + ab.readUInt32LE(12))).animations.map((a) => a.name)); for (const c of clips) assert.ok(have.has(c), `rig.glb is missing ${c}`);
   for (const n of names) {
     const b = readFileSync(new URL(`../public/models/chars/${n}.glb`, import.meta.url)), len = b.readUInt32LE(12), g = JSON.parse(b.subarray(20, 20 + len)), bin = b.subarray(28 + len);
-    assert.ok(!g.animations, `${n} should use the clips in animations.glb`);
+    assert.ok(!g.animations, `${n} should use the clips in rig.glb`);
     const bones = g.skins[0].joints.map((j) => g.nodes[j].name); for (const x of ['hips', 'spine', 'chest', 'head', 'upperarm.l', 'hand.r', 'upperleg.l', 'foot.r']) assert.ok(bones.includes(x), `${n} is missing bone ${x}`);
     for (const p of g.meshes.flatMap((m) => m.primitives)) {
       const a = g.accessors[p.attributes.WEIGHTS_0], o = g.bufferViews[a.bufferView].byteOffset; for (let i = 0; i < a.count; i++) assert.equal(bin[o + i * 4] + bin[o + i * 4 + 1] + bin[o + i * 4 + 2] + bin[o + i * 4 + 3], 255, `${n} has a loose vertex`);
@@ -142,4 +143,9 @@ test('Every character has lighter triangle lists that fit its model', () => {
       for (const [from, count] of parts) { assert.ok(count % 3 === 0 && count > 0 && from + count <= total); for (let i = from; i < from + count; i++) assert.ok(b.readUInt16LE(4 + len + i * 2) < points, `${n}: a triangle points outside the model`); }
     }
   }
+});
+
+test('Every room setting on the page is shown, saved, and saves itself when it changes', () => {
+  const page = readFileSync(resolve(root, 'index.html'), 'utf8'), main = readFileSync(resolve(root, 'src/main.js'), 'utf8'), ids = [...page.matchAll(/id="(setting[A-Z]\w+)"/g)].map((m) => m[1]), listens = main.split('\n').find((l) => /for\(const id of \[.*'setting/.test(l) && l.includes('saveRoomSettings')) || '';
+  assert.ok(ids.length > 10); for (const id of ids) { assert.ok(main.includes(`#${id}').`), `${id} is not saved`); assert.ok(listens.includes(`'${id}'`), `${id} does nothing when clicked`); }
 });

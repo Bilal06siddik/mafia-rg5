@@ -5,11 +5,13 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const loader = new GLTFLoader();
 const cache = new Map();
+export const glowMaterials = new Set(); // lantern glass and candle flames; the village dims them by day
 // Every model file carries its own copy of its pack's colours. Sharing one saves a lot of graphics memory.
 const shared = new Map();
 function lookOf(m, tree) {
+  if (m.name === 'glow') { glowMaterials.add(m); return m; } // our own Blender models have no picture: their colours are in the points
   const key = `${m.name}|${m.map?.name}|${tree}`; if (shared.has(key)) { m.map?.dispose(); m.map?.source?.data?.close?.(); return shared.get(key); }
-  const out = new THREE.MeshLambertMaterial({ name: m.name, map: m.map, color: m.color }); shared.set(key, out);
+  const out = new THREE.MeshLambertMaterial({ name: m.name, map: m.map, color: m.color, vertexColors: m.vertexColors }); shared.set(key, out);
   // The nature pack's greens are a cold emerald; turn the leaves into forest green, darker near the ground.
   if (tree) out.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHigh;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHigh=position.y;');
@@ -20,7 +22,7 @@ function lookOf(m, tree) {
 }
 export function loadProp(path) {
   if (!cache.has(path)) cache.set(path, loader.loadAsync(`/models/${path}.glb`).then((g) => {
-    g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.material = lookOf(o.material, path.startsWith('nature/tree')); } });
+    g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.material = lookOf(o.material, path.startsWith('nature/tree')); if (o.material.name === 'glow') o.castShadow = false; } });
     return g.scene;
   }));
   return cache.get(path);
@@ -45,11 +47,11 @@ export function createPropBatch(parent) {
   let disposed = false;
   return {
     group,
-    add(path, { x = 0, y = 0, z = 0, ry = 0, s = 0.77, shadow = true } = {}) {
+    add(path, { x = 0, y = 0, z = 0, ry = 0, s = 0.77, sx = s, shadow = true } = {}) {
       const key = `${path}|${shadow ? 1 : 0}`;
       let list = buckets.get(key);
       if (!list) { list = { path, shadow, items: [] }; buckets.set(key, list); }
-      list.items.push({ x, y, z, ry, s });
+      list.items.push({ x, y, z, ry, s, sx });
     },
     build() {
       const tint = new THREE.Color(), mPlacement = new THREE.Matrix4(), mFinal = new THREE.Matrix4();
@@ -70,7 +72,7 @@ export function createPropBatch(parent) {
               pos.set(it.x, it.y, it.z);
               eul.set(0, it.ry, 0);
               quat.setFromEuler(eul);
-              scl.setScalar(it.s);
+              scl.set(it.sx, it.s, it.s);
               mPlacement.compose(pos, quat, scl);
               mFinal.multiplyMatrices(mPlacement, mesh.matrixWorld);
               inst.setMatrixAt(i, mFinal);

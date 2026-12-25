@@ -78,9 +78,11 @@ node tools/look.mjs <path of Chrome>  # after npm run build: pictures of every t
 | `src/main.js`, `src/ui.js` | 3D game, panels |
 | `src/sounds.js`, `src/ambience.js`, `src/audio.js` | Sound effects, wind and weather, volume. The recordings are in `public/sounds` |
 | `src/scenery.js`, `src/post.js`, `src/art.js` | Ground, grass, sky, rain; glow and smooth edges; painted textures |
+| `shared/wardrobe.js`, `src/wear.js`, `src/closet.js` | Looks: the allowed list, dressing a character, the wardrobe screen |
+| `tools/blender/` | Blender sources of clothes, houses and props |
 
 **New version of the game:** raise `version` in `package.json` and get it into `main`. GitHub publishes it in a few minutes, and installed apps fetch it at the next start (or within 15 minutes while open). Friends need the same first two numbers to play together.
 
 **New version of the app itself:** only after a change in `src-tauri/`. Also set `version` in `src-tauri/tauri.conf.json` to the same number. GitHub then builds both installers, which takes much longer.
 
-All changes by version: `changes/`. Rules and features: `MAFIA_RG5_FEATURES.md`. Audit: `AUDIT_REPORT.md`. Tests: `TEST_REPORT.md`. Art credits: `CREDITS.md`.
+Models: `docs/ASSETS.md`. All changes by version: `changes/`. Rules and features: `MAFIA_RG5_FEATURES.md`. Audit: `AUDIT_REPORT.md`. Tests: `TEST_REPORT.md`. Art credits: `CREDITS.md`.

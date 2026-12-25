@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FURNITURE } from '../shared/world.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { place } from './props.js';
 
 export const HOUSE_SIZE = 6;            // outer footprint (3 wall modules of 2 m)
 export const WALL_H = 3.0;
@@ -51,9 +52,9 @@ function mergeStatic(src) {
 // Soft shade where surfaces meet: room corners, under the eaves, along the ground and around furniture. Worked out from the
 // position in the house, so it needs no extra textures or passes.
 const shadedCache = new Map();
-function shaded(material, roof) {
-  const key = `${material.uuid}|${roof}`; if (shadedCache.has(key)) return shadedCache.get(key);
-  const m = material.clone(); shadedCache.set(key, m); if (/tiles/i.test(m.name)) m.color.multiply(new THREE.Color(...ROOFS[roof]));
+function shaded(material) {
+  const key = material.uuid; if (shadedCache.has(key)) return shadedCache.get(key);
+  const m = material.clone(); shadedCache.set(key, m);
   const boxes = FURNITURE.map((f) => `b=min(b,max(abs(vHouse.x-(${f.x.toFixed(2)}))-${(f.w / 2).toFixed(2)},abs(vHouse.z-(${f.z.toFixed(2)}))-${(f.d / 2).toFixed(2)}));`).join('');
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHouse;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHouse=position;');
@@ -66,15 +67,43 @@ function shaded(material, roof) {
   };
   return m;
 }
-const ROOFS = [[1, 1, 1], [.7, .62, .62], [.95, .86, .62]]; // red, brown and straw-coloured roofs
-const shellCache = new Map(); // variant -> merged parts, shared by every house of that variant
+// Ten house looks. Each keeps the same walls, door and windows; it changes the materials and adds one model made in
+// Blender (tools/blender/village.py). `gray` recolours the roof tiles instead of only darkening the orange ones.
+const ST = (name, wall, tint, more = {}) => ({ name, wall, tint, roof: true, gable: true, chimney: true, ...more });
+export const HOUSE_STYLES = [
+  ST('cottage', 'plaster', { MI_Plaster: '#fff3dc', MI_WoodTrim: '#b98a62', door: '#7fa06a' }, { roof: false, chimney: false, item: 'door_pots' }),
+  ST('darktimber', 'plaster', { MI_Plaster: '#f3e6cc', MI_WoodTrim: '#6e4c3c', MI_RoundTiles: '#5d6a7c' }, { gray: true, item: 'door_barrels' }),
+  ST('desert', 'plaster', { MI_Plaster: '#f0cd97', MI_WoodTrim: '#b98a5c', MI_Brick: '#e8c793', MI_RockTrim: '#d9b988', door: '#5fb0a8' }, { roof: false, gable: false, chimney: false, item: 'door_jars' }),
+  ST('stonetimber', 'brick', { MI_RoundTiles: '#8b7768', MI_WoodTrim: '#b58c68' }, { gray: true, item: 'door_crates' }),
+  ST('snowy', 'brick', { MI_UnevenBrick: '#c9d8e6', MI_Brick: '#c9d8e6', MI_RoundTiles: '#7f93ab', MI_WoodTrim: '#94755e', MI_Plaster: '#e9f0f5', door: '#a8423a' }, { gray: true, item: 'door_snow' }),
+  ST('lighttimber', 'plaster', { MI_Plaster: '#ffffff', MI_WoodTrim: '#ffdc9f' }, { item: 'door_barrels' }),
+  ST('medieval', 'brick', { MI_UnevenBrick: '#b9ab9a', MI_RoundTiles: '#b06a5a', MI_WoodTrim: '#80573f', MI_Plaster: '#e2cfa8' }, { gray: true, item: 'door_logs' }),
+  ST('elegant', 'plaster', { MI_Plaster: '#ffffff', MI_WoodTrim: '#e9dfd0', MI_RoundTiles: '#6f96c4', door: '#4f78a8' }, { gray: true, grayWood: true, item: 'door_urn' }),
+  ST('rustic', 'brick', { MI_UnevenBrick: '#c3bd9c', MI_RoundTiles: '#a59a72', MI_WoodTrim: '#a08a70' }, { gray: true, item: 'door_logs' }),
+  ST('darkmystery', 'plaster', { MI_Plaster: '#9a90aa', MI_WoodTrim: '#4a4152', MI_RoundTiles: '#5a4a76', MI_Brick: '#8a8398', MI_RockTrim: '#8a8398', door: '#6a4a6a' }, { gray: true, grayWood: true, item: 'door_cauldron' }),
+];
+export const styleOf = (index) => HOUSE_STYLES[(index - 1) % HOUSE_STYLES.length];
+const grays = new Map(), tinted = new Map();
+function grayMap(map) { // the same tiles without their colour, so any colour can be put on them
+  if (grays.has(map)) return grays.get(map);
+  const c = document.createElement('canvas'), w = c.width = map.image.width, h = c.height = map.image.height, x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(map.image, 0, 0); const d = x.getImageData(0, 0, w, h);
+  for (let i = 0; i < d.data.length; i += 4) { const v = Math.min(255, Math.max(d.data[i], d.data[i + 1], d.data[i + 2]) * 1.06); d.data[i] = d.data[i + 1] = d.data[i + 2] = v; }
+  x.putImageData(d, 0, 0); const t = map.clone(); t.source = new THREE.Source(c); t.needsUpdate = true; grays.set(map, t); return t;
+}
+function styled(style, mat, part = mat.name) {
+  const color = style.tint[part] || style.tint[mat.name], key = `${style.name}|${mat.uuid}|${part}`; if (!color) return mat;
+  if (!tinted.has(key)) { const m = mat.clone(); m.color.set(color); const gray = (style.gray && mat.name === 'MI_RoundTiles') || (style.grayWood && mat.name === 'MI_WoodTrim') || part === 'door'; if (gray && m.map) m.map = grayMap(m.map); tinted.set(key, m); }
+  return tinted.get(key);
+}
+const paint = (o, style, part) => o?.traverse((m) => { if (m.isMesh) m.material = styled(style, m.material, style.tint[part] ? part : m.material.name); });
+const shellCache = new Map(); // style -> merged parts, shared by every house of that style
 
 /**
  * Adds the visual shell of a house to group `g`. Returns handles for interactive parts.
  * Wall modules are authored with their outer face toward +z, spanning z -0.31..0.09 and x -1..1.
  */
 export function buildHouseVisual(g, kit, index) {
-  const brick = index % 2 === 0;
+  const style = styleOf(index), brick = style.wall === 'brick';
   const W = (kind) => (brick ? { straight: 'Wall_UnevenBrick_Straight', door: 'Wall_UnevenBrick_Door_Round', window: 'Wall_UnevenBrick_Window_Wide_Round', thin: 'Wall_Plaster_Window_Thin_Round' }
                              : { straight: 'Wall_Plaster_Straight', door: 'Wall_Plaster_Door_Round', window: 'Wall_Plaster_Window_Wide_Round', thin: 'Wall_Plaster_Window_Thin_Round' })[kind];
   const shell = new THREE.Group();
@@ -105,17 +134,16 @@ export function buildHouseVisual(g, kit, index) {
   // Stone border around the base
   for (const s of [-2, 0, 2]) { put('Prop_ExteriorBorder_Straight1', s, 0, H, 0); put('Prop_ExteriorBorder_Straight1', -s, 0, -H, Math.PI); put('Prop_ExteriorBorder_Straight1', -H, 0, -s, -Math.PI / 2); put('Prop_ExteriorBorder_Straight1', H, 0, s, Math.PI / 2); }
   // Roof (ridge runs front-to-back so the gables face the plaza) and chimney
-  put('Roof_RoundTiles_6x6', 0, WALL_H, 0, 0);
-  put('Roof_Front_Brick6', 0, WALL_H, H - .09, 0); put('Roof_Front_Brick6', 0, WALL_H, -H + .09, Math.PI);
-  put('Prop_Chimney', -1.6, WALL_H + 1.2, -1.2);
+  if (style.roof) put('Roof_RoundTiles_6x6', 0, WALL_H, 0, 0);
+  if (style.gable) { put('Roof_Front_Brick6', 0, WALL_H, H - .09, 0); put('Roof_Front_Brick6', 0, WALL_H, -H + .09, Math.PI); }
+  if (style.chimney) put('Prop_Chimney', -1.6, WALL_H + 1.2, -1.2);
   // Front door on a hinge group so the game can swing it
   const hinge = new THREE.Group(); hinge.position.set(DOOR.hingeX, 0, DOOR.z); g.add(hinge);
-  put('Door_1_Round', 0, 0, 0, 0, hinge);
-  if (index % 3 === 0) put('Prop_Vine1', 2, 3.0, H + .02);
-  let glass = null; const variant = `${brick}|${index % 3 === 0}`;
-  if (!shellCache.has(variant)) shellCache.set(variant, mergeStatic(shell));
-  for (const part of shellCache.get(variant)) {
-    const m = new THREE.Mesh(part.geometry, part.material); if (!part.material.transparent) m.material = shaded(part.material, index % 3); if (/glass/i.test(part.material.name)) { m.material = glass = part.material.clone(); glass.emissive.setHex(0xffa850); glass.emissiveIntensity = 0; }
+  paint(put('Door_1_Round', 0, 0, 0, 0, hinge), style, 'door'); for (const w of backWindows) { paint(w.open, style); paint(w.closed, style); }
+  if (!shellCache.has(style.name)) { for (const o of shell.children) if (!o.name.startsWith('Floor_')) paint(o, style); shellCache.set(style.name, mergeStatic(shell)); }
+  place(g, `style/${style.name}`, { s: 1 }); let glass = null;
+  for (const part of shellCache.get(style.name)) {
+    const m = new THREE.Mesh(part.geometry, part.material); if (!part.material.transparent) m.material = shaded(part.material); if (/glass/i.test(part.material.name)) { m.material = glass = part.material.clone(); glass.emissive.setHex(0xffa850); glass.emissiveIntensity = 0; }
     m.castShadow = part.cast; m.receiveShadow = true; g.add(m);
   }
   return { hinge, backWindows, glass }; // glass: this house's own panes, so lit rooms glow at night

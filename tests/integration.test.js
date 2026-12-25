@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { io } from 'socket.io-client';
 import { toWorld, HOUSE } from '../shared/world.js';
+import { PRESETS, validLook } from '../shared/wardrobe.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const procs = []; after(() => procs.forEach((p) => p.kill()));
@@ -285,4 +286,41 @@ test('Ghosts talk, fly and bet among themselves; the living learn nothing, and o
   second.s.emit('ghostBet', { targetId: medium.id }); await wait(60); const before = JSON.stringify(m.cs.filter((c) => ![ghost, second].includes(c)).concat(spy).map((c) => c.log.filter((x) => c !== medium || x.d?.kind !== 'WHISPER')));
   for (const word of ['LEAK', 'WHISPER', 'ghostState', 'ghostMoved', 'ghostBet', 'ghostWhisper']) assert.ok(!before.includes(word), `${word} reached someone who is not a ghost`);
   await m.vote({ 0: 4, 1: 0, 4: 0, 5: 0, 6: 0 }); await maf.until((c) => c.results); assert.deepEqual(maf.results.bets, [{ id: ghost.id, right: 1, total: 1, name: 'P2' }, { id: second.id, right: 0, total: 1, name: 'P3' }]); spy.s.close(); m.close();
+});
+
+test('Looks: checked by the server, the same for everybody, kept after a reconnect, and locked during a match', async () => {
+  const srv = await server(['CIVILIAN', 'MAFIA'], { MIN_PLAYERS: '4', TEST_GRACE: '6000' }), a = new Client(srv.port, 'A'), b = new Client(srv.port, 'B'); await a.ready; await b.ready; const look = (c, id) => c.room.players.find((p) => p.id === id)?.character;
+  const made = await a.ask('createRoom', { name: 'A', resumeToken: a.token, character: PRESETS[3].look }), code = made.room.code; a.id = made.selfId; a.room = made.room; assert.equal(look(a, a.id), PRESETS[3].look);
+  const joined = await b.ask('joinRoom', { name: 'B', code, resumeToken: b.token, character: 'w:nobody.none.king.none.none.none.none:0.0.0.0.0' }); b.id = joined.selfId; b.room = joined.room; assert.equal(look(b, b.id), null); assert.equal(look(b, a.id), PRESETS[3].look);
+  const mine = 'w:curls.tophat.samurai.monocle.wings.scarf.lantern:4.8.11.2.19'; b.s.emit('setCharacter', mine); await a.until((c) => look(c, b.id) === mine);
+  for (const bad of ['Knight2', '<img>', 7, null, {}, mine + '0000']) b.s.emit('setCharacter', bad); await wait(150); assert.equal(look(a, b.id), mine);
+  for (let i = 0; i < 6; i++) a.s.emit('addBot'); await a.until((c) => c.room.players.length === 8); const bots = a.room.players.filter((p) => p.isBot); assert.ok(bots.every((p) => validLook(p.character))); assert.equal(new Set(bots.map((p) => p.character)).size, 6, 'bots should look different');
+  b.s.close(); await wait(200); const again = new Client(srv.port, 'B2'); await again.ready; const r = await again.ask('resumeSession', { resumeToken: b.token }); assert.ok(r.ok, r.error); await again.until((c) => c.room || r.room); assert.equal(look({ room: again.room || r.room }, b.id), mine);
+  a.s.emit('updateSettings', FAST); again.s.emit('setReady', true); await wait(80); a.s.emit('startMatch'); await a.until((c) => c.role); again.s.emit('setCharacter', PRESETS[0].look); await wait(150); assert.equal(look(a, b.id), mine, 'no changing clothes during a match');
+  a.s.close(); again.s.close(); assert.equal(srv.p.errors, ''); srv.p.kill();
+});
+
+test('Narrator calls: everyone hears whose turn it is, dead roles are still called, and the host can switch it off', async () => {
+  const calls = (c, from = 0) => c.log.slice(from).filter((x) => x.d?.phase === 'NIGHT_ACTIONS').map((x) => x.d.calledRole).filter((r, i, a) => r && r !== a[i - 1]).sort();
+  const m = await match(six), quiet = await match(six, { callRoles: false });
+  await m.night({}); for (const c of m.cs) assert.deepEqual(calls(c), ['DETECTIVE', 'DOCTOR', 'MAFIA'], c.name); assert.equal(m.cs[4].st.calledRole, null, 'nobody is called by day');
+  const doctor = six.indexOf('DOCTOR'), from = m.cs[4].log.length; await m.vote(Object.fromEntries(m.cs.map((_, i) => [i, i === doctor ? null : doctor]))); await m.night({}); assert.ok(!isAlive(m, doctor)); assert.deepEqual(calls(m.cs[4], from), ['DETECTIVE', 'DOCTOR', 'MAFIA'], 'a missing Doctor is not given away');
+  await quiet.night({}); for (const c of quiet.cs) assert.deepEqual(calls(c), [], c.name); m.close(); quiet.close();
+});
+
+test('Agent finds: no clues means no footprints, far doors stay private, late spectators see footprints, one tab per player', async () => {
+  // one browser key, one seat
+  const m = await match(six, { infiltration: true, nightSeconds: 4, gatherSeconds: 3 }, { QA_NO_SPEEDCHECK: '1' }), n = 6, twin = new Client(m.srv.port, 'Twin'); await twin.ready;
+  const no = await twin.ask('joinRoom', { name: 'Twin', code: m.code, resumeToken: m.cs[3].token }); assert.equal(no.ok, false); assert.match(no.error, /another tab/); assert.equal((await twin.ask('createRoom', { name: 'Twin', resumeToken: m.cs[3].token })).ok, false);
+  const maf = m.cs[six.indexOf('MAFIA')], doc = m.cs[six.indexOf('DOCTOR')], det = m.cs[six.indexOf('DETECTIVE')], out = (c, house) => { for (let i = 0; i < 2; i++) { const p = toWorld(house, n, 0, HOUSE.D / 2 + 4 + i); c.s.emit('playerMove', { position: { x: p.x, y: 0, z: p.z }, yaw: 0, facing: 0, moving: true }); } };
+  await m.night({}, async (role) => { if (role === 'MAFIA') { out(maf, maf.home.house); await wait(60); } if (role === 'DOCTOR') { const before = doc.got('doorState').length; for (let h = 1; h <= n; h++) if (h !== doc.home.house) doc.s.emit('doorState', { house: h, open: true }); await wait(80); assert.ok(doc.got('doorState').length - before <= 2, 'far doors are not told'); } });
+  await det.until((c) => c.got('dawnClues').length); assert.ok(det.got('dawnClues').at(-1).footprints.length > 0); const late = new Client(m.srv.port, 'Late'); await late.ready; assert.ok((await late.ask('joinRoom', { name: 'Late', code: m.code, resumeToken: late.token })).spectator); await late.until((c) => c.got('dawnClues').length); late.s.close(); twin.s.close(); m.close();
+  const off = await match(six, { infiltration: true, evidence: false, nightSeconds: 4 }, { QA_NO_SPEEDCHECK: '1' }), walker = off.cs[six.indexOf('MAFIA')]; await off.night({}, async (role) => { if (role === 'MAFIA') { out(walker, walker.home.house); await wait(60); } });
+  await off.cs[3].until((c) => c.got('dawnClues').length); assert.deepEqual(off.cs[3].got('dawnClues').at(-1).footprints, [], 'clues are off'); off.close();
+});
+
+test('Agent finds: in the lobby a new house never lands on somebody', async () => {
+  const srv = await server(['CIVILIAN'], { QA_NO_SPEEDCHECK: '1' }), a = new Client(srv.port, 'A'), b = new Client(srv.port, 'B'); await a.ready; await b.ready; const made = await a.ask('createRoom', { name: 'A', resumeToken: a.token }); const at = toWorld(2, 2, 0, 0);
+  a.s.emit('playerMove', { position: { x: at.x, y: 0, z: at.z }, yaw: 0, facing: 0, moving: true }); await wait(80); const r = await b.ask('joinRoom', { name: 'B', code: made.room.code, resumeToken: b.token }); assert.ok(r.ok); await a.until((c) => c.got('positionCorrection').some((x) => x.force)); const p = a.got('positionCorrection').at(-1).position; assert.ok(Math.hypot(p.x, p.z) < 9);
+  a.s.close(); b.s.close(); assert.equal(srv.p.errors, ''); srv.p.kill();
 });

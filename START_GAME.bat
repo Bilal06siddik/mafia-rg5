@@ -10,8 +10,10 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist node_modules (
-  echo Installing. This happens once and may take a few minutes...
+rem Installs on the first start, and again when an update needs new packages.
+call npm ls --depth=0 >nul 2>nul
+if errorlevel 1 (
+  echo Installing what the game needs. This can take a few minutes...
   call npm install
   if errorlevel 1 (
     echo Installation failed. Check your internet connection and try again.

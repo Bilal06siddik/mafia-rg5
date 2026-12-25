@@ -1,6 +1,9 @@
 // Panels that sit on top of the 3D view: journal, results, tutorial, character picker, comfort settings.
 // Everything shown here comes from what the server sent to this player. Nothing is guessed or hidden client-side.
-import { MODELS, modelFor, renderPortraits } from './avatar.js';
+import { modelFor, pictureOf } from './avatar.js';
+import { ALL_LOOKS, nameOfLook, validLook } from '../shared/wardrobe.js';
+import { closetOpen, openCloset, closeCloset } from './closet.js';
+export { closeCloset };
 import { volume, setVolume } from './audio.js';
 import { mafiaFor } from '../server/rules.js';
 import { POINTS_GUIDE } from '../server/points.js';
@@ -42,10 +45,11 @@ let hooks = {}, tab = 'evidence', records = [], history = [], view = { room: nul
 let chatMessages = [], chatUnread = 0;
 export const journalOpen = () => document.body.classList.contains('show-notes');
 export const chatOpen = () => !$('#chatPanel')?.classList.contains('hidden');
-export const panelOpen = () => journalOpen() || chatOpen() || ['#tutorialPanel', '#resultsPanel', '#settingsPanel', '#seatAsk', '#ghostPanel', '#micPanel'].some((id) => !$(id).classList.contains('hidden'));
+export const panelOpen = () => closetOpen() || journalOpen() || chatOpen() || ['#tutorialPanel', '#resultsPanel', '#settingsPanel', '#seatAsk', '#ghostPanel', '#micPanel'].some((id) => !$(id).classList.contains('hidden'));
 export function toggleJournal(on = !journalOpen()) { document.body.classList.toggle('show-notes', on); if (on) { unread = 0; badge(); draw(); } else records.forEach((r) => { r.seen = true; }); return on; }
 /** Esc closes what is on top first. Returns false when nothing was open. */
 export function closeTop() {
+  if (closetOpen()) { closeCloset(); return true; }
   const open = (id) => !$(id).classList.contains('hidden');
   if (chatOpen()) { toggleChat(false); hooks.closed?.(); } else if (open('#ghostPanel')) { $('#ghostPanel').classList.add('hidden'); hooks.closed?.(); } else if (open('#settingsPanel')) closeSettings(); else if (open('#tutorialPanel')) endTutorial(); else if (open('#resultsPanel')) { hideResults(); hooks.closed?.(); } else if (journalOpen()) { toggleJournal(false); hooks.closed?.(); } else return false;
   return true;
@@ -59,7 +63,7 @@ export function addEvidence(rec) {
 export function expireEvidence() { for (const r of records) if (r.source !== 'result') r.available = false; if (journalOpen()) draw(); }
 export function clearJournal() { records = []; history = []; unread = 0; badge(); draw(); }
 export function setHistory(h) { history = h || []; if (journalOpen()) draw(); }
-export function setView(v) { Object.assign(view, v); if (journalOpen() && ['players', 'role'].includes(tab)) draw(); syncChatState(); }
+export function setView(v) { Object.assign(view, v); if (closetOpen() && view.room?.game?.phase !== 'LOBBY') closeCloset(); if (journalOpen() && ['players', 'role'].includes(tab)) draw(); syncChatState(); }
 function chatBadge() { for (const id of ['#chatBadge', '#lobbyChatBadge']) { const b = $(id); if (!b) continue; b.textContent = chatUnread; b.classList.toggle('hidden', !chatUnread); } }
 function chatAllowed() {
   const ph = view.state?.phase || 'LOBBY';
@@ -146,25 +150,29 @@ function drawRole(body) {
 }
 
 // ---- Characters --------------------------------------------------------------------------------
-let faces = {}, chosen = store.get('character', ''); if (!MODELS.includes(chosen)) chosen = '';
+const faces = new Map(); let chosen = validLook(store.get('character', '')) || '';
 export const myCharacter = () => chosen || null;
-export const characterOf = (p) => (MODELS.includes(p.character) ? p.character : modelFor(p.name));
-const FACE_NAME = { Knight: 'Guard', Barbarian: 'Woodsman', Mage: 'Scholar', Rogue: 'Traveler', Rogue_Hooded: 'Stranger' };
-export function portrait(p) { const i = el('i', 'face'), src = faces[characterOf(p)]; if (src) i.style.backgroundImage = `url(${src})`; else i.textContent = (p.name || 'G')[0].toUpperCase(); return i; }
+export const characterOf = (p) => validLook(p.character) || modelFor(p.name);
+function paint(node, look, ...view) { const src = faces.get(look + view); if (src) node.style.backgroundImage = `url(${src})`; else pictureOf(look, ...view).then((url) => { faces.set(look + view, url); node.textContent = ''; node.style.backgroundImage = `url(${url})`; }).catch(() => {}); return Boolean(src); }
+export function portrait(p) { const i = el('i', 'face'); i.textContent = (p.name || 'G')[0].toUpperCase(); if (paint(i, characterOf(p), 'badge', 96, 96)) i.textContent = ''; return i; }
+function wear(look) { chosen = look; store.set('character', look); drawPicker(); hooks.character(look); }
 function drawPicker() {
-  const box = $('#characterPicker'); box.innerHTML = '';
-  for (const m of MODELS) { const b = el('button', 'char' + (chosen === m ? ' on' : '')); b.type = 'button'; b.setAttribute('aria-pressed', chosen === m); if (faces[m]) b.style.backgroundImage = `url(${faces[m]})`; b.append(el('span', '', FACE_NAME[m])); b.onclick = () => { chosen = m; store.set('character', m); drawPicker(); hooks.character(m); }; box.append(b); }
+  const box = $('#characterPicker'), me = view.room?.players.find((p) => p.id === view.selfId), look = chosen || characterOf(me || { name: 'Guest' }); if (box.dataset.look === look) return; box.dataset.look = look; box.innerHTML = '';
+  const pic = el('i', 'look-pic'), side = el('div', 'look-side'), change = el('button', 'primary-btn', 'Change look'), any = el('button', 'secondary-btn', 'Surprise me'); change.type = any.type = 'button'; change.id = 'changeLookBtn'; paint(pic, look, 'body', 200, 260);
+  change.onclick = () => openCloset(look, wear); any.onclick = () => { const left = ALL_LOOKS.filter((x) => x !== look); wear(left[Math.floor(Math.random() * left.length)]); };
+  side.append(el('strong', '', nameOfLook(look)), el('p', '', 'Everyone sees the look you choose. It never says anything about your role.'), change, any); box.append(pic, side);
 }
 
 // ---- Lobby -------------------------------------------------------------------------------------
 export function drawLobby(room, selfId) {
+  drawPicker();
   const list = $('#lobbyPlayers'); list.innerHTML = ''; const humans = room.players.filter((p) => !p.isBot);
   for (const p of room.players) {
     const row = el('div', 'lobby-player' + (p.connected === false ? ' disconnected' : '') + (p.ready || p.isBot || p.id === room.hostId ? ' ready' : '')); row.append(portrait(p), el('span', '', p.name + (p.id === selfId ? ' (you)' : '')));
     const tags = el('div', 'tags'); if (p.id === room.hostId) tags.append(el('small', 'host', 'Host')); if (p.isBot) tags.append(el('small', 'bot', 'Bot')); else tags.append(el('small', '', p.connected === false ? 'Reconnecting' : p.id === room.hostId ? '' : p.ready ? 'Ready' : 'Not ready')); if (p.voice) row.append(voiceMark(p)); row.append(tags); list.append(row);
   }
   const s = room.game?.settings || {}, sum = $('#lobbySummary'); sum.innerHTML = ''; const waiting = humans.filter((p) => p.id !== room.hostId && !p.ready && p.connected !== false).length, n = room.players.length, min = room.minPlayers || 5, size = Math.max(n, min);
-  const chips = [`${mafiaFor(size, s.mafiaCount)} Mafia in a game of ${size}`, n >= 5 && mafiaFor(n, s.mafiaCount) * 2 >= n - 1 ? 'Careful: losing one villager wins it for the Mafia' : null, s.rolePreset === 'expanded' ? (n >= 8 ? 'Bodyguard' : 'Bodyguard needs 8 players') : 'Classic roles', s.jester ? 'Jester on' : null, s.medium ? 'Medium on' : null, s.infiltration ? 'Physical night walks & 3D trails' : 'List-based night picks', s.voice ? 'Voice chat on' : null, s.evidence ? 'Clues on' : 'Clues off', s.roleReveal ? 'Roles shown at the end' : 'Roles stay secret', s.doctorRepeat === false ? 'Doctor: no repeats' : null, `Night ${s.nightSeconds}s, talk ${s.discussionSeconds}s, vote ${s.votingSeconds}s`];
+  const chips = [`${mafiaFor(size, s.mafiaCount)} Mafia in a game of ${size}`, n >= 5 && mafiaFor(n, s.mafiaCount) * 2 >= n - 1 ? 'Careful: losing one villager wins it for the Mafia' : null, s.rolePreset === 'expanded' ? (n >= 8 ? 'Bodyguard' : 'Bodyguard needs 8 players') : 'Classic roles', s.jester ? 'Jester on' : null, s.medium ? (mafiaFor(size, s.mafiaCount) + 2 + Number(s.jester) + 1 > size ? 'No seat for the Medium: too few players' : 'Medium on') : null, s.infiltration ? 'Physical night walks & 3D trails' : 'List-based night picks', s.callRoles ? 'Narrator calls each role' : 'Secret night turns', s.voice ? 'Voice chat on' : null, s.evidence ? 'Clues on' : 'Clues off', s.roleReveal ? 'Roles shown at the end' : 'Roles stay secret', s.doctorRepeat === false ? 'Doctor: no repeats' : null, `Night ${s.nightSeconds}s, talk ${s.discussionSeconds}s, vote ${s.votingSeconds}s`];
   chips.filter(Boolean).forEach((c) => sum.append(el('span', '', c))); 
   $('#readyNote').textContent = n < min ? `${min - n} more ${min - n === 1 ? 'player' : 'players'} needed` : waiting ? `Waiting for ${waiting} to be ready` : 'Ready to start';
   const me = room.players.find((p) => p.id === selfId), btn = $('#readyBtn'); btn.classList.toggle('hidden', room.hostId === selfId || room.game?.phase !== 'LOBBY'); btn.textContent = me?.ready ? 'Ready ✓' : 'Ready'; btn.classList.toggle('on', Boolean(me?.ready)); btn.classList.toggle('primary-btn', !me?.ready); btn.classList.toggle('secondary-btn', Boolean(me?.ready));
@@ -254,7 +262,6 @@ export function initUi(h) {
   const red = $('#reduceToggle'); red.checked = comfort.reduce; red.addEventListener('change', () => { comfort.reduce = red.checked; store.set('reduce', red.checked ? 1 : 0); applyComfort(); });
   const sub = $('#subsSelect'); sub.value = comfort.subs; sub.addEventListener('change', () => { comfort.subs = sub.value; store.set('subs', sub.value); applyComfort(); });
   for (const [id, key] of [['graphicsQuality', 'gfx'], ['shadowsToggle', 'shadows']]) { const e = $('#' + id), v = store.get(key, null); if (v !== null) { if (e.type === 'checkbox') e.checked = v === '1'; else e.value = v; } e.addEventListener('change', () => store.set(key, e.type === 'checkbox' ? (e.checked ? 1 : 0) : e.value)); }
-  setTimeout(() => renderPortraits().then((f) => { faces = f; drawPicker(); if (view.room && !$('#lobbyPanel').classList.contains('hidden')) drawLobby(view.room, view.selfId); }).catch(() => {}), 400);
 }
 
 // A player whose link died comes back with a new one: two others confirm it is really them. Asks wait in line, one at a time.
