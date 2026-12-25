@@ -55,6 +55,8 @@ export function loadModel(name) {
 export function preloadModels() { return Promise.all(MODELS.map(loadModel)); }
 export function modelFor(name = '') { let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return MODELS[h % MODELS.length]; }
 
+// Where in half a cycle a foot touches the ground (0 to 1), measured from the clips. Steps are heard at that moment.
+const FOOTFALL = { walk: .95, sneak: .95, run: .26 };
 const LOOPS = {
   idle: 'Idle', walk: 'Walking_A', sneak: 'Walking_C', run: 'Running_A', back: 'Walking_Backwards',
   sit: 'Sit_Chair_Idle', lie: 'Lie_Idle', dead: 'Death_A_Pose',
@@ -74,7 +76,7 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
   const head = { visible: true }; // first-person hides the whole model
   const ch = {
     root, body, label, head, labelCanvas, model: null, mixer: null, actions: {}, current: null, modelName: modelName || modelFor(name),
-    state: { mode: 'stand', loop: 'idle', oneShot: null, oneShotUntil: 0 }, crouchW: 0,
+    state: { mode: 'stand', loop: 'idle', oneShot: null, oneShotUntil: 0 }, crouchW: 0, footfalls: 0,
     setName(n) {
       const ctx = labelCanvas.getContext('2d'); const W = 512, H = 96, text = String(n).slice(0, 30);
       ctx.clearRect(0, 0, W, H); ctx.font = '600 40px "Nunito", system-ui, sans-serif'; const wide = ctx.measureText(text).width; if (wide > W - 60) ctx.font = `600 ${Math.floor(40 * (W - 60) / wide)}px "Nunito", system-ui, sans-serif`;
@@ -117,7 +119,7 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
       if (st.oneShot?.startsWith('DANCE_') && (!s.gesture || (s.speed || 0) > .4)) st.oneShot = null;
       if (st.oneShot && now < st.oneShotUntil) { ch.mixer.update(dt); placeBody(key, dt); return; }
       st.oneShot = null;
-      let loop;
+      let loop, gait = null, action = null;
       if (key === 'stand') {
         const sp = s.speed || 0;
         if (sp < .25) loop = 'idle';
@@ -125,9 +127,11 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
         else if (sp > 4.8) loop = 'run';
         else loop = 'walk';
         const ts = loop === 'walk' ? THREE.MathUtils.clamp(sp / 3.4, .6, 1.4) : loop === 'run' ? THREE.MathUtils.clamp(sp / 6.2, .8, 1.3) : loop === 'sneak' ? THREE.MathUtils.clamp(sp / 1.7, .6, 1.3) : 1;
-        ch.play(LOOPS[loop], { timeScale: ts });
+        const a = ch.play(LOOPS[loop], { timeScale: ts }); if (FOOTFALL[loop] && a) { gait = loop; action = a; }
       } else ch.play(LOOPS[key], { fade: .3 });
       ch.mixer.update(dt); placeBody(key, dt);
+      const half = gait ? Math.floor(action.time / action.getClip().duration * 2 + 1 - FOOTFALL[gait]) % 2 : -1; // changes each time a foot lands
+      if (gait && ch.gait === gait && half !== ch.half) ch.footfalls++; ch.gait = gait; ch.half = half;
     },
     dispose() {
       if (ch.mixer) { ch.mixer.stopAllAction(); if (ch.model) ch.mixer.uncacheRoot(ch.model); ch.mixer = null; }

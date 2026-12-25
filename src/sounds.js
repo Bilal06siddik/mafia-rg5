@@ -1,7 +1,7 @@
 // The game's recorded sounds (public/sounds, made by tools/sounds.mjs) and how each moment uses them.
 import { out } from './audio.js';
-const five = (n) => [0, 1, 2, 3, 4].map((i) => n + i);
-export const FILES = [...five('grass'), ...five('stone'), ...five('wood'), ...five('gravel'), 'door_open0', 'door_open1', 'door_close0', 'door_close1', 'creak', 'shutter', 'knock', 'tap', 'latch', 'punch', 'thud', 'knife', 'bell', 'page', 'cloth0', 'cloth1', 'click', 'pluck', 'tick', 'crickets', 'birds', 'wind', 'rain', 'roof', 'thunder0', 'thunder1'];
+const six = (n) => [0, 1, 2, 3, 4, 5].map((i) => n + i);
+export const FILES = [...six('grass'), ...six('stone'), ...six('wood'), ...six('gravel'), 'door_open0', 'door_open1', 'door_close0', 'door_close1', 'creak', 'shutter', 'knock', 'tap', 'latch', 'punch', 'thud', 'knife', 'bell', 'page', 'cloth0', 'cloth1', 'click', 'pluck', 'tick', 'bird0', 'bird1', 'bird2', 'wind', 'rain', 'roof', 'thunder0', 'thunder1'];
 const bytes = new Map(), ready = new Map(); let decodedFor = null;
 const fetched = (name) => { if (!bytes.has(name)) bytes.set(name, fetch(`/sounds/${name}.mp3`).then((r) => { if (!r.ok) throw new Error(`${name}: ${r.status}`); return r.arrayBuffer(); })); return bytes.get(name); };
 /** Downloads everything early. A browser only lets a page make sound after the first click, so decoding waits for loadSounds. */
@@ -24,20 +24,20 @@ export function play(ac, name, { gain = 1, pan = 0, rate = 1, cut = 0, echo = 0,
 const near = (v, by) => v * (1 + (Math.random() * 2 - 1) * by); // no two steps or doors are exactly the same
 const last = {};
 /** One of the recordings of a kind, never the same one twice in a row. */
-function pick(kind, n) { let i = Math.floor(Math.random() * (n - 1)); if (i >= (last[kind] ?? n)) i++; last[kind] = i; return kind + i; }
+export function pick(kind, n) { let i = Math.floor(Math.random() * (n - 1)); if (i >= (last[kind] ?? n)) i++; last[kind] = i; return kind + i; }
 
-const GROUND = { GRASS: ['grass', .85], STONE: ['stone', .8], WOOD: ['wood', .8], GRAVEL: ['gravel', .75] };
+const GROUND = { GRASS: 'grass', STONE: 'stone', WOOD: 'wood', GRAVEL: 'gravel' };
 /** A step you hear while awake. `distance` is 0 for your own. */
 export function footstep(ac, { distance = 0, sprinting = false, crouched = false, surface = 'GRASS', occluded = false, pan = 0 } = {}) {
-  const [kind, level] = GROUND[surface] || GROUND.GRASS, far = 1 / (1 + distance * .22);
-  play(ac, pick(kind, 5), { gain: near(level * .42 * (crouched ? .3 : sprinting ? 1.6 : 1) * far * (occluded ? .35 : 1), .08), rate: near(sprinting ? 1.06 : crouched ? .92 : 1, .05), pan, cut: occluded ? 750 : distance > 1 ? Math.max(1800, 12000 * far) : 0, echo: distance > 1 ? .25 : .06 });
+  const kind = GROUND[surface] || GROUND.GRASS, far = 1 / (1 + distance * .22);
+  play(ac, pick(kind, 6), { gain: near(.4 * (crouched ? .3 : sprinting ? 1.35 : 1) * far * (occluded ? .35 : 1), .08), rate: near(1, .04), pan, cut: occluded ? 750 : distance > 1 ? Math.max(1800, 12000 * far) : 0, echo: distance > 1 ? .12 : 0 });
 }
 // What sleepers hear comes in three distances only (4, 10 and 24). Each one is clearly quieter and duller than the one before, even when it runs.
 export const fromBed = (distance) => (distance <= 4 ? [1, 5200, .12] : distance <= 10 ? [.42, 1900, .3] : [.17, 900, .45]);
 export const stepLevel = (distance, running) => fromBed(distance)[0] * (running ? .8 : .6);
 /** One step heard from your bed; the server sends every step by itself. */
 export function stepFromBed(ac, { distance, running, pan }) {
-  const [v, cut, echo] = fromBed(distance); play(ac, pick('gravel', 5), { gain: near(stepLevel(distance, running), .05), rate: near(running ? 1.08 : .97, .04), pan, cut, echo: echo * v });
+  const [v, cut, echo] = fromBed(distance); play(ac, pick('gravel', 6), { gain: near(stepLevel(distance, running), .05), rate: near(1, .04), pan, cut, echo: echo * v });
 }
 /** A door heard from your bed. It never tells whether the door opened or closed. */
 export function doorFromBed(ac, { distance, pan }) {
