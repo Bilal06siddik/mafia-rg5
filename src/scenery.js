@@ -7,6 +7,7 @@ import { rng, cloudTexture, moonTexture, glowTexture } from './art.js';
 const AREA = 96, MAP = 1024;                         // metres covered by the painted ground map, and its size in pixels
 const PLAZA = 7, PATH = { half: 1, from: 6, to: 21.2 }; // the same shapes as surfaceAt() in main.js, so steps sound right
 const wind = { value: 0 };
+let cloudMap = null; const clouds = () => (cloudMap ||= cloudTexture());
 
 /** Distance (m) sideways from the middle of the nearest path, or Infinity away from all of them. */
 function offPath(n, x, z) {
@@ -22,11 +23,12 @@ const nearHouse = (n, x, z, gap) => { for (let i = 1; i <= n; i++) { const p = t
 export function createGround(scene, mats) {
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = MAP;
   const map = new THREE.CanvasTexture(canvas); map.anisotropy = 4;
+  const spill = document.createElement('canvas'); spill.width = spill.height = 256; const spillMap = new THREE.CanvasTexture(spill), lit = { value: 0 }, day = { value: 1 };
   const material = mats.grass;
   material.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { groundLayout: { value: map }, gravelMap: { value: mats.path.map }, cobbleMap: { value: mats.cobble.map } });
+    Object.assign(s.uniforms, { groundLayout: { value: map }, spillMap: { value: spillMap }, lit, day, time: wind, cloudMap: { value: clouds() }, gravelMap: { value: mats.path.map }, cobbleMap: { value: mats.cobble.map } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround=vec2(position.x,-position.y);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;uniform sampler2D groundLayout;uniform sampler2D gravelMap;uniform sampler2D cobbleMap;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;uniform sampler2D groundLayout,spillMap,cloudMap;uniform float lit,day,time;uniform sampler2D gravelMap;uniform sampler2D cobbleMap;')
       .replace('#include <map_fragment>', `
       vec3 where_=texture2D(groundLayout,vec2(vGround.x,-vGround.y)/${AREA.toFixed(1)}+.5).rgb;
       vec3 grass=texture2D(map,vMapUv).rgb;
@@ -38,10 +40,24 @@ export function createGround(scene, mats) {
       vec3 floor_=mix(grass,vec3(.17,.135,.085),worn*.75);
       floor_=mix(floor_,gravel,smoothstep(.42,.62,where_.r+rough_*.45));
       floor_=mix(floor_,cobble,smoothstep(.4,.6,where_.g+rough_*.3));
-      diffuseColor.rgb*=floor_*where_.b;`);
+      diffuseColor.rgb*=floor_*where_.b;
+      if(day>.02)diffuseColor.rgb*=1.-day*.3*smoothstep(.46,.68,texture2D(cloudMap,vGround*.011+time*.0035).r);`)
+      .replace('#include <emissivemap_fragment>', `if(lit>.01){vec2 glow_=texture2D(spillMap,vec2(vGround.x,-vGround.y)/${AREA.toFixed(1)}+.5).rg;totalEmissiveRadiance+=diffuseColor.rgb*lit*(vec3(1.9,1.02,.4)*glow_.r+vec3(1.,.72,.4)*glow_.g*.8);}`);
   };
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), material); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   return {
+    set lit(v) { lit.value = v; }, set day(v) { day.value = v; },
+    /** Light on the grass in front of lit windows and under street lamps. @param dark numbers of the houses without light */
+    shine(n, dark, lamps) {
+      const c = spill.getContext('2d'), k = spill.width / AREA; c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.fillStyle = '#000'; c.fillRect(0, 0, 256, 256); c.globalCompositeOperation = 'lighter';
+      const blob = (col) => { const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgb(${col})`); g.addColorStop(.45, `rgb(${col.map((v) => Math.round(v * .42))})`); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); };
+      for (const l of lamps) { c.setTransform(k * 4.2, 0, 0, k * 4.2, 128 + l.x * k, 128 + l.z * k); blob([0, 150, 0]); }
+      for (let i = 1; i <= n; i++) {
+        if (dark.has(i)) continue; const h = houseOrigin(i, n), co = Math.cos(h.angle), si = Math.sin(h.angle);
+        for (const [x, z, w, d] of [[-2, 4.1, 1.3, 1.9], [2, 4.1, 1.3, 1.9], [4.1, 0, 1.9, 1.3], [-4.1, 0, 1.9, 1.3]]) { c.setTransform(k * co * w, -k * si * w, k * si * d, k * co * d, 128 + (h.x + x * co + z * si) * k, 128 + (h.z - x * si + z * co) * k); blob([210, 0, 0]); }
+      }
+      spillMap.needsUpdate = true;
+    },
     /** @param round {x,z,r}[] things that stand on the ground and darken it: lamps, trees, the well */
     paint(n, round) {
       const c = canvas.getContext('2d'), k = MAP / AREA;
@@ -124,7 +140,7 @@ export function createGrass(scene) {
 
 // ---- Sky -----------------------------------------------------------------------------------------
 export function createSky(scene) {
-  const u = { top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() }, cloud: { value: new THREE.Color() }, warm: { value: new THREE.Color() }, sun: { value: new THREE.Vector3() }, moon: { value: new THREE.Vector3(-75, 95, 45).normalize() }, day: { value: 0 }, cover: { value: .5 }, time: wind, clouds: { value: cloudTexture() } };
+  const u = { top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() }, cloud: { value: new THREE.Color() }, warm: { value: new THREE.Color() }, sun: { value: new THREE.Vector3() }, moon: { value: new THREE.Vector3(-75, 95, 45).normalize() }, day: { value: 0 }, cover: { value: .5 }, time: wind, clouds: { value: clouds() } };
   const material = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: u,
     vertexShader: 'varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `uniform vec3 top,bottom,cloud,warm,sun,moon;uniform float day,cover,time;uniform sampler2D clouds;varying vec3 vP;
@@ -147,13 +163,21 @@ export function createSky(scene) {
   const stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(tint, 3)),
     new THREE.PointsMaterial({ vertexColors: true, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); scene.add(stars);
   const moon = new THREE.Mesh(new THREE.CircleGeometry(7, 40), new THREE.MeshBasicMaterial({ map: moonTexture(), fog: false, transparent: true, depthWrite: false })); moon.position.set(-75, 95, 45); moon.lookAt(0, 0, 0); scene.add(moon);
-  const colours = { cloudDay: new THREE.Color(0xf4f2ec), cloudNight: new THREE.Color(0x1b2836), warm: new THREE.Color(0xff8a4a) };
+  // Two rows of hills behind the forest, tinted like the haze in front of them.
+  const hillPos = [], hillTint = [], hills = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide });
+  for (const [r, low, high, tone, seed] of [[158, 30, 22, 1, 1.3], [128, 21, 15, .82, 4.1]]) {
+    const top = (i) => { const a = i / 96 * Math.PI * 2; return low + high * (.5 + .28 * Math.sin(a * 5 + seed) + .16 * Math.sin(a * 11 + seed * 3) + .08 * Math.sin(a * 23 + seed)) * .8; }, at = (i, y) => { const a = i / 96 * Math.PI * 2; hillPos.push(Math.sin(a) * r, y, Math.cos(a) * r); const t = tone * (y > 0 ? .93 : 1.12); hillTint.push(t, t, t); };
+    for (let i = 0; i < 96; i++) { at(i, -12); at(i + 1, -12); at(i, top(i)); at(i + 1, -12); at(i + 1, top(i + 1)); at(i, top(i)); }
+  }
+  const hillMesh = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(hillPos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(hillTint, 3)), hills); hillMesh.renderOrder = 4; hillMesh.frustumCulled = false; scene.add(hillMesh);
+  const colours = { hillDay: new THREE.Color(0x4f7a6c), hillNight: new THREE.Color(0x0c1a2a), cloudDay: new THREE.Color(0xf4f2ec), cloudNight: new THREE.Color(0x1b2836), warm: new THREE.Color(0xff8a4a) };
   return {
     /** day 0..1, sun = where the light comes from by day, gloom = cloud cover 0..1 */
     set(top, bottom, day, sun, gloom) {
       u.top.value.copy(top); u.bottom.value.copy(bottom); u.day.value = day; u.sun.value.copy(sun).normalize(); u.cover.value = .44 - gloom * .26;
       u.cloud.value.lerpColors(colours.cloudNight, colours.cloudDay, day).multiplyScalar(1 - gloom * .35);
       u.warm.value.copy(colours.warm).multiplyScalar(duskAmount(day) * .5 * (1 - gloom));
+      hills.color.lerpColors(colours.hillNight, colours.hillDay, day).lerp(bottom, .45 + gloom * .25).lerp(colours.warm, duskAmount(day) * .08);
       stars.material.opacity = Math.max(0, 1 - day * 2) * (1 - gloom * .9); stars.visible = day < .5; moon.material.opacity = Math.max(0, 1 - day * 1.6) * (1 - gloom * .6); moon.visible = day < .62;
     },
   };
@@ -179,9 +203,41 @@ export function createRain(scene) {
 export function createHalos(scene) {
   const geometry = new THREE.BufferGeometry(), material = new THREE.PointsMaterial({ map: glowTexture(), color: 0xffc878, size: 3.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   const halos = new THREE.Points(geometry, material); halos.frustumCulled = false; scene.add(halos);
+  const bulbGeometry = new THREE.BufferGeometry(), bulbMaterial = material.clone(); bulbMaterial.size = .62; const bulbs = new THREE.Points(bulbGeometry, bulbMaterial); bulbs.frustumCulled = false; scene.add(bulbs);
+  // Light falling from each lamp: one open cone, brightest at the top and fading at its edges.
+  const u = { strength: { value: 0 } }, shafts = new THREE.InstancedMesh(new THREE.CylinderGeometry(.16, 2.1, 4.35, 24, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: u,
+    vertexShader: 'varying float vHigh;varying vec3 vN,vV;void main(){vHigh=uv.y;vec4 p=viewMatrix*instanceMatrix*vec4(position,1.);vN=normalize((viewMatrix*vec4(normal,0.)).xyz);vV=-p.xyz;gl_Position=projectionMatrix*p;}',
+    fragmentShader: 'uniform float strength;varying float vHigh;varying vec3 vN,vV;void main(){float edge=abs(dot(normalize(vN),normalize(vV)));gl_FragColor=vec4(vec3(1.,.74,.4)*strength*pow(edge,2.2)*pow(vHigh,1.8)*smoothstep(.6,3.,length(vV)),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }), 12);
+  shafts.frustumCulled = false; scene.add(shafts);
+  // Bunting from lamp to lamp around the square, with small lights between the flags.
+  const flags = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  flags.onBeforeCompile = (s) => { s.uniforms.wind = wind; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float wind;attribute float loose;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed+=normal*loose*sin(wind*2.4+position.x*1.7+position.z*1.3)*.09;'); };
+  const bunting = new THREE.Mesh(new THREE.BufferGeometry(), flags); bunting.frustumCulled = false; scene.add(bunting);
+  const CLOTH = [0xb5453a, 0xe0b04c, 0x4f7d6b, 0xe9dfc6, 0x4a6590].map((c) => new THREE.Color(c)), ROPE = new THREE.Color(0x3a2f24);
+  function hang(lamps) {
+    const pos = [], tint = [], nor = [], loose = [], lights = [], P = (p, c, n, l) => { pos.push(p.x, p.y, p.z); tint.push(c.r, c.g, c.b); nor.push(n.x, 0, n.z); loose.push(l); };
+    const ring = lamps.map((l) => ({ ...l, a: Math.atan2(l.x, l.z) })).sort((a, b) => a.a - b.a), step = Math.PI * 2 / Math.max(4, lamps.length + 1);
+    ring.forEach((from, i) => {
+      const to = ring[(i + 1) % ring.length], gap = (to.a - from.a + Math.PI * 4) % (Math.PI * 2); if (gap < .1 || gap > step * 1.5) return; // no string across the noticeboard
+      const A = new THREE.Vector3(from.x, 4.28, from.z), B = new THREE.Vector3(to.x, 4.28, to.z), len = A.distanceTo(B), side = B.clone().sub(A).normalize(), out = new THREE.Vector3(side.z, 0, -side.x), n = Math.max(6, Math.round(len / .52)), sag = Math.min(1, len * .11);
+      const at = (t) => { const p = A.clone().lerp(B, t); p.y -= sag * 4 * t * (1 - t); return p; }, below = (p, d) => p.clone().setY(p.y - d);
+      for (let k = 0; k < n; k++) {
+        const a = at(k / n), b = at((k + 1) / n), a2 = below(a, .022), b2 = below(b, .022); for (const p of [a, a2, b, b, a2, b2]) P(p, ROPE, out, 0);
+        if (k && k < n - 1) { const l = at((k + .2) / n), r = at((k + .8) / n), m = below(at((k + .5) / n), .36), c = CLOTH[(k + i) % CLOTH.length]; P(l, c, out, 0); P(m, c, out, 1); P(r, c, out, 0); }
+        if (k) lights.push(a.x, a.y - .05, a.z);
+      }
+    });
+    for (const g of [bunting.geometry, bulbGeometry]) g.dispose();
+    bunting.geometry = new THREE.BufferGeometry(); for (const [name, list, size] of [['position', pos, 3], ['color', tint, 3], ['normal', nor, 3], ['loose', loose, 1]]) bunting.geometry.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
+    bulbGeometry.setAttribute('position', new THREE.Float32BufferAttribute(lights, 3));
+  }
   return {
-    place(lamps) { geometry.setAttribute('position', new THREE.Float32BufferAttribute(lamps.flatMap((l) => [l.x, l.y + .06, l.z]), 3)); },
-    set strength(v) { material.opacity = v; halos.visible = v > .01; },
+    place(lamps) {
+      const m = new THREE.Matrix4(); shafts.count = Math.min(12, lamps.length); lamps.slice(0, 12).forEach((l, i) => shafts.setMatrixAt(i, m.makeTranslation(l.x, l.y - 2.25, l.z))); shafts.instanceMatrix.needsUpdate = true; hang(lamps);
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(lamps.flatMap((l) => [l.x, l.y + .06, l.z]), 3));
+    },
+    /** @param thick how much the air catches the light: more in fog and rain */
+    set(v, thick) { material.opacity = Math.min(1, v * (.5 + thick * .35)); bulbMaterial.opacity = v; u.strength.value = v * (.09 + thick * .12); halos.visible = bulbs.visible = shafts.visible = v > .01; },
   };
 }
 export function blowWind(dt) { wind.value += dt; }

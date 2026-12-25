@@ -13,7 +13,7 @@ import '@fontsource/nunito/latin-700.css';
 import '@fontsource/nunito/latin-800.css';
 import './style.css';
 import { createMaterials, scaleBoxUV } from './art.js';
-import { createCharacter, wrapAngle, damp } from './avatar.js';
+import { createCharacter, wrapAngle, damp, detail } from './avatar.js';
 import { HOUSE, WALL, BED, FURNITURE, TABLE_R, SEAT_R, SEAT_COUNT, wellSpot, houseAt } from '../shared/world.js';
 import { updateAmbience, thunder } from './ambience.js';
 import * as sfx from './sounds.js';
@@ -275,7 +275,8 @@ function buildVillage(n){
  updateLightPool(true);
 }
 // Things that stand on the ground darken it a little where they touch it.
-function paintGround(){ground.paint(currentHouseCount,colliders.filter(c=>c.circle&&c.r!==TABLE_R).map(c=>({x:c.x,z:c.z,r:c.r*1.5+.45})));}
+function shineGround(){ground.shine(currentHouseCount,new Set(houseLamps.filter(l=>!l.open).map(l=>l.house)),lampSources.filter(l=>!l.house));}
+function paintGround(){shineGround();ground.paint(currentHouseCount,colliders.filter(c=>c.circle&&c.r!==TABLE_R).map(c=>({x:c.x,z:c.z,r:c.r*1.5+.45})));}
 buildVillage(6);
 loadHouseKit().then(k=>{houseKit=k;const n=currentHouseCount||6;currentHouseCount=0;buildVillage(n);}).catch(e=>console.error('house kit failed',e));
 function insideHouse(p){for(const h of houseInfos){const dx=p.x-h.x,dz=p.z-h.z,c=Math.cos(h.angle),s=Math.sin(h.angle);const lx=dx*c-dz*s,lz=dx*s+dz*c;if(Math.abs(lx)<HOUSE.W/2-.05&&Math.abs(lz)<HOUSE.D/2-.05)return true;}return false;}
@@ -327,13 +328,14 @@ function updateDayNight(dt){
  moon.intensity=nightVals.moon+(4.4-nightVals.moon)*d+nightVals.flash;moon.color.lerpColors(NIGHT.moon,DAY.sun,d).lerp(DUSK.light,dusk*.7);moon.position.lerpVectors(MOON_POS,SUN_POS,d);
  renderer.toneMappingExposure=1.25-.2*d;
  post.strength=.05+.13*n;
- const lampsOn=currentWeather==='BLACKOUT'?0:1;halos.strength=lampsOn*Math.min(1,n*1.6)*(currentWeather==='FOG'?.85:.5);
+ const lampsOn=currentWeather==='BLACKOUT'?0:1;halos.set(lampsOn*Math.min(1,n*1.6),currentWeather==='FOG'?1:['RAIN','STORM'].includes(currentWeather)?.5:0);
+ ground.lit=lampsOn*n;ground.day=d*(1-gloom);post.night=n;
  // Lit rooms glow through their windows. From inside, the panes stay clear.
  const inside=started?houseAt(currentHouseCount,player.position.x,player.position.z):0;
  for(const l of houseLamps)if(l.glass)l.glass.emissiveIntensity=l.open&&l.house!==inside?lampsOn*n*1.5:0;
 }
 const skyTop=new THREE.Color(),skyLow=new THREE.Color();
-function setWeather(weather){const nextWeather=weather||'CLEAR';if(nextWeather===currentWeather)return;currentWeather=nextWeather;nightVals.flash=0;stormFlashTimer=0;const dark=['BLACKOUT','STORM'].includes(currentWeather);scene.fog.density=currentWeather==='FOG'?.012:currentWeather==='RAIN'?.008:.006;nightVals.fog.set(currentWeather==='FOG'?0x55605f:0x26343a);nightVals.hemi=dark?.8:1.35;nightVals.amb=currentWeather==='BLACKOUT'?.22:dark?.36:.42;nightVals.moon=currentWeather==='BLACKOUT'?.35:dark?.85:1.5;nightVals.dark=dark;for(const s of lampSources){const lampObj=s.house?houseLamps.find(l=>l.light===s):null;s.intensity=currentWeather==='BLACKOUT'||(lampObj&&!lampObj.open)?0:s.userData.baseIntensity;}updateLightPool(true);}
+function setWeather(weather){const nextWeather=weather||'CLEAR';if(nextWeather===currentWeather)return;currentWeather=nextWeather;nightVals.flash=0;stormFlashTimer=0;const dark=['BLACKOUT','STORM'].includes(currentWeather);scene.fog.density=currentWeather==='FOG'?.012:currentWeather==='RAIN'?.008:.006;nightVals.fog.set(currentWeather==='FOG'?0x55605f:0x26343a);nightVals.hemi=currentWeather==='BLACKOUT'?1:dark?.8:1.35;nightVals.amb=currentWeather==='BLACKOUT'?.22:dark?.36:.42;nightVals.moon=currentWeather==='BLACKOUT'?.35:dark?.85:1.5;nightVals.dark=dark;for(const s of lampSources){const lampObj=s.house?houseLamps.find(l=>l.light===s):null;s.intensity=currentWeather==='BLACKOUT'||(lampObj&&!lampObj.open)?0:s.userData.baseIntensity;}updateLightPool(true);}
 function updateWeather(dt){if(currentWeather==='STORM'){stormFlashTimer+=dt;if(stormFlashTimer>12){thunder(audioEnabled?audioContext:null,{asleep:isSleeping,inside:Boolean(houseAt(currentHouseCount,player.position.x,player.position.z))});nightVals.flash=ui.comfort.reduce?.4:4;stormFlashTimer=-.25;}else if(stormFlashTimer>0)nightVals.flash=0;}rain.update(dt,currentWeather,camera.position,houseAt(currentHouseCount,camera.position.x,camera.position.z)>0);if(!ui.comfort.reduce)blowWind(dt);}
 function addEvidence(record){if(record)ui.addEvidence(record);}
 const SEAT_SIGNS={WAVE:'👋',POINT:'👉',RAISE_HAND:'✋',SHRUG:'🤷'};
@@ -647,12 +649,13 @@ document.querySelector('#hdSkip').addEventListener('click',()=>{socket.emit('hos
 {const v=document.querySelector('#voiceToggle');v.checked=voiceEnabled();v.addEventListener('change',()=>setVoice(v.checked));}
 
 const interactSub=document.querySelector('#interactSub');let frameNo=0;renderer.shadowMap.autoUpdate=false;
-// Computers that cannot keep up get a lighter picture by themselves: first without edge smoothing, then with fewer pixels.
-let easier=0,paceTime=0,paceFrames=0,paceLast=0,slowSpells=0;
-const pixelRatioFor=q=>Math.min(devicePixelRatio,q==='low'?1:q==='medium'?1.25:1.5)*(easier>1?.8:1);
-function applyPicture(){renderer.setPixelRatio(pixelRatioFor(document.querySelector('#graphicsQuality').value));renderer.setSize(innerWidth,innerHeight);post.smoothing=easier?0:4;fitPost();}
-function keepPace(now){const gap=now-paceLast;paceLast=now;if(easier>1||gap>400||document.hidden){paceTime=paceFrames=0;return;}paceTime+=gap;paceFrames++;if(paceTime<3000)return;
- slowSpells=paceFrames/paceTime*1000<42?slowSpells+1:0;paceTime=paceFrames=0;if(slowSpells>1){slowSpells=0;easier++;applyPicture();}}
+// Computers that cannot keep up get a lighter picture by themselves: first without edge smoothing, then with fewer pixels,
+// less grass and calmer shadows. The next start begins one step below the last one, so a slow computer settles quickly and a passing hiccup is forgotten.
+let easier=(()=>{try{return Math.max(0,Math.min(3,Number(localStorage.getItem('rg5.easier'))||0)-1);}catch{return 0;}})(),paceTime=0,paceFrames=0,paceLast=0,slowSpells=0;
+const pixelRatioFor=q=>Math.min(devicePixelRatio,q==='low'?1:q==='medium'?1.25:1.5)*[1,1,.8,.65][easier];
+function applyPicture(){renderer.setPixelRatio(pixelRatioFor(document.querySelector('#graphicsQuality').value));renderer.setSize(innerWidth,innerHeight);post.smoothing=easier?0:4;grass.share=document.querySelector('#graphicsQuality').value==='low'?.35:[1,1,.6,.35][easier];detail.distance=easier?4:7.5;fitPost();}
+function keepPace(now){const gap=now-paceLast;paceLast=now;if(easier>2||gap>400||document.hidden){paceTime=paceFrames=0;return;}paceTime+=gap;paceFrames++;if(paceTime<3000)return;
+ slowSpells=paceFrames/paceTime*1000<42?slowSpells+1:0;paceTime=paceFrames=0;if(slowSpells>1){slowSpells=0;easier++;try{localStorage.setItem('rg5.easier',easier);}catch{/* private mode */}applyPicture();}}
 function animate(){requestAnimationFrame(animate);keepPace(performance.now());const dt=Math.min(clock.getDelta(),.04);move(dt);
  for(const d of doors){if(Math.abs(d.target-d.angle)>.0005){d.angle+=(d.target-d.angle)*(1-Math.exp(-dt*(d.speed||6.5)));if(Math.abs(d.target-d.angle)<.002)d.angle=d.target;d.object.rotation.y=d.angle;}}
  const gestureActive=localGesture&&performance.now()<localGestureUntil;if(!gestureActive)localGesture=null;
@@ -677,7 +680,7 @@ function animate(){requestAnimationFrame(animate);keepPace(performance.now());co
  updateHud(dt);
  const blind=started&&isSleeping&&isLocalAlive()&&!cine;sleepVeil.classList.toggle('hidden',!blind);if(blind){let txt=latestGameState?.phase==='RETURN_HOME'?'Waiting for the village to fall asleep…':latestGameState?.phase==='NIGHT_ACTIONS'?'The village sleeps… listen closely to your neighbors.':'Eyes closed…';const heard=performance.now()<heardUntil?heardText:'',left=pbTimer.classList.contains('hidden')?'':pbTimer.textContent;if(sleepVeilText.textContent!==txt)sleepVeilText.textContent=txt;if(sleepHeard.textContent!==heard)sleepHeard.textContent=heard;if(sleepTimer.textContent!==left)sleepTimer.textContent=left;}
  dreamFrame(dt,blind&&latestGameState?.phase==='NIGHT_ACTIONS',paused||ui.panelOpen()?{}:keys);
- if(started&&!paused&&!cine&&poseMode!=='sit'&&!isSleeping&&!tween&&isLocalAlive()){currentTarget=nearestInteractable();if(currentTarget){interactSub.textContent=currentTarget.kind==='door'?'Tap: fast and loud. Hold: slow and silent.':'';interactionText.textContent=currentTarget.kind==='kill'?`Kill ${currentTarget.name}`:currentTarget.kind==='protect'?`${myRole==='BODYGUARD'?'Guard':'Protect'} ${currentTarget.name}`:currentTarget.kind==='noticeboard'?'Read the noticeboard':currentTarget.kind==='door'?`${currentTarget.open?'Close':'Open'} House ${String(currentTarget.house).padStart(2,'0')}`:currentTarget.kind==='window'?`${currentTarget.open?'Close':'Open'} Window`:currentTarget.kind==='lamp'?`${currentTarget.open?'Switch off':'Switch on'} Light`:currentTarget.kind==='bed'?(latestGameState?.phase==='NIGHT_ACTIONS'?'Get back into bed':'Lie down and sleep'):'Sit at the table';interaction.classList.remove('hidden');}else interaction.classList.add('hidden');}else{currentTarget=null;const rise=started&&!paused&&!cine&&poseMode==='sit'&&!tween&&isLocalAlive()&&['LOBBY','MORNING'].includes(latestGameState?.phase);if(rise){interactionText.textContent='Stand up';interactSub.textContent='';}interaction.classList.toggle('hidden',!rise);}updateDoorHold();if(dreamNow())return; /* the eyes are shut: draw only the dream */if(frameNo++%2===0)renderer.shadowMap.needsUpdate=true;if(usePost)post.render();else renderer.render(scene,camera);}
+ if(started&&!paused&&!cine&&poseMode!=='sit'&&!isSleeping&&!tween&&isLocalAlive()){currentTarget=nearestInteractable();if(currentTarget){interactSub.textContent=currentTarget.kind==='door'?'Tap: fast and loud. Hold: slow and silent.':'';interactionText.textContent=currentTarget.kind==='kill'?`Kill ${currentTarget.name}`:currentTarget.kind==='protect'?`${myRole==='BODYGUARD'?'Guard':'Protect'} ${currentTarget.name}`:currentTarget.kind==='noticeboard'?'Read the noticeboard':currentTarget.kind==='door'?`${currentTarget.open?'Close':'Open'} House ${String(currentTarget.house).padStart(2,'0')}`:currentTarget.kind==='window'?`${currentTarget.open?'Close':'Open'} Window`:currentTarget.kind==='lamp'?`${currentTarget.open?'Switch off':'Switch on'} Light`:currentTarget.kind==='bed'?(latestGameState?.phase==='NIGHT_ACTIONS'?'Get back into bed':'Lie down and sleep'):'Sit at the table';interaction.classList.remove('hidden');}else interaction.classList.add('hidden');}else{currentTarget=null;const rise=started&&!paused&&!cine&&poseMode==='sit'&&!tween&&isLocalAlive()&&['LOBBY','MORNING'].includes(latestGameState?.phase);if(rise){interactionText.textContent='Stand up';interactSub.textContent='';}interaction.classList.toggle('hidden',!rise);}updateDoorHold();if(dreamNow())return; /* the eyes are shut: draw only the dream */if(frameNo++%(easier>1?4:2)===0)renderer.shadowMap.needsUpdate=true;if(usePost)post.render();else renderer.render(scene,camera);}
 
 function renderGameState(state){
  if(!state)return; const key=phaseKey(state); if(key!==lastPhaseKey){lastPhaseKey=key;actionWasSubmitted=false;choice=undefined;} latestGameState=state;
@@ -869,7 +872,7 @@ function addRemotePlayer(data){
  r.connected=data.connected!==false;
 }
 function applyDoorStates(doorStates={}){const now=performance.now();for(const d of doors){if(now-(d.localToggleAt||0)<1200)continue;if(latestGameState?.phase==='NIGHT_ACTIONS'&&!(d.house in doorStates))continue; /* out of sight at night: unknown, not shut */const open=Boolean(doorStates[d.house]);if(open!==d.open)setDoorOpen(d,open);}}
-function applyWorldObjects(room){for(const w of windowObjects){const open=Boolean(room.windows?.[`${w.house}:${w.side}`]);w.open=open;setShutters(w,open);}for(const l of houseLamps){const on=room.lamps?.[String(l.house)]!==false;l.open=on;l.light.intensity=on&&currentWeather!=='BLACKOUT'?l.light.userData.baseIntensity:0;}updateLightPool(true);}
+function applyWorldObjects(room){for(const w of windowObjects){const open=Boolean(room.windows?.[`${w.house}:${w.side}`]);w.open=open;setShutters(w,open);}for(const l of houseLamps){const on=room.lamps?.[String(l.house)]!==false;l.open=on;l.light.intensity=on&&currentWeather!=='BLACKOUT'?l.light.userData.baseIntensity:0;}updateLightPool(true);shineGround();}
 function applyRoomSettings(settings){const map={settingRoleReveal:'roleReveal',settingInfiltration:'infiltration',settingEvidence:'evidence',settingWeather:'weather',settingVoice:'voice',settingDoctorRepeat:'doctorRepeat',settingJester:'jester'};for(const [id,key] of Object.entries(map)){const el=document.getElementById(id);if(el)el.checked=Boolean(settings[key]);}const preset=document.querySelector('#settingRolePreset');if(preset)preset.value=settings.rolePreset||'classic';document.querySelector('#settingMafia').value=String(settings.mafiaCount||0);for(const [id,key] of [['settingNight','nightSeconds'],['settingReturn','returnSeconds'],['settingDiscussion','discussionSeconds'],['settingGather','gatherSeconds'],['settingVoting','votingSeconds']]){const el=document.getElementById(id);if(el)el.value=String(settings[key]||45);}}
 function saveRoomSettings(){if(!isRoomHost)return;socket.emit('updateSettings',{roleReveal:document.querySelector('#settingRoleReveal').checked,infiltration:document.querySelector('#settingInfiltration').checked,evidence:document.querySelector('#settingEvidence').checked,weather:document.querySelector('#settingWeather').checked,voice:document.querySelector('#settingVoice').checked,doctorRepeat:document.querySelector('#settingDoctorRepeat').checked,jester:document.querySelector('#settingJester').checked,rolePreset:document.querySelector('#settingRolePreset').value,mafiaCount:Number(document.querySelector('#settingMafia').value),nightSeconds:Number(document.querySelector('#settingNight').value),returnSeconds:Number(document.querySelector('#settingReturn').value),gatherSeconds:Number(document.querySelector('#settingGather').value),discussionSeconds:Number(document.querySelector('#settingDiscussion').value),votingSeconds:Number(document.querySelector('#settingVoting').value)});}
 let restoreState=true;
@@ -905,7 +908,7 @@ socket.on('playerMoved',data=>{const r=remotePlayers.get(data.id);if(!r||!data.p
  if(r.mode==='sleep'){r.mode='stand';r.tween=makeTween(r.root,new THREE.Vector3(tx,0,tz),r.root.rotation.y,.9);}
  r.targetPosition.set(tx,0,tz);r.lookYaw=(data.yaw||0)+Math.PI;r.targetYaw=Number.isFinite(data.facing)?data.facing:r.lookYaw;r.moving=Boolean(data.moving);r.crouched=Boolean(data.crouched);r.sprinting=Boolean(data.sprinting);});
 socket.on('doorState',data=>{const door=doors.find(d=>d.house===data.house);if(!door)return;const dd=player.position.distanceTo(door.position);if(!isSleeping&&dd<(data.quiet?3:16)&&['NIGHT_ACTIONS','LOBBY','MORNING','DISCUSSION','RETURN_HOME','ROUND_COMPLETE'].includes(latestGameState?.phase||'LOBBY'))sfx.door(ensureAudio(),{open:Boolean(data.open),quiet:Boolean(data.quiet),gain:.9*(1-dd/20),pan:sideOf(door.position)});setDoorOpen(door,Boolean(data.open),Boolean(data.quiet));door.localToggleAt=0;});
-socket.on('worldObjectState',data=>{if(data.kind==='WINDOW'){const w=windowObjects.find(x=>x.house===data.house&&x.side===data.side);if(w){w.open=data.open;setShutters(w,data.open);}}else if(data.kind==='LAMP'){const l=houseLamps.find(x=>x.house===data.house);if(l){l.open=data.open;l.light.intensity=data.open&&currentWeather!=='BLACKOUT'?l.light.userData.baseIntensity:0;updateLightPool(true);}}});
+socket.on('worldObjectState',data=>{if(data.kind==='WINDOW'){const w=windowObjects.find(x=>x.house===data.house&&x.side===data.side);if(w){w.open=data.open;setShutters(w,data.open);}}else if(data.kind==='LAMP'){const l=houseLamps.find(x=>x.house===data.house);if(l){l.open=data.open;l.light.intensity=data.open&&currentWeather!=='BLACKOUT'?l.light.userData.baseIntensity:0;updateLightPool(true);shineGround();}}});
 socket.on('playerReconnected',data=>showToast(`${data.name} reconnected.`));
 socket.on('playerSleep',data=>{
  const sleeping=Boolean(data.sleeping),pos=new THREE.Vector3(data.position.x,0,data.position.z),faceYaw=Number.isFinite(data.yaw)?data.yaw+Math.PI:null;
@@ -1036,7 +1039,7 @@ window.addEventListener('mousemove',e=>{if(wheelOpen){aimWheel(e);return;}if(doc
 document.addEventListener('pointerlockchange',()=>{const own=ownUnlock;ownUnlock=false;if(!document.pointerLockElement&&started&&!paused&&document.hasFocus()&&!own&&!ui.panelOpen()&&!needsCursor())pause();if(document.pointerLockElement&&(paused||ui.panelOpen()||needsCursor()))document.exitPointerLock();});
 renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);fitPost();});
-document.querySelector('#graphicsQuality').addEventListener('change',e=>{const q=e.target.value;usePost=q!=='low';grass.share=q==='low'?.35:1;renderer.shadowMap.enabled=q!=='low'&&document.querySelector('#shadowsToggle').checked;const sm=q==='high'?2048:1024;if(moon.shadow.mapSize.x!==sm){moon.shadow.mapSize.set(sm,sm);moon.shadow.map?.dispose();moon.shadow.map=null;renderer.shadowMap.needsUpdate=true;}if(e.isTrusted)easier=0;applyPicture();if(e.isTrusted)showToast(`Graphics: ${q}`);});
+document.querySelector('#graphicsQuality').addEventListener('change',e=>{const q=e.target.value;usePost=q!=='low';renderer.shadowMap.enabled=q!=='low'&&document.querySelector('#shadowsToggle').checked;const sm=q==='high'?2048:1024;if(moon.shadow.mapSize.x!==sm){moon.shadow.mapSize.set(sm,sm);moon.shadow.map?.dispose();moon.shadow.map=null;renderer.shadowMap.needsUpdate=true;}if(e.isTrusted){easier=0;try{localStorage.removeItem('rg5.easier');}catch{/* private mode */}}applyPicture();if(e.isTrusted)showToast(`Graphics: ${q}`);});
 document.querySelector('#sensitivity').value=String(mouseSensitivity*1000);document.querySelector('#sensitivity').addEventListener('input',e=>{mouseSensitivity=Number(e.target.value)/1000;try{localStorage.setItem('rg5.sens',String(mouseSensitivity));}catch{}});
 document.querySelector('#shadowsToggle').addEventListener('change',e=>{renderer.shadowMap.enabled=e.target.checked&&document.querySelector('#graphicsQuality').value!=='low';});
 document.querySelector('#soundBtn').addEventListener('click',()=>{audioEnabled=!audioEnabled;voice.setSound(audioEnabled);if(audioEnabled)ensureAudio();else audioContext?.suspend?.();document.querySelector('#soundBtn').textContent=audioEnabled?'🔊':'🔇';showToast(`Sound ${audioEnabled?'on':'off'}`);});
@@ -1055,7 +1058,7 @@ requestAnimationFrame(()=>{loading.style.opacity='0';window.setTimeout(()=>loadi
 if(new URLSearchParams(location.search).has('qa')){
 window.__bwBuild=n=>buildVillage(n);
  window.__bw={songs,THREE,scene,camera,player,localCharacter,doors,interactables,colliders,remotePlayers,
-  renderer,post,grass,createCharacter,
+  renderer,post,grass,setEasier(v){easier=v;applyPicture();},createCharacter,
   /** Jumps straight to the light of a phase and weather, for pictures and speed checks. */
   look(phase,weather='CLEAR'){latestGameState={phase,players:[]};setWeather(weather);dayAmount=dayTarget();},
   get yaw(){return yaw;},set yaw(v){yaw=v;},get pitch(){return pitch;},set pitch(v){pitch=v;},
