@@ -58,7 +58,7 @@ export function moonTexture() {
   });
 }
 export function glowTexture() {
-  return makeTexture(128, (ctx, S) => { const g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2); for (const [at, a] of [[0, .75], [.08, .5], [.25, .17], [.55, .045], [1, 0]]) g.addColorStop(at, `rgba(255,255,255,${a})`); ctx.fillStyle = g; ctx.fillRect(0, 0, S, S); });
+  return makeTexture(128, (ctx, S) => { const g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2); for (const [at, a] of [[0, .36], [.1, .27], [.28, .13], [.55, .04], [1, 0]]) g.addColorStop(at, `rgba(255,255,255,${a})`); ctx.fillStyle = g; ctx.fillRect(0, 0, S, S); });
 }
 
 // One tile == one metre in world space (see scaleBoxUV).

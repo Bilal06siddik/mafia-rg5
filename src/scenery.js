@@ -179,7 +179,7 @@ export function createSky(scene) {
       u.cloud.value.lerpColors(colours.cloudNight, colours.cloudDay, day).multiplyScalar(1 - gloom * .35);
       u.warm.value.copy(colours.warm).multiplyScalar(duskAmount(day) * .5 * (1 - gloom));
       hills.color.lerpColors(colours.hillNight, colours.hillDay, day).lerp(bottom, .45 + gloom * .25).lerp(colours.hillDusk, duskAmount(day) * .55);
-      stars.material.opacity = Math.max(0, 1 - day * 2) * (1 - gloom * .9); stars.visible = day < .5; moon.material.opacity = Math.max(0, 1 - day * 1.6) * (1 - gloom * .6); moon.visible = day < .62;
+      stars.material.opacity = Math.max(0, 1 - day * 2) * Math.max(0, 1 - gloom * 1.4); stars.visible = day < .5; moon.material.opacity = Math.max(0, 1 - day * 1.6) * (1 - gloom * .6); moon.visible = day < .62;
     },
   };
 }
