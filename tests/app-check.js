@@ -29,7 +29,9 @@
     await window.__TAURI_INTERNALS__.invoke('plugin:window|set_fullscreen', { label: 'main', value: true }); await wait(1500); say('full screen works');
     $('#confirmRoleBtn').click(); await wait(500);
     // Mouse lock needs a real click.
-    clicks = true; addEventListener('mousedown', () => $('#world canvas').requestPointerLock(), true);
+    let real = 0; const refused = []; document.addEventListener('pointerlockerror', () => refused.push('refused'));
+    clicks = true; addEventListener('mousedown', (e) => { if (e.isTrusted) real++; try { $('#world canvas').requestPointerLock()?.catch?.((x) => refused.push(`${x.name}: ${x.message}`)); } catch (x) { refused.push(String(x)); } }, true);
+    setTimeout(() => say(`mouse lock after 20 s: ${real} real clicks, focus: ${document.hasFocus()}, ${[...new Set(refused)].join(' / ') || 'nothing refused'}`), 20000);
     await until('the mouse lock', () => document.pointerLockElement, 30000); say('the mouse lock works');
     let moved = 0; addEventListener('mousemove', (e) => { moved += Math.abs(e.movementX) + Math.abs(e.movementY); }); await until('mouse movement', () => moved > 0, 15000); say('looking around works');
     done(true);

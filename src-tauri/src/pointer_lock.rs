@@ -21,7 +21,10 @@ pub unsafe fn allow(webview: *mut AnyObject) {
         let Some(class) = delegate.as_ref().map(|d| d.class()) else { return };
         let imp = std::mem::transmute::<Answer, Imp>(answer);
         // v@:@@? = returns nothing; self, selector, web view, block
-        class_addMethod(class as *const AnyClass as *mut AnyClass, sel!(_webViewDidRequestPointerLock:completionHandler:), imp, c"v@:@@?".as_ptr());
+        let added = class_addMethod(class as *const AnyClass as *mut AnyClass, sel!(_webViewDidRequestPointerLock:completionHandler:), imp, c"v@:@@?".as_ptr());
+        if cfg!(feature = "check") {
+            println!("mouse lock hook: class {}, added: {}", class.name().to_string_lossy(), added.as_bool());
+        }
         // The web view looks up what its delegate can do only when the delegate is set.
         let none: *mut AnyObject = std::ptr::null_mut();
         let _: () = msg_send![webview, setUIDelegate: none];
