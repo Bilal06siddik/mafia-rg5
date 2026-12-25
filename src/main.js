@@ -227,7 +227,7 @@ function createHouse(index,x,z,angle,parent=scene){
  putLocal('furniture/table_small',{x:2.25,z:.1,shadow:false});putLocal('furniture/chair_A_wood',{x:1.5,z:.1,ry:Math.PI/2,shadow:false});putLocal('furniture/book_set',{x:2.25,y:.8,z:.1,ry:.3,s:.6,shadow:false});
  putLocal('furniture/rug_oval_A',{x:.3,z:.6,ry:Math.PI/2,s:.9,shadow:false});
  putLocal('furniture/lamp_standing',{x:-2.3,z:2.25,shadow:false});
- putLocal('furniture/shelf_A_small',{x:-2.62,y:1.6,z:.4,ry:Math.PI/2,shadow:false});
+ putLocal('furniture/shelf_A_small',{x:-2.62,y:1.6,z:-1.95,ry:Math.PI/2,shadow:false});
  // Outside clutter so houses don't look copy-pasted
  if(index%2)putLocal('props/barrel',{x:2.55,z:dz+.55,s:4,ry:index});else putLocal('props/crate_A_big',{x:-2.5,z:dz+.6,s:3.4,ry:index*.7});
  // ---- Interior light + switch (served from the shared PointLight pool) ---------------------
@@ -330,7 +330,7 @@ function updateDayNight(dt){
  moon.intensity=nightVals.moon+(4.4-nightVals.moon)*d+nightVals.flash;moon.color.lerpColors(NIGHT.moon,DAY.sun,d).lerp(DUSK.light,dusk*.7);moon.position.lerpVectors(MOON_POS,SUN_POS,d);
  renderer.toneMappingExposure=1.25-.2*d;
  post.strength=.05+.13*n;
- const lampsOn=currentWeather==='BLACKOUT'?0:1;halos.set(lampsOn*Math.min(1,n*1.6),currentWeather==='FOG'?1:['RAIN','STORM'].includes(currentWeather)?.5:0);
+ const lampsOn=currentWeather==='BLACKOUT'?0:1;mats.shade.emissiveIntensity=lampsOn*1.2;halos.set(lampsOn*Math.min(1,n*1.6),currentWeather==='FOG'?1:['RAIN','STORM'].includes(currentWeather)?.5:0);
  ground.lit=lampsOn*n;ground.day=d*(1-gloom);post.night=n;
  // Lit rooms glow through their windows. From inside, the panes stay clear.
  const inside=houseAt(currentHouseCount,camera.position.x,camera.position.z);
