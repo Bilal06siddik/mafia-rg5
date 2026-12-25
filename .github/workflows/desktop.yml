@@ -72,11 +72,22 @@ jobs:
       - name: Play through hosting and joining (Mac)
         timeout-minutes: 5
         run: |
-          brew install cliclick
+          cat > mouse.swift <<'SWIFT'
+          import CoreGraphics
+          import Foundation
+          // Real mouses report how far they moved, so these events do too.
+          let at = CGPoint(x: 500, y: 400)
+          func send(_ type: CGEventType, _ dx: Int64 = 0, _ dy: Int64 = 0) {
+            let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: CGPoint(x: at.x + Double(dx), y: at.y + Double(dy)), mouseButton: .left)!
+            e.setIntegerValueField(.mouseEventDeltaX, value: dx); e.setIntegerValueField(.mouseEventDeltaY, value: dy); e.post(tap: .cghidEventTap); usleep(60000)
+          }
+          while true { send(.mouseMoved); send(.leftMouseDown); send(.leftMouseUp); send(.mouseMoved, 7, 3); send(.mouseMoved, 5, 2); sleep(1) }
+          SWIFT
+          swiftc mouse.swift -o mouse
           src-tauri/target/debug/mafia-rg5 > check.log 2>&1 & app=$!
           (sleep 40; screencapture -x screen.png) &
-          while kill -0 $app 2>/dev/null; do cliclick -e 200 c:500,400 m:+7,+3 m:+5,+2 || true; sleep 1; done
-          code=0; wait $app || code=$?; cat check.log; exit $code
+          ./mouse & mouse=$!
+          code=0; wait $app || code=$?; kill $mouse; cat check.log; exit $code
       - uses: actions/upload-artifact@v7
         if: failure()
         with: { name: screen, path: screen.png }
