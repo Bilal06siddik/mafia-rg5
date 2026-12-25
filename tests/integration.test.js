@@ -263,7 +263,7 @@ test('W. Every sleeper is offered a dream; a good one becomes one vague clue in 
     bad.s.emit('dreamStart', { kind: 'STARS' }); await wait(250); said.again = await bad.ask('dreamEnd', { kind: 'STARS', score: 20 });
   });
   assert.deepEqual(said, { cheat: { counted: false }, good: { counted: true, won: true }, bad: { counted: true, won: false }, again: { counted: false } });
-  for (const c of m.cs) { const offers = c.got('dream'); assert.equal(offers.length, 1, `${c.name}: every role gets the same offer`); assert.deepEqual([...offers[0].kinds].sort(), ['MOON', 'SHADOW', 'STARS']); }
+  for (const c of m.cs) { const offers = c.got('dream'); assert.equal(offers.length, 1, `${c.name}: every role gets the same offer`); assert.deepEqual([...offers[0].kinds].sort(), ['CLOUDS', 'MOON', 'PILLOWS', 'SHADOW', 'SHEEP', 'STARS', 'TROUSERS']); }
   await good.until((x) => [...x.journal.values()].some((e) => e.kind === 'DREAM')); await wait(100);
   const dreams = m.cs.map((c) => [...c.journal.values()].filter((e) => e.kind === 'DREAM')); assert.deepEqual(dreams.map((d) => d.length), [0, 0, 0, 1, 0, 0]);
   const clue = dreams[3][0].clue; assert.match(clue, /^In your dream, someone crept, crouching low, /); assert.doesNotMatch(clue, /P\d|\d/); assert.ok(doc);

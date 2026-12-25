@@ -1,20 +1,25 @@
 // The dreams a sleeper plays with closed eyes: drawing, sounds and the text around them. The games themselves are in shared/dreams.js.
-import { DREAM_SECONDS, DREAM_GOAL, DREAM_W as W, DREAM_H as H, GROUND, BASKET_Y, RUNNER_X, FLYER_X, newDream, stepDream, dreamWon } from '../shared/dreams.js';
+import { DREAM_SECONDS, DREAM_GOAL, DREAM_W as W, DREAM_H as H, GROUND, BASKET_Y, RUNNER_X, FLYER_X, FENCE_X, newDream, stepDream, dreamWon } from '../shared/dreams.js';
 import { chime } from './sounds.js';
 
 const ABOUT = {
   STARS: { name: 'Falling stars', how: 'Move with A and D. Catch the stars, avoid the red thorns.', count: (d) => `${d.score} of ${DREAM_GOAL.STARS} stars` },
   SHADOW: { name: 'The shadow', how: 'Jump with Space. Hold it to jump higher. Do not let it reach you.', count: (d) => (d.score > 2 ? 'It is far behind' : d.score > 1 ? 'It is getting closer' : d.score ? 'It is right behind you!' : 'It caught you') },
   MOON: { name: 'Moon rings', how: 'Hold Space to rise, let go to sink. Fly through the rings.', count: (d) => `${d.score} of ${DREAM_GOAL.MOON} rings` },
+  SHEEP: { name: 'Counting sheep', how: 'Press Space as each sheep leaps the fence. Do not count the wolves.', count: (d) => `${d.score} of ${DREAM_GOAL.SHEEP} sheep` },
+  CLOUDS: { name: 'Up in the clouds', how: 'Steer with A and D. Bounce from cloud to cloud.', count: (d) => `${d.score} of ${DREAM_GOAL.CLOUDS} clouds` },
+  TROUSERS: { name: 'No trousers!', how: 'Hold D to sneak home. Let go when they turn around.', count: (d) => (d.score >= DREAM_GOAL.TROUSERS ? 'Home! Nobody saw a thing' : d.caught ? 'They saw your knees!' : `${d.score} of ${DREAM_GOAL.TROUSERS} steps`) },
+  PILLOWS: { name: 'Pillow tower', how: 'Press Space to drop the pillow. A miss knocks one off.', count: (d) => `${d.score} of ${DREAM_GOAL.PILLOWS} pillows` },
 };
-const SKY = { STARS: ['#120c33', '#43307c', '#a5668f'], SHADOW: ['#0a0f22', '#1d2b50', '#4a5f8a'], MOON: ['#07152e', '#14466b', '#5fa3a8'] };
+const SKY = { STARS: ['#120c33', '#43307c', '#a5668f'], SHADOW: ['#0a0f22', '#1d2b50', '#4a5f8a'], MOON: ['#07152e', '#14466b', '#5fa3a8'], SHEEP: ['#0d1638', '#2c4a7c', '#7fa0b8'], CLOUDS: ['#1a1446', '#5a4a9c', '#e09ab0'], TROUSERS: ['#1b1238', '#5c3a6e', '#d98a6a'], PILLOWS: ['#1c0f2e', '#54305f', '#b0708a'] };
 const $ = (s) => document.querySelector(s), put = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 const dot = (i, n) => { const x = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return x - Math.floor(x); }; // the same "random" number every time
 
 let offer = null, dream = null, turn = 0, note = '', readyAt = 0, shown = 0, best = null, socket = null, audio = () => null;
 export function initDreams(io, ensureAudio) { socket = io; audio = ensureAudio; }
 /** The server offers tonight's dreams: { kinds, done, clue }. */
-export function offerDream(d) { offer = d; dream = null; turn = 0; note = ''; readyAt = 0; }
+export function offerDream(d) { offer = { ...d, kinds: d.kinds.filter((k) => ABOUT[k]) }; // the host may run a newer version with dreams this one cannot draw
+  dream = null; turn = 0; note = ''; readyAt = 0; }
 export const dreamNow = () => dream; // for the QA hook in main.js
 export function forgetDreams() { offer = null; dream = null; note = ''; }
 
@@ -54,7 +59,11 @@ export function dreamFrame(dt, night, keys) {
 }
 
 // ---- drawing -------------------------------------------------------------------------------
-const spot = (d) => (d.kind === 'STARS' ? [d.x, BASKET_Y] : d.kind === 'MOON' ? [FLYER_X, d.y] : [RUNNER_X, d.y - 60]);
+const SPOT = { STARS: (d) => [d.x, BASKET_Y], MOON: (d) => [FLYER_X, d.y], SHADOW: (d) => [RUNNER_X, d.y - 60], SHEEP: () => [FENCE_X, 470], CLOUDS: (d) => [d.x, cloudY(d, d.h)], TROUSERS: (d) => [homeward(d.way), GROUND - 70], PILLOWS: (d) => [d.tower.at(-1) ?? 800, pillowY(d, d.tower.length - 1)] };
+const spot = (d) => SPOT[d.kind](d);
+const cloudY = (d, h) => 600 - h + (d.cam ?? 0); // the camera follows the climber
+const homeward = (way) => 240 + way * 98; // where the sneaking dreamer stands
+const pillowY = (d, n) => 660 - n * 50 + (d.lift ?? 0);
 function burst(d, color) { const [x, y] = spot(d); for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283; d.sparks.push({ x, y, vx: Math.cos(a) * (120 + dot(i, d.t) * 220), vy: Math.sin(a) * (120 + dot(i, d.t + 1) * 220), life: 1, color }); } }
 
 function star(c, x, y, r, turn, points = 5, inner = .48) { c.beginPath(); for (let i = 0; i < points * 2; i++) { const a = turn + i * Math.PI / points, q = i % 2 ? r * inner : r; c.lineTo(x + Math.sin(a) * q, y - Math.cos(a) * q); } c.closePath(); c.fill(); }
@@ -110,6 +119,59 @@ const SCENE = {
     c.save(); c.translate(FLYER_X, d.y); c.rotate(d.vy / 2600); c.fillStyle = '#7a4c2c'; c.beginPath(); c.roundRect(-104, -48, 16, 92, 7); c.roundRect(88, -20, 14, 62, 7); c.roundRect(-100, 12, 200, 20, 6); c.fill();
     c.fillStyle = '#f3f5ff'; c.beginPath(); c.roundRect(-90, -10, 180, 26, 10); c.fill(); c.beginPath(); c.roundRect(-86, -26, 52, 24, 11); c.fill(); dreamer(c, -14, 22, { air: true, arms: 1 }); c.fillStyle = '#d4504a'; c.beginPath(); c.moveTo(-44, 20); c.quadraticCurveTo(-30, -30, 20, -26); c.quadraticCurveTo(80, -24, 90, -4); c.lineTo(94, 24 + Math.sin(d.t * 9) * 5); c.quadraticCurveTo(20, 34, -44, 20); c.fill(); c.restore();
     for (const r of d.rings) ring(r, true);
+  },
+  SHEEP(c, d) {
+    hills(c, 660, 60, 100, '#24416a', 280); hills(c, GROUND - 10, 16, 0, '#1c5146', 240);
+    const wood = (x, y, w, h) => { c.beginPath(); c.roundRect(x, y, w, h, 6); c.fill(); };
+    c.fillStyle = '#c79a68'; wood(FENCE_X - 78, GROUND - 82, 156, 16); wood(FENCE_X - 78, GROUND - 44, 156, 16); c.fillStyle = '#e0b581'; for (const x of [-66, -9, 48]) wood(FENCE_X + x, GROUND - 108, 18, 120);
+    for (const s of d.sheep) {
+      const u = (s.x - FENCE_X) / 190, air = Math.abs(u) < 1, y = GROUND - 12 - (air ? (1 - u * u) * 190 : 0), q = air ? .7 : Math.sin(s.x / 22) * .6;
+      if (Math.abs(s.x - FENCE_X) < 95 && !s.counted) glow(c, s.x, y - 56, 130, s.wolf ? '#ff5a4a44' : '#fff6cf55');
+      c.save(); c.translate(s.x, y); c.rotate(air ? u * .3 : 0); c.lineCap = 'round'; c.strokeStyle = s.wolf ? '#59606e' : '#2e2a38'; c.lineWidth = 11; for (const [x, a] of [[-32, q], [-18, -q], [22, q], [36, -q]]) { c.beginPath(); c.moveTo(x, -30); c.lineTo(x + Math.sin(a) * 28, -30 + Math.cos(a) * 28); c.stroke(); }
+      if (s.wolf) { c.lineWidth = 17; c.beginPath(); c.moveTo(-54, -58); c.quadraticCurveTo(-92, -66, -104, -34 + Math.sin(d.t * 9) * 8); c.stroke(); } // the tail gives it away
+      c.fillStyle = s.wolf ? '#dcd8cc' : '#fbfaf4'; for (const [x, yy, r] of [[-40, -54, 25], [-16, -72, 28], [16, -73, 28], [38, -54, 25], [0, -48, 34]]) { c.beginPath(); c.arc(x, yy, r, 0, 7); c.fill(); }
+      c.fillStyle = s.wolf ? '#59606e' : '#2e2a38'; c.beginPath(); c.ellipse(64, -76, s.wolf ? 31 : 23, 17, .3, 0, 7); c.fill();
+      if (s.wolf) { c.beginPath(); c.moveTo(42, -84); c.lineTo(46, -118); c.lineTo(60, -90); c.moveTo(58, -88); c.lineTo(68, -116); c.lineTo(76, -84); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(72, -64); c.lineTo(78, -52); c.lineTo(83, -62); c.fill(); } else { c.beginPath(); c.ellipse(46, -84, 14, 7, -.5, 0, 7); c.fill(); }
+      c.fillStyle = s.wolf ? '#ffd23f' : '#fff'; c.beginPath(); c.arc(68, -80, 5, 0, 7); c.fill(); c.restore();
+      if (s.number) { c.fillStyle = '#fff3cf'; c.font = '400 54px "Lilita One", sans-serif'; c.textAlign = 'center'; c.fillText(s.number, s.x, y - 128); }
+    }
+  },
+  CLOUDS(c, d) {
+    d.cam = (d.cam ?? 0) + (Math.max(0, d.h - 40) - (d.cam ?? 0)) * .07;
+    c.fillStyle = '#ffffff12'; for (let i = 0; i < 6; i++) cloud(c, dot(i, 5) * W, ((dot(i, 6) * 1100 + d.cam * .3) % 1100) - 100, 1.2 + dot(i, 7));
+    hills(c, 760 + d.cam * .5, 60, 0, '#3a2f70', 280);
+    const by = cloudY(d, 0); if (by < H + 160) { c.fillStyle = '#2a2050'; c.fillRect(0, by + 80, W, H); c.fillStyle = '#7a4c2c'; c.beginPath(); c.roundRect(570, by - 60, 20, 146, 8); c.roundRect(1010, by - 20, 20, 106, 8); c.roundRect(576, by + 34, 448, 28, 8); c.fill(); c.fillStyle = '#f3f5ff'; c.beginPath(); c.roundRect(590, by, 420, 40, 16); c.fill(); c.fillStyle = '#d4504a'; c.beginPath(); c.roundRect(740, by - 4, 276, 48, 16); c.fill(); }
+    d.clouds.forEach((q, i) => { const y = cloudY(d, q.h); if (y < -80 || y > H + 80) return; const squash = q.puff === undefined ? 0 : Math.max(0, 1 - (d.t - q.puff) * 4); if (i === d.score) glow(c, q.x, y + 24, 190, '#fff3c455'); c.save(); c.translate(q.x, y + 34); c.scale(1 + squash * .15, 1 - squash * .3); c.fillStyle = i < d.score ? '#ffe3a8' : '#f6f2ff'; cloud(c, 0, 0, .95); c.fillStyle = '#5b4a86'; c.strokeStyle = '#5b4a86'; c.lineWidth = 4; for (const s of [-1, 1]) { c.beginPath(); if (i < d.score) c.arc(s * 20, 4, 6, 0, 7); else c.arc(s * 20, 2, 7, .3, 2.8); i < d.score ? c.fill() : c.stroke(); } if (i < d.score) { c.beginPath(); c.arc(0, 10, 10, .3, 2.8); c.stroke(); } c.restore(); }); // a cloud wakes up when you land on it
+    dreamer(c, d.x, cloudY(d, d.h) + 6, { air: d.vy < 700, arms: d.vy > 0 ? 1 : 0, lean: d.vx / 4000, step: d.t * 8, dir: d.vx < -20 ? -1 : 1 });
+  },
+  TROUSERS(c, d) {
+    hills(c, 640, 50, 200, '#3d2a55', 300);
+    for (const [x, w, h, color] of [[120, 230, 250, '#4a3350'], [430, 250, 300, '#553a52'], [760, 230, 260, '#4a3350'], [1060, 220, 290, '#553a52']]) { c.fillStyle = color; c.fillRect(x, GROUND - h, w, h); c.fillStyle = '#2f1f3c'; c.beginPath(); c.moveTo(x - 26, GROUND - h); c.lineTo(x + w / 2, GROUND - h - 110); c.lineTo(x + w + 26, GROUND - h); c.fill(); c.fillStyle = '#ffcf7a66'; c.fillRect(x + w / 2 - 24, GROUND - h + 50, 48, 54); }
+    c.fillStyle = '#2b1c36'; c.fillRect(0, GROUND, W, H - GROUND);
+    const hx = homeward(DREAM_GOAL.TROUSERS); glow(c, hx, GROUND - 90, 210, '#ffd98a66'); c.fillStyle = '#7a4c2c'; c.beginPath(); c.roundRect(hx - 62, GROUND - 200, 124, 204, [60, 60, 0, 0]); c.fill(); c.fillStyle = '#ffdf9a'; c.beginPath(); c.roundRect(hx - 48, GROUND - 186, 96, 190, [48, 48, 0, 0]); c.fill();
+    const look = d.mood === 'look';
+    [['#7d9a5b', '#5a3a22'], ['#b0683f', '#d8a24a'], ['#5b7fa8', '#2e2430'], ['#96588a', '#8a8a92']].forEach(([coat, hair], i) => {
+      const x = 330 + i * 235, y = GROUND + 12, hop = look ? Math.max(0, .2 - (d.t - d.looked)) * 120 : 0; c.save(); c.translate(x, y - hop);
+      c.fillStyle = coat; c.beginPath(); c.moveTo(-26, -92); c.lineTo(26, -92); c.quadraticCurveTo(44, -40, 42, 0); c.lineTo(-42, 0); c.quadraticCurveTo(-44, -40, -26, -92); c.fill();
+      c.fillStyle = '#f0c6a0'; c.beginPath(); c.arc(0, -118, 30, 0, 7); c.fill(); c.fillStyle = hair; c.beginPath(); if (look) c.arc(0, -122, 32, Math.PI, 0); else c.arc(0, -120, 32, 0, 7); c.fill();
+      if (look) { for (const s of [-1, 1]) { c.fillStyle = '#fff'; c.beginPath(); c.arc(s * 12, -114, 9, 0, 7); c.fill(); c.fillStyle = '#20141c'; c.beginPath(); c.arc(s * 12 + Math.max(-4, Math.min(4, (homeward(d.way) - x) / 50)), -112, 4.5, 0, 7); c.fill(); } c.fillStyle = '#8a3a36'; c.beginPath(); c.ellipse(0, -97, 6, d.caught ? 9 : 3, 0, 0, 7); c.fill(); }
+      if (d.mood !== 'away') { c.fillStyle = look ? '#ff6a5e' : '#ffe08a'; c.font = '400 62px "Lilita One", sans-serif'; c.textAlign = 'center'; c.fillText(look ? '!' : '?', 0, -166); } c.restore();
+    });
+    // The dreamer walks in front of them. Standing still, they pretend to be a bush.
+    const x = homeward(d.way), home = d.way >= DREAM_GOAL.TROUSERS; dreamer(c, x + (d.caught ? Math.sin(d.t * 50) * 4 : 0), GROUND + 62, { step: d.moving ? d.way * 13 : 0, lean: d.moving ? .1 : 0, arms: home || d.caught ? 1 : 0 });
+    if (!d.moving && !d.caught && !home) { c.fillStyle = '#3f7a48'; for (const [dx, dy, r] of [[-38, 34, 30], [0, 22, 38], [38, 34, 30]]) { c.beginPath(); c.arc(x + dx, GROUND + dy, r, 0, 7); c.fill(); } c.fillRect(x - 66, GROUND + 32, 132, 34); c.fillStyle = '#e4566a'; for (const [dx, dy] of [[-34, 26], [8, 6], [34, 40], [-8, 44]]) { c.beginPath(); c.arc(x + dx, GROUND + dy, 5, 0, 7); c.fill(); } }
+  },
+  PILLOWS(c, d) {
+    d.lift = (d.lift ?? 0) + (Math.max(0, d.tower.length * 50 - 200) - (d.lift ?? 0)) * .08;
+    const COLOR = ['#f3f5ff', '#ffb8c4', '#b8d8ff', '#ffe2a0', '#c9f0c4', '#dcc4ff'];
+    const pillow = (x, y, n, turn = 0) => { c.save(); c.translate(x, y); c.rotate(turn); c.fillStyle = COLOR[n % COLOR.length]; c.beginPath(); c.moveTo(-104, -25); c.quadraticCurveTo(0, -36, 104, -25); c.quadraticCurveTo(92, 0, 104, 25); c.quadraticCurveTo(0, 36, -104, 25); c.quadraticCurveTo(-92, 0, -104, -25); c.fill(); c.strokeStyle = '#0002'; c.lineWidth = 4; c.stroke(); c.restore(); };
+    hills(c, 720 + d.lift * .4, 50, 400, '#3a2148', 300); c.fillStyle = '#2a1736'; c.fillRect(0, GROUND + 60 + d.lift, W, H);
+    const by = 690 + d.lift; c.fillStyle = '#7a4c2c'; c.beginPath(); c.roundRect(560, by - 70, 22, 190, 8); c.roundRect(1018, by - 20, 22, 140, 8); c.roundRect(566, by + 40, 468, 34, 8); c.fill(); c.fillStyle = '#d4504a'; c.beginPath(); c.roundRect(580, by - 4, 440, 52, 14); c.fill();
+    const happy = d.score >= DREAM_GOAL.PILLOWS; dreamer(c, 480, GROUND + 66 + d.lift - (happy ? Math.abs(Math.sin(d.t * 7)) * 34 : 0), { arms: 1, step: happy ? d.t * 9 : 0 });
+    d.tower.forEach((x, n) => pillow(x, pillowY(d, n), n, Math.sin(d.t * 1.7 + n * .4) * .012 * n));
+    for (const p of d.lost) { const t = d.t - p.t, s = p.x < 800 ? -1 : 1; pillow(p.x + s * t * 260, pillowY(d, p.n) - 200 * t + 1400 * t * t, p.n, s * t * 4); }
+    const n = d.tower.length; if (d.drop) pillow(d.drop.x, 275 + (pillowY(d, n) - 275) * d.drop.f ** 2, n);
+    else { c.strokeStyle = '#ffffff66'; c.lineWidth = 4; c.beginPath(); c.moveTo(800, -40); c.lineTo(d.x, 247); c.stroke(); pillow(d.x, 275, n, (800 - d.x) / 2600); }
   },
 };
 function draw(d, dt) {
