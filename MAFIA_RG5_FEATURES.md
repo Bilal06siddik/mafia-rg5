@@ -32,7 +32,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 |---|---|---|
 | Mafia | Mafia | Leaves home at night, enters a house, presses E at the bed to kill, then must return to their own bed. Knows teammates |
 | Doctor | Village | Protects one living player per night, self included |
-| Detective | Village | Checks one player and privately learns Mafia / not Mafia |
+| Detective | Village | Checks one player and privately learns Mafia / not Mafia. May then go outside to follow the night's glowing trails |
 | Civilian | Village | No ability |
 | Bodyguard | Village | Protects one other player. Expanded preset, 8+ players |
 | Jester | Solo | Wins alone by being voted out; loses if killed at night. Host option, off by default, replaces one Civilian at any player count |
@@ -44,7 +44,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 - When every holder of a role is dead, that role still gets a fake turn of random length with the normal countdown, so nobody can tell
 
 ## 4. Night details
-- During the Mafia, Doctor and Bodyguard turns, every possible target's name floats over their house (seen through walls, only by the player whose turn it is), with the same number as in the list. The list shows how far each house is
+- During the Mafia, Doctor and Bodyguard turns, the name over each possible target's house also shows that player's number key from the list (only to the player whose turn it is). The list shows how far each house is
 - The Mafia picks a name (number keys or click) and that player's house lights up, only on their screen, with a marker and distance. Victims are visible asleep in bed
 - Sleeping players see closed eyelids and only hear the world. Each sound has a rough distance and a side: left, right, behind or in front
 - **Dreams:** Space starts a 20 second mini-game in bed: catch falling stars, outrun a shadow, or fly through moon rings. A different one comes first each night. Every sleeper gets them, whatever their role, so talking about dreams gives no role away. Waking up for your turn ends the dream, and you can start it again afterwards
@@ -80,7 +80,8 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 - Round meeting table with 12 chairs, noticeboard, well, street lamps, barrels, crates, forest
 - Day/night cycle with sun, moon, stars and glowing lamps
 - Weather chosen at random each night: clear, rain, fog, wind, storm, blackout (optional)
-- Your own house shows your name (only you see it), and a marker with distance leads you home and to the table
+- Every house shows its owner's name and house number to everyone for the whole match, from any distance and through walls. The names of eliminated players are faded
+- Your own house also has your name on the plaque by the door (only you see that), and a marker with distance leads you home and to the table
 
 ## 8. Characters and emotes
 - 5 rigged 3D characters to choose from in the lobby: Guard, Woodsman, Scholar, Traveler, Stranger. The choice is remembered and has no link to roles
