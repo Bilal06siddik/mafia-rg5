@@ -2,6 +2,7 @@
 // House-local space: 6 m x 6 m footprint centred on the origin, +z is the front (door) side facing the plaza.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FURNITURE } from '../shared/world.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const HOUSE_SIZE = 6;            // outer footprint (3 wall modules of 2 m)
@@ -47,6 +48,25 @@ function mergeStatic(src) {
   });
   return [...byMat].map(([material, { list, cast }]) => ({ geometry: mergeGeometries(list), material, cast }));
 }
+// Soft shade where surfaces meet: room corners, under the eaves, along the ground and around furniture. Worked out from the
+// position in the house, so it needs no extra textures or passes.
+const shadedCache = new Map();
+function shaded(material, roof) {
+  const key = `${material.uuid}|${roof}`; if (shadedCache.has(key)) return shadedCache.get(key);
+  const m = material.clone(); shadedCache.set(key, m); if (/tiles/i.test(m.name)) m.color.multiply(new THREE.Color(...ROOFS[roof]));
+  const boxes = FURNITURE.map((f) => `b=min(b,max(abs(vHouse.x-(${f.x.toFixed(2)}))-${(f.w / 2).toFixed(2)},abs(vHouse.z-(${f.z.toFixed(2)}))-${(f.d / 2).toFixed(2)}));`).join('');
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHouse;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHouse=position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHouse;').replace('#include <map_fragment>', `#include <map_fragment>
+    {vec2 a=abs(vHouse.xz);float y=max(vHouse.y,0.),k;
+      if(max(a.x,a.y)<${(WALL_IN + .06).toFixed(2)}){vec3 e=exp(-3.2*vec3(max(${WALL_IN.toFixed(2)}-a,0.),y));k=1.-.42*min(e.x*e.y+e.x*e.z+e.y*e.z,1.);
+        if(y<.08){float b=9.;${boxes}k*=mix(.5,1.,smoothstep(-.1,.4,b));}}
+      else k=mix(.6,1.,smoothstep(0.,.8,y))*(y<3.?mix(1.,.6,smoothstep(1.9,3.,y)*step(2.6,a.x)*step(a.x,3.04)):1.);
+      diffuseColor.rgb*=k;}`);
+  };
+  return m;
+}
+const ROOFS = [[1, 1, 1], [.7, .62, .62], [.95, .86, .62]]; // red, brown and straw-coloured roofs
 const shellCache = new Map(); // variant -> merged parts, shared by every house of that variant
 
 /**
@@ -95,7 +115,7 @@ export function buildHouseVisual(g, kit, index) {
   let glass = null; const variant = `${brick}|${index % 3 === 0}`;
   if (!shellCache.has(variant)) shellCache.set(variant, mergeStatic(shell));
   for (const part of shellCache.get(variant)) {
-    const m = new THREE.Mesh(part.geometry, part.material); if (/glass/i.test(part.material.name)) { m.material = glass = part.material.clone(); glass.emissive.setHex(0xffa850); glass.emissiveIntensity = 0; }
+    const m = new THREE.Mesh(part.geometry, part.material); if (!part.material.transparent) m.material = shaded(part.material, index % 3); if (/glass/i.test(part.material.name)) { m.material = glass = part.material.clone(); glass.emissive.setHex(0xffa850); glass.emissiveIntensity = 0; }
     m.castShadow = part.cast; m.receiveShadow = true; g.add(m);
   }
   return { hinge, backWindows, glass }; // glass: this house's own panes, so lit rooms glow at night

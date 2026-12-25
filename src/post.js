@@ -15,11 +15,14 @@ export function createPost(renderer, scene, camera) {
   const down = pass(shared(), `${FOUR}void main(){gl_FragColor=vec4(four(1.),1.);}`);
   const up = pass(shared(), `${FOUR}void main(){gl_FragColor=vec4(four(1.)*.8,1.);}`, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
   // The tiny noise hides the stripes a dark, smooth sky shows on most screens.
-  const final = pass({ map: { value: picture.texture }, glow: { value: glow[0].texture }, strength: { value: .2 } },
-    `uniform sampler2D map;uniform sampler2D glow;uniform float strength;varying vec2 vUv;
+  const final = pass({ map: { value: picture.texture }, glow: { value: glow[0].texture }, strength: { value: .2 }, night: { value: 0 } },
+    `uniform sampler2D map;uniform sampler2D glow;uniform float strength,night;varying vec2 vUv;
     void main(){gl_FragColor=vec4(texture2D(map,vUv).rgb+texture2D(glow,vUv).rgb*strength,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
+    // Colour grading: a little more contrast and colour, and cooler shadows at night.
+    vec3 c=clamp(gl_FragColor.rgb,0.,1.);float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,1.1);c=mix(c,c*c*(3.-2.*c),.2);
+    float dark=(1.-l)*(1.-l);gl_FragColor.rgb=c+dark*mix(vec3(.012,.004,-.006),vec3(-.006,.004,.026),night);
     gl_FragColor.rgb+=(fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5)/255.;}`, { toneMapped: true });
   const quad = new FullScreenQuad();
   const draw = (material, from, to) => {
@@ -30,6 +33,7 @@ export function createPost(renderer, scene, camera) {
     picture,
     /** 4 = smooth edges, 0 = off */
     set smoothing(v) { if (picture.samples !== v) { picture.samples = v; picture.dispose(); } },
+    set night(v) { final.uniforms.night.value = v; },
     set strength(v) { final.uniforms.strength.value = v; },
     setSize(w, h, ratio) {
       const W = Math.floor(w * ratio), H = Math.floor(h * ratio); picture.setSize(W, H);
