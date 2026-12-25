@@ -10,7 +10,7 @@ const client = readFileSync(resolve(root, 'src/main.js'), 'utf8');
 const html = readFileSync(resolve(root, 'index.html'), 'utf8');
 
 test('server and client JavaScript parse successfully', () => {
-  for (const file of ['server.js', 'server/game.js', 'server/worker-io.js', 'src/main.js', 'src/desktop.js', 'src/p2p.js', 'src/relay.js', 'src/voice.js', 'src/ghosts.js', 'shared/ghosts.js', 'src/window.js', 'src/host.worker.js']) {
+  for (const file of ['server.js', 'server/game.js', 'server/worker-io.js', 'src/main.js', 'src/scenery.js', 'src/post.js', 'src/desktop.js', 'src/p2p.js', 'src/relay.js', 'src/voice.js', 'src/ghosts.js', 'shared/ghosts.js', 'src/window.js', 'src/host.worker.js']) {
     const result = spawnSync(process.execPath, ['--check', resolve(root, file)], { encoding: 'utf8' });
     assert.equal(result.status, 0, `${file}: ${result.stderr}`);
   }
@@ -101,7 +101,7 @@ test('Votes and night choices are only sent after a confirmation', () => {
 });
 
 test('No code is switched off by a comment in the middle of a line', () => {
-  for (const f of ['server.js', 'server/game.js', 'server/rules.js', 'server/botbrain.js', 'server/worker-io.js', 'shared/world.js', 'shared/invite.js', 'src/host.worker.js', ...['main', 'ui', 'avatar', 'dances', 'audio', 'sounds', 'ambience', 'music', 'fx', 'house', 'props', 'art', 'desktop', 'p2p', 'relay', 'window'].map((n) => `src/${n}.js`)])
+  for (const f of ['server.js', 'server/game.js', 'server/rules.js', 'server/botbrain.js', 'server/worker-io.js', 'shared/world.js', 'shared/invite.js', 'src/host.worker.js', ...['main', 'ui', 'avatar', 'dances', 'audio', 'sounds', 'ambience', 'music', 'fx', 'house', 'props', 'art', 'scenery', 'post', 'desktop', 'p2p', 'relay', 'window'].map((n) => `src/${n}.js`)])
     readFileSync(resolve(root, f), 'utf8').split('\n').forEach((line, i) => { const m = /[;{}]\s*\/\/ (.*)$/.exec(line); if (m) assert.ok(!/[\w)\]]\s*=[^=>]|\w\(.*\);|;\s*\w+[.(]/.test(m[1]), `${f}:${i + 1} has code after a comment`); });
   assert.match(readFileSync(resolve(root, 'src/main.js'), 'utf8'), /^ localCharacter\.head\.visible=[^\n/]*localCharacter\.update\(dt,/m);
 });
@@ -130,4 +130,16 @@ test('Updates: the app version is a game version that is not ahead, and both loo
   const read = (f) => readFileSync(resolve(root, f), 'utf8'), app = JSON.parse(read('src-tauri/tauri.conf.json')), num = (v) => { const [a, b, c] = v.split('.').map(Number); return a * 1e6 + b * 1e3 + c; };
   assert.match(app.version, /^\d+\.\d+\.\d+$/); assert.ok(num(app.version) <= num(JSON.parse(read('package.json')).version), 'src-tauri/tauri.conf.json is ahead of package.json');
   const releases = app.plugins.updater.endpoints[0].replace('latest.json', ''); assert.ok(read('src-tauri/src/game.rs').includes(`"${releases}game.json"`));
+});
+
+test('Every character has lighter triangle lists that fit its model', () => {
+  const b = readFileSync(resolve(root, 'public/models/chars/lighter.bin')), len = b.readUInt32LE(0), about = JSON.parse(b.subarray(4, 4 + len)), total = (b.length - 4 - len) / 2;
+  for (const n of ['Knight', 'Barbarian', 'Mage', 'Rogue', 'Rogue_Hooded']) {
+    const m = readFileSync(resolve(root, `public/models/chars/${n}.glb`)), g = JSON.parse(m.subarray(20, 20 + m.readUInt32LE(12)));
+    for (const p of g.meshes.flatMap((x) => x.primitives)) {
+      const points = g.accessors[p.attributes.POSITION].count, parts = about[n][`${g.materials[p.material].name}|${points}`];
+      assert.ok(parts, `${n}: run node tools/characters/lod.mjs after changing the models`);
+      for (const [from, count] of parts) { assert.ok(count % 3 === 0 && count > 0 && from + count <= total); for (let i = from; i < from + count; i++) assert.ok(b.readUInt16LE(4 + len + i * 2) < points, `${n}: a triangle points outside the model`); }
+    }
+  }
 });
