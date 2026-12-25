@@ -130,6 +130,14 @@ test('J. Late joiner is a spectator and plays the next match; names are unique; 
   assert.equal(late.me().spectator, false); m.close(); late.s.close();
 });
 
+test('J2. Five players can start; the Mafia sleeps through night one only', async () => {
+  const m = await match(['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN'], {}, { MIN_PLAYERS: '', TEST_QUIET: '1' }), turns = [];
+  assert.equal(m.cs[0].room.minPlayers, 5); await m.night({ MAFIA: 3, DOCTOR: 4, DETECTIVE: 0 }, (r) => { turns.push(r); assert.equal(m.cs[3].st.quietNight, true); });
+  assert.ok(!turns.includes('MAFIA') && turns.includes('DOCTOR') && turns.includes('DETECTIVE')); assert.equal(m.alive().length, 5); assert.equal(m.cs[2].got('privateInvestigation')[0].result, 'MAFIA');
+  await m.vote({ 0: null }); turns.length = 0; await m.night({ MAFIA: 3, DOCTOR: 4 }, (r) => { turns.push(r); assert.equal(m.cs[4].st.quietNight, false); }); // the Doctor may pick the same player: night one did not count
+  assert.ok(turns.includes('MAFIA')); assert.equal(isAlive(m, 3), false); assert.ok(isAlive(m, 4)); m.close();
+});
+
 // ---- Bugs found by the play-testing agents, kept as tests ----
 test('K. Malformed messages never crash the server', async () => {
   const m = await match(six); const evil = m.cs[5]; for (const e of ['resumeSession', 'joinRoom', 'playerMove', 'doorState', 'worldInteraction', 'playerSeat', 'playerGesture', 'updateSettings', 'submitNightAction', 'submitVote', 'shareEvidence', 'answerSeat', 'setCharacter', 'hostSkip', 'matchLog']) { for (const bad of [null, 5, 'x', [], { toString: 1 }, { position: null }, { code: { toString: 1 } }]) evil.s.emit(e, bad, 'not a function'); await wait(120); }
