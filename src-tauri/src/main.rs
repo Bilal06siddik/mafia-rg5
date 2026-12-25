@@ -4,6 +4,7 @@
 use tauri::Manager;
 
 mod game;
+mod microphone;
 
 #[cfg(target_os = "macos")]
 mod pointer_lock;
@@ -43,12 +44,14 @@ fn main() {
             let window = builder.build()?;
             #[cfg(target_os = "macos")]
             window.with_webview(|webview| unsafe { pointer_lock::allow(webview.inner().cast()) })?;
+            #[cfg(windows)]
+            window.with_webview(|webview| { let _ = microphone::allow(&webview.controller()); })?;
             let _ = window;
             Ok(())
         });
     #[cfg(not(feature = "check"))]
-    let app = app.invoke_handler(tauri::generate_handler![game::new_game, game::use_new_game]);
+    let app = app.invoke_handler(tauri::generate_handler![game::new_game, game::use_new_game, microphone::open_mic_settings]);
     #[cfg(feature = "check")]
-    let app = app.invoke_handler(tauri::generate_handler![game::new_game, game::use_new_game, check_done]);
+    let app = app.invoke_handler(tauri::generate_handler![game::new_game, game::use_new_game, microphone::open_mic_settings, check_done]);
     app.run(context).expect("the app could not start");
 }

@@ -10,7 +10,7 @@ const client = readFileSync(resolve(root, 'src/main.js'), 'utf8');
 const html = readFileSync(resolve(root, 'index.html'), 'utf8');
 
 test('server and client JavaScript parse successfully', () => {
-  for (const file of ['server.js', 'server/game.js', 'server/worker-io.js', 'src/main.js', 'src/scenery.js', 'src/post.js', 'src/desktop.js', 'src/p2p.js', 'src/relay.js', 'src/voice.js', 'src/ghosts.js', 'shared/ghosts.js', 'src/window.js', 'src/host.worker.js']) {
+  for (const file of ['server.js', 'server/game.js', 'server/worker-io.js', 'src/main.js', 'src/scenery.js', 'src/post.js', 'src/desktop.js', 'src/p2p.js', 'src/relay.js', 'src/voice.js', 'src/mic-help.js', 'src/ghosts.js', 'shared/ghosts.js', 'src/window.js', 'src/host.worker.js']) {
     const result = spawnSync(process.execPath, ['--check', resolve(root, file)], { encoding: 'utf8' });
     assert.equal(result.status, 0, `${file}: ${result.stderr}`);
   }

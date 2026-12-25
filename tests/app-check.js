@@ -27,6 +27,7 @@
     try { const stop = new AbortController(); setTimeout(() => stop.abort(), 30000); await join('Codey', code, await p2p.dialByCode(code, stop.signal)); say('a friend joined with the room code through the public relays'); } catch (e) { say(`NOT REACHED through the public relays: ${e.message}`); }
     $('#fillBotsBtn').click(); await until('bots', () => !$('#startMatchBtn').disabled); $('#startMatchBtn').click(); await until('a role', () => !$('#privateRoleCard').classList.contains('hidden')); say('the match started');
     say(`microphone support: ${typeof navigator.mediaDevices?.getUserMedia}, secure page: ${isSecureContext}`);
+    if (/Windows/.test(navigator.userAgent)) { const { state } = await navigator.permissions.query({ name: 'microphone' }); if (state !== 'granted') throw new Error(`the microphone popup would show: ${state}`); say('the microphone needs no popup'); }
     await window.__TAURI_INTERNALS__.invoke('plugin:window|set_fullscreen', { label: 'main', value: true }); await wait(1500); say('full screen works');
     $('#confirmRoleBtn').click(); await wait(500);
     // Mouse lock needs a real click.

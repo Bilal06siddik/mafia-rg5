@@ -42,7 +42,7 @@ let hooks = {}, tab = 'evidence', records = [], history = [], view = { room: nul
 let chatMessages = [], chatUnread = 0;
 export const journalOpen = () => document.body.classList.contains('show-notes');
 export const chatOpen = () => !$('#chatPanel')?.classList.contains('hidden');
-export const panelOpen = () => journalOpen() || chatOpen() || ['#tutorialPanel', '#resultsPanel', '#settingsPanel', '#seatAsk', '#ghostPanel'].some((id) => !$(id).classList.contains('hidden'));
+export const panelOpen = () => journalOpen() || chatOpen() || ['#tutorialPanel', '#resultsPanel', '#settingsPanel', '#seatAsk', '#ghostPanel', '#micPanel'].some((id) => !$(id).classList.contains('hidden'));
 export function toggleJournal(on = !journalOpen()) { document.body.classList.toggle('show-notes', on); if (on) { unread = 0; badge(); draw(); } else records.forEach((r) => { r.seen = true; }); return on; }
 /** Esc closes what is on top first. Returns false when nothing was open. */
 export function closeTop() {

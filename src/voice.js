@@ -4,6 +4,7 @@ import { RTC } from '../shared/ice.js';
 import { silentReason } from '../shared/voice.js';
 import { isGhost } from '../shared/ghosts.js';
 import { duck, volume } from './audio.js';
+import { micHelp, whereAmI, whyNot } from './mic-help.js';
 
 const $ = (id) => document.getElementById(id);
 const store = { get(k) { try { return localStorage.getItem('rg5.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('rg5.' + k, v); } catch { /* private mode */ } } };
@@ -12,6 +13,7 @@ const peers = new Map(); // player id -> connection
 const ignored = new Set(); // players this player does not want to hear
 let hooks = null, room = null, state = null, selfId = null, soundOn = true;
 let key = null; // names this page's part in the voice chat; a new one means "connect to me again"
+let lobby = true; // the last state was the lobby
 let mic = null, asking = false, muted = false, meter = null, announcedAt = 0;
 
 const inVoice = () => key !== null;
@@ -65,19 +67,39 @@ function receive({ from, data }) {
 function drop(id) { const peer = peers.get(id); if (!peer) return; peers.delete(id); const pc = peer.pc; peer.pc = null; pc?.close(); peer.audio.srcObject = null; }
 
 // ---- Microphone ----------------------------------------------------------------------------------------------------------------
-const PROBLEM = { NotAllowedError: 'The microphone is blocked. Allow it for this game in your browser or computer settings, then try again.', NotFoundError: 'No microphone was found. Connect one and try again.' };
+const where = whereAmI(navigator.userAgent, Boolean(globalThis.__TAURI_INTERNALS__));
+const inLobby = () => (state?.phase || 'LOBBY') === 'LOBBY';
+let panel = null, answerLater = false; // which step the microphone panel shows; the player closed it while the question was still open
+function showPanel(kind) {
+  const h = micHelp(kind, where); panel = kind; $('micTitle').textContent = h.title; $('micText').textContent = h.text;
+  $('micSteps').replaceChildren(...(h.steps || []).map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
+  for (const [id, label] of [['micGo', h.go], ['micLater', h.later]]) { $(id).textContent = label || ''; $(id).classList.toggle('hidden', !label); }
+  $('micSystem').classList.toggle('hidden', !(h.system && where.app)); $('micPanel').classList.toggle('corner', Boolean(h.corner)); $('micPanel').classList.remove('hidden');
+  if (document.pointerLockElement) document.exitPointerLock(); // after the panel opens, so the game does not take it for a pause
+}
+/** Returns false when it was not open. */
+export function closePanel() {
+  if (!panel) return false; answerLater = asking; panel = null; $('micPanel').classList.add('hidden'); hooks.closed?.(); return true;
+}
+/** Asks for the microphone. `quiet`: the player did not press anything, the game remembers that they talked last time. */
 async function startMic(quiet = false) {
-  if (asking) return;
-  if (!navigator.mediaDevices?.getUserMedia) { if (!quiet) hooks.toast('Browsers allow the microphone only on https or localhost. Use the desktop app to talk. You can still listen.', 7000); return; }
-  asking = true; if (document.pointerLockElement) document.exitPointerLock(); draw(); // the question needs the cursor
+  if (asking) { if (!quiet) showPanel('waiting'); return; }
+  if (!navigator.mediaDevices?.getUserMedia) { if (!quiet) showPanel('insecure'); return; }
+  asking = true; answerLater = false; draw(); const began = performance.now();
+  const waiting = setTimeout(() => showPanel('waiting'), panel ? 250 : 600); // no answer yet, so there is a question on the screen
   try {
     const wanted = store.get('micId'), got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(wanted ? { deviceId: { ideal: wanted } } : {}) } });
-    const track = got.getAudioTracks()[0]; if (!inVoice()) { track.stop(); return; } // left while the question was open
-    stopMic(); mic = track; track.enabled = false; store.set('mic', '1');
+    clearTimeout(waiting); const track = got.getAudioTracks()[0]; closePanel(); if (!inVoice()) { track.stop(); return; } // left while the question was open
+    const first = !mic; stopMic(); mic = track; track.enabled = false; store.set('mic', '1');
     track.onended = () => { if (mic === track) { stopMic(); swapMic(); announce(); startMic(true); } }; // unplugged: go on with another one
-    listenToSelf(track); swapMic(); announce();
-  } catch (e) { if (!quiet || e.name === 'NotAllowedError') hooks.toast(PROBLEM[e.name] || 'The microphone did not start. Another program may be using it.', 7000); if (e.name === 'NotAllowedError') store.set('mic', ''); } finally { asking = false; apply(); }
+    listenToSelf(track); swapMic(); announce(); if (first && !muted) hooks.toast('Your microphone is on. Press M to mute.', 5000);
+  } catch (e) {
+    clearTimeout(waiting); const kind = whyNot(e, await permission(), performance.now() - began < 300, where); if (e.name === 'NotAllowedError') store.set('mic', '');
+    if (!inVoice() || answerLater) closePanel(); else if (!quiet || panel || inLobby()) { if (panel === kind) hooks.toast('Still not working. Please check the steps.', 3500); showPanel(kind); } else hooks.toast(`${micHelp(kind, where).title}. Press M for help.`, 7000);
+  } finally { asking = false; apply(); }
 }
+/** 'granted', 'denied' or 'prompt'; '' where the browser does not tell. */
+async function permission() { try { return (await navigator.permissions.query({ name: 'microphone' })).state; } catch { return ''; } }
 function stopMic() { const old = mic; mic = null; old?.stop(); meter?.source?.disconnect(); if (meter) meter.source = null; }
 function swapMic() { for (const p of peers.values()) route(p); }
 function listenToSelf(track) {
@@ -117,7 +139,7 @@ function markOf(id) {
 const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 function draw() {
   const on = inVoice(), why = on && silentReason(state, selfId);
-  const [face, label] = asking ? ['🎤', 'Allow the microphone…'] : !mic ? ['🎤', 'Turn on microphone'] : muted ? ['🔇', 'Muted'] : why === 'asleep' ? ['💤', 'Silent while asleep'] : why === 'out' ? ['🤫', 'Watching: only listening'] : isGhost(state, selfId) ? ['👻', 'Only ghosts hear you'] : ['🎤', 'Microphone on'];
+  const [face, label] = asking ? ['🎤', 'Press Allow…'] : !mic ? ['🎤', 'Turn on microphone'] : muted ? ['🔇', 'Muted'] : why === 'asleep' ? ['💤', 'Silent while asleep'] : why === 'out' ? ['🤫', 'Watching: only listening'] : isGhost(state, selfId) ? ['👻', 'Only ghosts hear you'] : ['🎤', 'Microphone on'];
   for (const b of document.querySelectorAll('.voice-btn')) {
     b.classList.toggle('hidden', !on); b.classList.toggle('muted', Boolean(mic) && muted); b.classList.toggle('ask', !mic); b.classList.toggle('talking', on && isTalking(selfId));
     put(b.querySelector('i'), face); put(b.querySelector('span'), label); b.setAttribute('aria-pressed', String(Boolean(mic) && !muted));
@@ -139,8 +161,10 @@ export function sync(r, s, id) {
   if (!r || !(s?.settings || r.game?.settings)?.voice) { if (inVoice()) leave(); return; }
   if (!inVoice()) {
     key = globalThis.crypto?.randomUUID?.() || `v${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`; announce();
-    if (mic) { /* back after a lost connection */ } else if (store.get('mic')) { startMic(true); hooks.toast('Voice chat is on, and so is your microphone. Press M to mute.', 5000); } else hooks.toast('Voice chat is on. Press M to turn on your microphone.', 5000);
+    if (mic || asking) { /* back after a lost connection */ } else if (store.get('mic') === '1') startMic(true);
+    else if (inLobby() && store.get('mic') !== 'no' && navigator.mediaDevices?.getUserMedia) showPanel('ask'); else hooks.toast('Voice chat is on. Press M to turn on your microphone.', 5000);
   } else if (voiceOf(id)?.key !== key && performance.now() - announcedAt > 1500) announce(); // the server lost track of us
+  if (panel && lobby && !inLobby() && !asking) closePanel(); lobby = inLobby(); // the match starts: do not cover the role card
   const there = new Map(r.players.filter((p) => p.id !== id && p.voice && p.connected !== false).map((p) => [p.id, p.voice.key]));
   for (const [pid, p] of peers) if (there.get(pid) !== p.key) drop(pid);
   for (const [pid, k] of there) if (!peers.has(pid)) { const peer = { id: pid, key: k, caller: key < k, n: 0, tries: 0, retryAt: Infinity, live: false, pc: null, audio: new Audio(), work: Promise.resolve() }; peers.set(pid, peer); if (peer.caller) call(peer); }
@@ -148,7 +172,7 @@ export function sync(r, s, id) {
 }
 /** The connection to the game is gone, so nobody can tell who is asleep: be silent until it is back. */
 export function pause() { key = null; for (const id of [...peers.keys()]) drop(id); apply(); }
-export function leave() { pause(); stopMic(); muted = false; room = state = null; ignored.clear(); talkingUntil.clear(); draw(); }
+export function leave() { pause(); stopMic(); muted = false; closePanel(); room = state = null; ignored.clear(); talkingUntil.clear(); draw(); }
 export function setSound(on) { soundOn = on; apply(); }
 
 async function fillMics() {
@@ -156,7 +180,7 @@ async function fillMics() {
   pick.closest('label').classList.toggle('hidden', !list.length); pick.replaceChildren(...list.map((d) => new Option(d.label, d.deviceId)));
   const now = mic?.getSettings?.().deviceId || store.get('micId'); if (list.some((d) => d.deviceId === now)) pick.value = now;
 }
-/** hooks: send(event, data), toast(text, ms), online() */
+/** hooks: send(event, data), toast(text, ms), online(), closed() after the microphone panel closes */
 export function initVoice(h, socket) {
   hooks = h; socket.on('voiceSignal', receive); socket.on('disconnect', pause); setInterval(tick, 100);
   for (const b of document.querySelectorAll('.voice-btn')) b.addEventListener('click', () => { b.blur(); toggle(); });
@@ -165,6 +189,9 @@ export function initVoice(h, socket) {
     const id = e.target.closest?.('[data-voice]')?.dataset.voice; if (!id || id === selfId || !voiceOf(id)) return;
     if (!ignored.delete(id)) ignored.add(id); apply();
   });
+  $('micGo').addEventListener('click', () => startMic());
+  $('micLater').addEventListener('click', () => { if (panel === 'ask') store.set('mic', 'no'); closePanel(); }); // the green button stays
+  $('micSystem').addEventListener('click', () => globalThis.__TAURI_INTERNALS__.invoke('open_mic_settings').catch(() => $('micSystem').classList.add('hidden'))); // apps up to 0.20 cannot
   addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName)) toggle(); });
   document.querySelectorAll('.open-settings').forEach((b) => b.addEventListener('click', fillMics));
   $('micSelect').addEventListener('change', (e) => { store.set('micId', e.target.value); if (mic) startMic(); });
