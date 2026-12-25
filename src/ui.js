@@ -10,6 +10,8 @@ const store = { get(k, d) { try { return localStorage.getItem('rg5.' + k) ?? d; 
 const NAME = { MAFIA: 'Mafia', DOCTOR: 'Doctor', DETECTIVE: 'Detective', BODYGUARD: 'Bodyguard', JESTER: 'Jester', CIVILIAN: 'Civilian' };
 export const ROLE_COLOR = { MAFIA: '#e2483d', DOCTOR: '#35b56a', DETECTIVE: '#4a8df0', BODYGUARD: '#e39a2d', JESTER: '#b565e0', CIVILIAN: '#8fa3c9' };
 export const ROLE_ICON = { MAFIA: '🔪', DOCTOR: '💊', DETECTIVE: '🔍', BODYGUARD: '🛡️', JESTER: '🃏', CIVILIAN: '🏠' };
+/** The microphone sign next to a name. src/voice.js keeps it up to date; a click stops or starts hearing that player. */
+const voiceMark = (p) => { const b = el('button', 'mic'); b.type = 'button'; b.dataset.voice = p.id; return b; };
 export const roleName = (r) => NAME[r] || '';
 
 // ---- Role guide --------------------------------------------------------------------------------
@@ -18,7 +20,7 @@ export function roleGuide(role, s = {}) {
   return {
     MAFIA: { goal: 'Equal or outnumber everyone else.', night: walk ? 'Names float over the houses. Press a player\'s number and follow the marker. Leave your house, enter your victim\'s house and press E at the bed. Then walk home and get into bed.' : 'Pick a victim from the list.', tips: ['If Mafia members pick different players, one of the picks is chosen at random.', walk ? 'Walking upright leaves glowing trails for the Detective and footprints at dawn. Crouching leaves none.' : 'You see your teammate\'s pick as soon as it is made.', 'If nobody picks in time, nobody dies.'] },
     DOCTOR: { goal: 'Get every Mafia member voted out.', night: walk ? 'Walk to a player\'s front porch and press E to protect them, then return to bed—or stay in bed to protect yourself.' : 'Choose one player to protect. You may choose yourself.', tips: ['If the Mafia attacks that player, nobody dies.', s.doctorRepeat === false ? 'In this room you cannot protect the same player two nights in a row.' : 'You may protect the same player again.', walk ? 'Walking out leaves trails too—use that carefully.' : 'You are not told whether you saved someone.'] },
-    DETECTIVE: { goal: 'Get every Mafia member voted out.', night: walk ? 'You wake last. Step outside to see glowing 3D trails from everyone who walked upright tonight, then return to bed (E).' : 'Choose one player. You learn at once whether they are Mafia.', tips: walk ? ['All trails glow the same color—you see where people walked, not who they are.', 'Crouching hides trails, and anyone can claim to be the Detective at the table.', 'Remember who lives in which house during dusk and morning.'] : ['Only you see the result. It is kept in your journal.', s.jester && 'The Jester shows up as "not Mafia".', 'Claiming your role makes you a target.'].filter(Boolean) },
+    DETECTIVE: { goal: 'Get every Mafia member voted out.', night: walk ? 'You wake last. Choose one player to learn at once whether they are Mafia. You may then step outside to see glowing 3D trails from everyone who walked upright tonight. Return to bed (E) when done.' : 'Choose one player. You learn at once whether they are Mafia.', tips: walk ? ['Only you see the result. It is kept in your journal.', s.jester && 'The Jester shows up as "not Mafia".', 'All trails glow the same color—you see where people walked, not who they are.', 'Crouching hides trails, and anyone can claim to be the Detective at the table.', 'The names over the houses show whose door a trail leads to.'].filter(Boolean) : ['Only you see the result. It is kept in your journal.', s.jester && 'The Jester shows up as "not Mafia".', 'Claiming your role makes you a target.'].filter(Boolean) },
     BODYGUARD: { goal: 'Get every Mafia member voted out.', night: walk ? 'Walk to another player\'s front porch and press E to guard them, then return to bed.' : 'Choose another player to guard. You cannot guard yourself.', tips: ['Your guard blocks the attack and you both survive.', 'You are not told whether you saved someone.'] },
     JESTER: { goal: 'Get yourself voted out at the table. You win alone.', night: 'You have no night ability. Sleep and listen to your neighbors.', tips: ['Being killed at night does not count.', 'Look suspicious, or counter-claim Detective to draw votes.'] },
     CIVILIAN: { goal: 'Get every Mafia member voted out.', night: 'You have no night ability. Listen for doors and footsteps at your left and right neighbors\' houses.', tips: [s.evidence !== false && 'Compare what you heard from adjacent houses with the rest of the table.', s.evidence !== false && 'In the morning, press R near open doors, footprints and beds.', 'Compare what people say with who voted for whom.'].filter(Boolean) },
@@ -92,23 +94,23 @@ export function addChatMessage(msg) {
 }
 export function setChatHistory(list) { chatMessages = Array.isArray(list) ? list.slice(-60) : []; chatUnread = 0; chatBadge(); if (chatOpen()) drawChat(); }
 export function clearChat() { chatMessages = []; chatUnread = 0; chatBadge(); if (chatOpen()) drawChat(); }
-const KIND = { DOOR: 'Door', FOOTPRINT: 'Footprints', SOUND: 'Sound', INFILTRATION: 'Disturbed room', WINDOW: 'Window', LAMP: 'Lamp', INVESTIGATION: 'Investigation' };
+const KIND = { DOOR: 'Door', FOOTPRINT: 'Footprints', SOUND: 'Sound', INFILTRATION: 'Disturbed room', WINDOW: 'Window', LAMP: 'Lamp', INVESTIGATION: 'Investigation', DREAM: 'Dream' };
 function draw() {
   const body = $('#journalBody'); if (!body) return; body.innerHTML = '';
   document.querySelectorAll('#journalTabs button').forEach((b) => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
   ({ evidence: drawEvidence, votes: drawVotes, players: drawPlayers, role: drawRole })[tab](body);
 }
 function drawEvidence(body) {
-  if (!records.length) { body.append(el('p', 'j-empty', view.state?.settings?.evidence === false ? 'Clues are switched off in this room.' : 'Nothing yet. What you hear at night appears here. In the morning, press R near doors, footprints and beds.')); return; }
+  if (!records.length) { body.append(el('p', 'j-empty', view.state?.settings?.evidence === false ? 'Clues are switched off in this room.' : 'Nothing yet. What you hear and dream at night appears here. In the morning, press R near doors, footprints and beds.')); return; }
   let round = null; const canShare = ['MORNING', 'DISCUSSION', 'VOTING'].includes(view.state?.phase) && view.state.players?.find((p) => p.id === view.selfId)?.alive;
   for (const r of records) {
     if (r.round !== round) { round = r.round; body.append(el('div', 'j-round', `Night ${round}`)); }
     const row = el('div', 'j-item' + (r.available === false ? ' old' : '') + (r.seen ? '' : ' new')), top = el('div', 'j-top');
     top.append(el('b', '', KIND[r.kind] || 'Observation'), el('span', '', r.place || ''), el('time', '', new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))); row.append(top, el('p', '', r.clue));
     const tags = el('div', 'j-tags'); const tag = (t, c = '') => tags.append(el('span', c, t));
-    if (!r.seen) tag('New', 'hot'); tag(r.sharedBy ? `Shared by ${r.sharedBy}` : r.source === 'heard' ? 'You heard this' : r.source === 'result' ? 'Your result' : 'You inspected this'); tag(r.shared ? 'Everyone knows' : 'Only you');
-    if (r.source !== 'heard' && r.source !== 'result') tag(r.available === false ? 'Gone now' : 'Still there');
-    if (canShare && !r.shared && ['heard', 'inspected'].includes(r.source)) { const b = el('button', 'j-share', 'Share with everyone'); b.onclick = () => hooks.share(r.id); tags.append(b); }
+    if (!r.seen) tag('New', 'hot'); tag(r.sharedBy ? `Shared by ${r.sharedBy}` : r.source === 'heard' ? 'You heard this' : r.source === 'result' ? 'Your result' : r.source === 'dream' ? 'You dreamed this' : 'You inspected this'); tag(r.shared ? 'Everyone knows' : 'Only you');
+    if (!['heard', 'result', 'dream'].includes(r.source)) tag(r.available === false ? 'Gone now' : 'Still there');
+    if (canShare && !r.shared && ['heard', 'inspected', 'dream'].includes(r.source)) { const b = el('button', 'j-share', 'Share with everyone'); b.onclick = () => hooks.share(r.id); tags.append(b); }
     row.append(tags); body.append(row);
   }
 }
@@ -154,10 +156,10 @@ export function drawLobby(room, selfId) {
   const list = $('#lobbyPlayers'); list.innerHTML = ''; const humans = room.players.filter((p) => !p.isBot);
   for (const p of room.players) {
     const row = el('div', 'lobby-player' + (p.connected === false ? ' disconnected' : '') + (p.ready || p.isBot || p.id === room.hostId ? ' ready' : '')); row.append(portrait(p), el('span', '', p.name + (p.id === selfId ? ' (you)' : '')));
-    const tags = el('div', 'tags'); if (p.id === room.hostId) tags.append(el('small', 'host', 'Host')); if (p.isBot) tags.append(el('small', 'bot', 'Bot')); else tags.append(el('small', '', p.connected === false ? 'Reconnecting' : p.id === room.hostId ? '' : p.ready ? 'Ready' : 'Not ready')); row.append(tags); list.append(row);
+    const tags = el('div', 'tags'); if (p.id === room.hostId) tags.append(el('small', 'host', 'Host')); if (p.isBot) tags.append(el('small', 'bot', 'Bot')); else tags.append(el('small', '', p.connected === false ? 'Reconnecting' : p.id === room.hostId ? '' : p.ready ? 'Ready' : 'Not ready')); if (p.voice) row.append(voiceMark(p)); row.append(tags); list.append(row);
   }
   const s = room.game?.settings || {}, sum = $('#lobbySummary'); sum.innerHTML = ''; const waiting = humans.filter((p) => p.id !== room.hostId && !p.ready && p.connected !== false).length, n = room.players.length, min = room.minPlayers || 6, size = Math.max(n, min);
-  const chips = [`${mafiaFor(size, s.mafiaCount)} Mafia in a game of ${size}`, n >= 6 && mafiaFor(n, s.mafiaCount) * 2 >= n - 1 ? 'Careful: one night kill wins it for the Mafia' : null, s.rolePreset === 'expanded' ? (n >= 8 ? 'Bodyguard' : 'Bodyguard needs 8 players') : 'Classic roles', s.jester ? 'Jester on' : null, s.infiltration ? 'Physical night walks & 3D trails' : 'List-based night picks', s.evidence ? 'Clues on' : 'Clues off', s.roleReveal ? 'Roles shown at the end' : 'Roles stay secret', s.doctorRepeat === false ? 'Doctor: no repeats' : null, `Night ${s.nightSeconds}s, talk ${s.discussionSeconds}s, vote ${s.votingSeconds}s`];
+  const chips = [`${mafiaFor(size, s.mafiaCount)} Mafia in a game of ${size}`, n >= 6 && mafiaFor(n, s.mafiaCount) * 2 >= n - 1 ? 'Careful: one night kill wins it for the Mafia' : null, s.rolePreset === 'expanded' ? (n >= 8 ? 'Bodyguard' : 'Bodyguard needs 8 players') : 'Classic roles', s.jester ? 'Jester on' : null, s.infiltration ? 'Physical night walks & 3D trails' : 'List-based night picks', s.voice ? 'Voice chat on' : null, s.evidence ? 'Clues on' : 'Clues off', s.roleReveal ? 'Roles shown at the end' : 'Roles stay secret', s.doctorRepeat === false ? 'Doctor: no repeats' : null, `Night ${s.nightSeconds}s, talk ${s.discussionSeconds}s, vote ${s.votingSeconds}s`];
   chips.filter(Boolean).forEach((c) => sum.append(el('span', '', c))); 
   $('#readyNote').textContent = n < min ? `${min - n} more ${min - n === 1 ? 'player' : 'players'} needed` : waiting ? `Waiting for ${waiting} to be ready` : 'Ready to start';
   const me = room.players.find((p) => p.id === selfId), btn = $('#readyBtn'); btn.classList.toggle('hidden', room.hostId === selfId || room.game?.phase !== 'LOBBY'); btn.textContent = me?.ready ? 'Ready ✓' : 'Ready'; btn.classList.toggle('on', Boolean(me?.ready)); btn.classList.toggle('primary-btn', !me?.ready); btn.classList.toggle('secondary-btn', Boolean(me?.ready));
@@ -169,7 +171,7 @@ export function drawRoster(room, state, selfId) {
   const box = $('#roster'), on = Boolean(room) && ['DISCUSSION', 'VOTING', 'ROUND_COMPLETE'].includes(state?.phase); box.classList.toggle('hidden', !on); if (!on) return;
   const alive = new Map((state.players || []).map((p) => [p.id, p.alive])), list = room.players.filter((p) => !p.spectator && alive.has(p.id)), living = list.filter((p) => alive.get(p.id)).length;
   box.innerHTML = ''; box.append(el('strong', '', `${living} alive`));
-  for (const p of [...list].sort((a, b) => alive.get(b.id) - alive.get(a.id))) { const row = el('div', alive.get(p.id) ? '' : 'out'); row.append(portrait(p), el('span', '', p.name + (p.id === selfId ? ' (you)' : ''))); if (!alive.get(p.id)) row.append(el('em', '', 'out')); else if (p.connected === false) row.append(el('em', '', 'away')); else if (state.readyToVote?.includes(p.id)) row.append(el('em', '', 'ready')); box.append(row); }
+  for (const p of [...list].sort((a, b) => alive.get(b.id) - alive.get(a.id))) { const row = el('div', alive.get(p.id) ? '' : 'out'); row.append(portrait(p), el('span', '', p.name + (p.id === selfId ? ' (you)' : ''))); if (p.voice && alive.get(p.id)) row.append(voiceMark(p)); if (!alive.get(p.id)) row.append(el('em', '', 'out')); else if (p.connected === false) row.append(el('em', '', 'away')); else if (state.readyToVote?.includes(p.id)) row.append(el('em', '', 'ready')); box.append(row); }
 }
 /** The verdict: every name that got votes, and who gave them. */
 export function drawVoteOutcome(v) {
@@ -197,10 +199,10 @@ export function showResults(r, { selfId, isHost, delay = 2600 }) {
 
 // ---- Tutorial ----------------------------------------------------------------------------------
 const STEPS = [
-  ['Find the Mafia', 'Someone at the table is Mafia. The village wins by voting them out. The Mafia wins when they are no longer outnumbered. Talk to your friends on a normal call, because the game has no voice chat.'],
+  ['Find the Mafia', 'Someone at the table is Mafia. The village wins by voting them out. The Mafia wins when they are no longer outnumbered. To talk, the host can switch on voice chat in the lobby rules. It goes silent for you when you sleep or die.'],
   ['Moving around', 'WASD to walk, mouse to look, Shift to run, C to crouch. E uses whatever you look at. Press H at any time to see all the keys.'],
   ['Go home to sleep', 'In the evening, follow the marker to the house with your name on it. Tap E to open the door. Hold E to open it slowly and quietly. Then press E at your bed.'],
-  ['The night', 'One role wakes at a time, in secret. If it is not you, your eyes are closed, but you can still hear doors and footsteps, and which side they come from.'],
+  ['The night', 'One role wakes at a time, in secret. If it is not you, your eyes are closed, but you can still hear doors and footsteps, and which side they come from. Press Space to play a short dream. Do well and you remember a vague clue in the morning.'],
   ['The morning', 'Walk to the table and sit down with E. On the way, press R near open doors, footprints and beds to find clues. Your journal is on N, where you can also share a clue with everyone.'],
   ['The vote', 'Discuss. When everyone presses Enter, the vote starts early. Then pick a name and confirm it, or skip. A confirmed vote cannot be changed. A tie means nobody goes. After the vote, everyone sees who voted for whom.'],
 ];

@@ -54,12 +54,13 @@ const isAlive = (m, i) => m.alive().includes(m.cs[i]);
 test('A. Mafia wins after enough kills; results, history and stats are correct', async () => {
   const m = await match(six); await m.night({ MAFIA: 3, DOCTOR: 1, DETECTIVE: 0 });
   assert.equal(isAlive(m, 3), false); assert.equal(m.cs[2].got('privateInvestigation')[0].result, 'MAFIA');
+  for (const c of m.cs) for (const o of m.cs) assert.equal(c.room.players.find((p) => p.id === o.id).house, o.home.house, 'everyone sees who owns each house, also after a death');
   const log = async (i) => JSON.stringify(await new Promise((r) => m.cs[i].s.emit('matchLog', r))); assert.match(await log(2), /NIGHT_ACTION/); assert.doesNotMatch(await log(4), /NIGHT_ACTION|NIGHT_RESOLVED|MAFIA/);
   for (const i of [0, 1, 3, 4, 5]) assert.equal(m.cs[i].got('privateInvestigation').length, 0, 'investigation leaked');
   await m.vote({ 0: 4, 1: 4, 2: 4, 4: 0, 5: null }); assert.equal(isAlive(m, 4), false);
   const h = m.cs[5].history[0]; assert.equal(h.night.died, 'P3'); assert.equal(h.vote.out, 'P4'); assert.equal(h.vote.skipped, 1); assert.equal(h.vote.votes.find((v) => v.voter === 'P4').target, 'P0'); assert.equal(h.meeting.present.length, 5);
   await m.night({ MAFIA: 5 }); { const ghost = m.cs[3].log.filter((x) => x.e === 'roomUpdated' && x.d.game.phase === 'NIGHT_ACTIONS' && x.d.game.round === 2).at(-1).d; assert.ok(ghost.players.every((p) => p.position && (!p.alive || p.sleeping)), 'spectators see everyone in bed'); }
-  await m.vote({ 0: 1, 1: 0, 2: 1 }); await m.cs[0].until((c) => c.results); const r = m.cs[2].results;
+  await m.vote({ 0: 1, 1: 0, 2: 1 }); await m.cs[2].until((c) => c.results); const r = m.cs[2].results;
   assert.equal(r.winner, 'MAFIA'); assert.equal(r.kills.length, 2); assert.equal(r.players.length, 6); assert.equal(r.players[0].won, true); m.close();
 });
 test('B. Village wins by voting out the Mafia, and the last vote is still announced', async () => {
@@ -214,10 +215,15 @@ test('U. Hidden night turns, Doctor porch visit, Detective-last 3D trails, and a
       moveTo(doc, victim.home.house, 0, HOUSE.D / 2 + 1.2); await wait(50);
       doc.s.emit('submitNightAction', { targetId: victim.id }); await wait(60);
       moveTo(doc, doc.home.house, -1, -1); await wait(50);
+    } else if (role === 'DETECTIVE') {
+      det.s.emit('submitNightAction', { targetId: maf.id }); await wait(60); det.s.emit('submitNightAction', { targetId: victim.id }); await wait(60);
+      assert.equal(det.me().sleeping, false, 'the Detective may still follow the trails after checking a player');
     }
   });
   assert.equal(order.at(-1), 'DETECTIVE', 'Detective must wake last');
   assert.equal(isAlive(m, 3), true, 'Doctor porch protection saved the victim');
+  assert.deepEqual(det.got('privateInvestigation').map((r) => [r.targetId, r.result]), [[maf.id, 'MAFIA']], 'one check a night, Mafia or not');
+  for (const c of m.cs) if (c !== det) assert.equal(c.got('privateInvestigation').length, 0, 'investigation leaked');
   assert.ok(det.got('detectiveTrails').length === 1 && det.got('detectiveTrails')[0].footprints.length > 0, 'Detective received 3D night trails');
   for (const c of m.cs) if (c !== det) assert.equal(c.got('detectiveTrails').length, 0, `${c.name} must not receive detectiveTrails`);
   for (const c of m.cs) for (const e of c.journal.values()) if (e.source === 'heard') assert.doesNotMatch(e.clue, /mafia|doctor|detective|bodyguard/i, 'heard clues must not reveal roles');
@@ -233,5 +239,22 @@ test('V. Sleepers hear which side a sound comes from; the vote opens early when 
   await c.until((x) => x.st.phase === 'DISCUSSION'); const t = Date.now(); m.cs.slice(0, 5).forEach((x) => x.s.emit('readyToVote', true)); m.cs[1].s.emit('readyToVote', false); await wait(300);
   assert.equal(c.st.phase, 'DISCUSSION', 'one person can keep talking'); assert.equal(c.st.readyToVote.length, 4);
   m.cs[1].s.emit('readyToVote', true); m.cs[5].s.close(); await c.until((x) => x.st.phase === 'VOTING'); assert.ok(Date.now() - t < 4000, 'someone who lost connection does not hold it up');
+  m.close();
+});
+test('W. Every sleeper is offered a dream; a good one becomes one vague clue in the morning, once a night', async () => {
+  const m = await match(six, { infiltration: true, nightSeconds: 3 }, { QA_NO_SPEEDCHECK: '1' }), [maf, doc, , good, bad, cheat] = m.cs, n = 6; const said = {};
+  await m.night({}, async (r) => {
+    if (r !== 'MAFIA') return;
+    assert.equal(await Promise.race([maf.ask('dreamEnd', { kind: 'STARS', score: 99 }).then((x) => x.counted), wait(300)]), false, 'nobody dreams while awake');
+    for (const c of [good, bad]) c.s.emit('dreamStart', { kind: 'STARS' });
+    const p = toWorld(maf.home.house, n, 0, HOUSE.D / 2 + 4); maf.s.emit('playerMove', { position: { x: p.x, y: 0, z: p.z }, yaw: 0, facing: 0, moving: true, crouched: true }); await wait(350);
+    said.cheat = await cheat.ask('dreamEnd', { kind: 'STARS', score: 99 }); said.good = await good.ask('dreamEnd', { kind: 'STARS', score: 20 }); said.bad = await bad.ask('dreamEnd', { kind: 'STARS', score: 3 });
+    bad.s.emit('dreamStart', { kind: 'STARS' }); await wait(250); said.again = await bad.ask('dreamEnd', { kind: 'STARS', score: 20 });
+  });
+  assert.deepEqual(said, { cheat: { counted: false }, good: { counted: true, won: true }, bad: { counted: true, won: false }, again: { counted: false } });
+  for (const c of m.cs) { const offers = c.got('dream'); assert.equal(offers.length, 1, `${c.name}: every role gets the same offer`); assert.deepEqual([...offers[0].kinds].sort(), ['MOON', 'SHADOW', 'STARS']); }
+  await good.until((x) => [...x.journal.values()].some((e) => e.kind === 'DREAM')); await wait(100);
+  const dreams = m.cs.map((c) => [...c.journal.values()].filter((e) => e.kind === 'DREAM')); assert.deepEqual(dreams.map((d) => d.length), [0, 0, 0, 1, 0, 0]);
+  const clue = dreams[3][0].clue; assert.match(clue, /^In your dream, someone crept, crouching low, /); assert.doesNotMatch(clue, /P\d|\d/); assert.ok(doc);
   m.close();
 });

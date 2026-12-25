@@ -226,6 +226,11 @@ body.cine :is(.phase-banner, .corner-keys, .game-panel, .corner-left, .crosshair
 
 /* ---- Sleep, death, subtitles, loading ---- */
 .sleep-veil { position: absolute; z-index: 9; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; pointer-events: none; } .sleep-veil strong { font: 400 36px var(--title); } .sleep-veil span { font-size: 19px; } .sleep-veil em { font-size: 20px; font-style: normal; font-weight: 800; color: var(--muted); } .sleep-veil em:empty { display: none; } .sleep-veil b { min-height: 34px; font-size: 22px; color: var(--pick); } .sleep-veil small { font-size: 15px; color: var(--muted); }
+#dreamNote { min-height: 28px; font-size: 19px; font-weight: 800; } #dreamAsk { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; } .sleep-veil #dreamAsk span { font-size: 20px; font-weight: 800; } #dreamAsk kbd { font-size: 16px; padding: 4px 12px; }
+#dreamCanvas, .dream-head { display: none; } .dreaming :is(strong, #sleepVeilText, #sleepTimer, #dreamNote, small) { display: none; }
+.dreaming #dreamCanvas { display: block; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); -webkit-mask-image: radial-gradient(ellipse 50% 50%, #000 78%, transparent 100%); mask-image: radial-gradient(ellipse 50% 50%, #000 78%, transparent 100%); }
+.dreaming .dream-head { position: absolute; top: 7%; display: grid; justify-items: center; gap: 6px; text-shadow: 0 2px 6px #000c; } .dream-head p { font-size: 17px; } .dream-head b { min-height: 0; } .dream-time { width: 240px; height: 8px; overflow: hidden; border-radius: 4px; background: #0007; } .dream-time i { display: block; height: 100%; background: var(--text); transform-origin: left; }
+.dreaming #sleepHeard { position: absolute; bottom: 9%; padding: 4px 16px; border-radius: 10px; background: #000a; } .dreaming #sleepHeard:empty { display: none; }
 #fxLayer { position: absolute; z-index: 8; inset: 0; overflow: hidden; pointer-events: none; }
 #fxLayer .lid { position: absolute; left: -10%; width: 120%; height: 58%; background: #000; transition-property: transform; transition-timing-function: cubic-bezier(.45, .05, .3, 1); }
 #fxLayer .lid.top { top: 0; border-radius: 0 0 50% 50%/0 0 26% 26%; box-shadow: 0 30px 60px 30px #000; } #fxLayer .lid.bottom { bottom: 0; border-radius: 50% 50% 0 0/26% 26% 0 0; box-shadow: 0 -30px 60px 30px #000; }
@@ -263,3 +268,13 @@ body.reduce-motion * { animation-duration: .01s !important; } body.reduce-motion
   .menu-box { gap: 7px; } .menu-box .logo { font-size: 52px; margin-bottom: 4px; } .char { height: 80px; } }
 
 .ready-vote { position: absolute; z-index: 4; top: 98px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border: 3px solid transparent; border-radius: 12px; background: #1d2233e6; font-size: 16px; font-weight: 800; pointer-events: auto; } .ready-vote.on { border-color: var(--go); }
+
+/* ---- Voice chat ---- */
+.voice-btn { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; } .voice-btn i { font-style: normal; }
+.voice-btn.muted { --edge: var(--red-dark); background: var(--red); } .voice-btn.ask { --edge: var(--go-dark); background: var(--go); }
+.corner-keys .voice-btn { margin: -7px 0; padding: 5px 12px 5px 6px; border: 0; border-radius: 10px; pointer-events: auto; } .corner-keys .voice-btn:not(.muted, .ask) { background: #1d2233e6; } .corner-keys .voice-btn kbd { margin: 0; }
+.mic { flex: none; padding: 2px 4px; border: 0; border-radius: 8px; background: none; font-size: 15px; line-height: 1.2; pointer-events: auto; } .mic:empty { display: none; }
+.voice-btn.talking, .mic.talking { box-shadow: 0 0 0 3px #4fd273; } .mic.talking { background: #4fd27355; }
+#talking { position: absolute; z-index: 4; left: 20px; bottom: 124px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } #talking span { padding: 4px 12px; border-radius: 10px; background: #1d2233e6; font-size: 14px; }
+body:has(#roster:not(.hidden)) #talking { display: none; }
+#micSelect { flex: 1; max-width: 200px; }
