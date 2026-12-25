@@ -15,7 +15,7 @@ npm run play     # builds the game and serves everything on port 3001
 ## Desktop app (Windows and macOS)
 The same game in its own window. There is no server: the match runs in the host's app, and friends connect to it directly.
 
-- **Get it:** on GitHub, open **Actions > Desktop app**, choose the latest run and download `Mafia-RG5-Windows` or `Mafia-RG5-Mac`.
+- **Get it:** open [the latest release](https://github.com/Bilal06siddik/mafia-rg5/releases/latest) and download `Mafia-RG5-Windows.exe` or `Mafia-RG5-Mac.dmg`. It updates itself after that.
 - **First start:** the app is not signed with a paid certificate, so the system warns once. Windows: **More info > Run anyway**. macOS: open it once, then **System Settings > Privacy & Security > Open Anyway**.
 - **Host:** create a game and send the room code. The match ends when the host closes the app.
 - **Join with the code:** type it and press Join. Public relays introduce the two computers (they see only encrypted text), then the game runs directly between them.
