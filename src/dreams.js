@@ -1,6 +1,6 @@
 // The dreams a sleeper plays with closed eyes: drawing, sounds and the text around them. The games themselves are in shared/dreams.js.
 import { DREAM_SECONDS, DREAM_GOAL, DREAM_W as W, DREAM_H as H, GROUND, BASKET_Y, RUNNER_X, FLYER_X, newDream, stepDream, dreamWon } from '../shared/dreams.js';
-import { out } from './audio.js';
+import { chime } from './sounds.js';
 
 const ABOUT = {
   STARS: { name: 'Falling stars', how: 'Move with A and D. Catch the stars, avoid the red thorns.', count: (d) => `${d.score} of ${DREAM_GOAL.STARS} stars` },
@@ -34,11 +34,8 @@ export function dreamKey(e) { if (e.code !== 'Space' || e.repeat || !offer || dr
 
 // ---- sound ---------------------------------------------------------------------------------
 // Quiet on purpose: footsteps outside must stay louder than the dream.
-function tone(f, at = 0, v = .05, d = .35) {
-  const ac = audio(); if (!ac || ac.state !== 'running') return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
-  o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(out(ac, 'effects')); o.start(t); o.stop(t + d + .02);
-}
-const tune = (notes) => notes.forEach((f, i) => tone(f, i * .13, .05, .5));
+const tone = (f, at = 0, gain = .05, length = .9) => chime(audio(), f, { at, gain, length });
+const tune = (notes) => notes.forEach((f, i) => tone(f, i * .13, .05, 1.3));
 const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319];
 
 // ---- every frame ---------------------------------------------------------------------------
@@ -50,7 +47,7 @@ export function dreamFrame(dt, night, keys) {
   if (!can) return;
   if (!dream) { put($('#dreamAskText'), offer.done ? 'Dream again, just for fun' : 'Start dreaming'); return; }
   stepDream(dream, dt, { left: keys.KeyA || keys.ArrowLeft, right: keys.KeyD || keys.ArrowRight, up: keys.Space || keys.KeyW || keys.ArrowUp });
-  for (const e of dream.events) { if (e === 'good') { tone(SCALE[Math.min(SCALE.length - 1, Math.floor(dream.score / 2))]); burst(dream, '#ffe9a3'); } else if (e === 'bad') { tone(150, 0, .07, .4); burst(dream, '#ff6a5e'); } else tone(300, 0, .02, .12); }
+  for (const e of dream.events) { if (e === 'good') { tone(SCALE[Math.min(SCALE.length - 1, Math.floor(dream.score / 2))]); burst(dream, '#ffe9a3'); } else if (e === 'bad') { tone(165, 0, .07, .6); burst(dream, '#ff6a5e'); } else tone(300, 0, .02, .12); }
   dream.events.length = 0;
   const a = ABOUT[dream.kind]; put($('#dreamName'), a.name); put($('#dreamHow'), a.how); put($('#dreamScore'), a.count(dream)); $('#dreamTime').style.transform = `scaleX(${Math.max(0, 1 - dream.t / DREAM_SECONDS)})`;
   draw(dream, dt); if (dream.over) finish();
