@@ -105,7 +105,7 @@ Ghosts and spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 
 **Ghosts** (players who died in this match) see each other, and have their own text and voice chat, also at night. G opens the panel to bet on the Mafia (one bet a round, one point for each right one, shown with the results; dead Mafia members do not count, and there are no bets when roles stay secret) and to whisper to the Medium. The living see and hear none of it. People who joined late only watch and are not ghosts.
 
-**Points** are worked out by the server after the match, never shown or sent before, because a score would give roles away. The results name the best player and list what everyone earned. With role reveal off there are no points. Everybody on the winning side gets 3.
+**Points** are worked out by the server after the match, never shown or sent before, because a score would give roles away. The results name the best player. Click a player's points to see what earned them. With role reveal off there are no points. Everybody on the winning side gets 3.
 
 | Role | Points |
 |---|---|
