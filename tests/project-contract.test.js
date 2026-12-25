@@ -125,3 +125,9 @@ test('Every house always shows its owner; targets on a night walk get the same k
   assert.match(client, /const on=started&&!cine&&!isSleeping&&Boolean\(latestGameState\)&&latestGameState\.phase!=='LOBBY';\n for\(const l of houseLabels\)/);
   assert.doesNotMatch(client, /textContent:`House \$\{/);
 });
+
+test('Updates: the app version is a game version that is not ahead, and both look at the same releases', () => {
+  const read = (f) => readFileSync(resolve(root, f), 'utf8'), app = JSON.parse(read('src-tauri/tauri.conf.json')), num = (v) => { const [a, b, c] = v.split('.').map(Number); return a * 1e6 + b * 1e3 + c; };
+  assert.match(app.version, /^\d+\.\d+\.\d+$/); assert.ok(num(app.version) <= num(JSON.parse(read('package.json')).version), 'src-tauri/tauri.conf.json is ahead of package.json');
+  const releases = app.plugins.updater.endpoints[0].replace('latest.json', ''); assert.ok(read('src-tauri/src/game.rs').includes(`"${releases}game.json"`));
+});

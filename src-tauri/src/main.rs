@@ -3,6 +3,8 @@
 
 use tauri::Manager;
 
+mod game;
+
 #[cfg(target_os = "macos")]
 mod pointer_lock;
 
@@ -14,7 +16,12 @@ fn check_done(app: tauri::AppHandle, ok: bool, log: String) {
 }
 
 fn main() {
+    let mut context = tauri::generate_context!();
+    let game = game::Game::default();
+    let built_in = context.set_assets(Box::new(tauri::utils::assets::EmbeddedAssets::new(Default::default(), &[], Default::default())));
+    context.set_assets(Box::new(game.assets(built_in)));
     let app = tauri::Builder::default()
+        .manage(game)
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
@@ -24,12 +31,14 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
+            game::start(app.handle());
             let config = &app.config().app.windows[0];
             #[allow(unused_mut)]
             let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), config)?;
             #[cfg(feature = "check")]
             {
-                builder = builder.initialization_script(include_str!("../../tests/app-check.js"));
+                let updating = std::env::var("RG5_GAME_ENDPOINT").is_ok();
+                builder = builder.initialization_script(if updating { include_str!("../../tests/update-check.js") } else { include_str!("../../tests/app-check.js") });
             }
             let window = builder.build()?;
             #[cfg(target_os = "macos")]
@@ -37,7 +46,9 @@ fn main() {
             let _ = window;
             Ok(())
         });
+    #[cfg(not(feature = "check"))]
+    let app = app.invoke_handler(tauri::generate_handler![game::new_game, game::use_new_game]);
     #[cfg(feature = "check")]
-    let app = app.invoke_handler(tauri::generate_handler![check_done]);
-    app.run(tauri::generate_context!()).expect("the app could not start");
+    let app = app.invoke_handler(tauri::generate_handler![game::new_game, game::use_new_game, check_done]);
+    app.run(context).expect("the app could not start");
 }

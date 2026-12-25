@@ -74,7 +74,7 @@ if (app) {
   $('inviteCopy').addEventListener('click', () => { $('inviteOut').select(); navigator.clipboard.writeText($('inviteOut').value).then(() => state('Copied. Now send it.'), () => state('Press Ctrl+C or Cmd+C to copy.')); });
   $('inviteClose').addEventListener('click', () => { made?.cancel(); made = null; $('invitePanel').classList.add('hidden'); });
   if (import.meta.env.VITE_CHECK) globalThis.__rg5p2p = { ...p2p, unpackText }; // tests/app-check.js
-  import('./window.js').then(({ setUpWindow }) => setUpWindow({ friends: () => friends.size }));
+  import('./window.js').then(({ setUpWindow }) => setUpWindow({ friends: () => friends.size, idle: () => Boolean(host) && !server.auto && !reachable }));
 }
 
 function showReply(text) {

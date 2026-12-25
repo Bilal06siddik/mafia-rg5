@@ -1894,8 +1894,10 @@ name = "mafia-rg5"
 version = "0.0.0"
 dependencies = [
  "block2",
+ "flate2",
  "objc2",
  "serde_json",
+ "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-process",
