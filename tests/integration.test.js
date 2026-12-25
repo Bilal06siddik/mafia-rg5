@@ -235,3 +235,20 @@ test('V. Sleepers hear which side a sound comes from; the vote opens early when 
   m.cs[1].s.emit('readyToVote', true); m.cs[5].s.close(); await c.until((x) => x.st.phase === 'VOTING'); assert.ok(Date.now() - t < 4000, 'someone who lost connection does not hold it up');
   m.close();
 });
+test('W. Every sleeper is offered a dream; a good one becomes one vague clue in the morning, once a night', async () => {
+  const m = await match(six, { infiltration: true, nightSeconds: 3 }, { QA_NO_SPEEDCHECK: '1' }), [maf, doc, , good, bad, cheat] = m.cs, n = 6; const said = {};
+  await m.night({}, async (r) => {
+    if (r !== 'MAFIA') return;
+    assert.equal(await Promise.race([maf.ask('dreamEnd', { kind: 'STARS', score: 99 }).then((x) => x.counted), wait(300)]), false, 'nobody dreams while awake');
+    for (const c of [good, bad]) c.s.emit('dreamStart', { kind: 'STARS' });
+    const p = toWorld(maf.home.house, n, 0, HOUSE.D / 2 + 4); maf.s.emit('playerMove', { position: { x: p.x, y: 0, z: p.z }, yaw: 0, facing: 0, moving: true, crouched: true }); await wait(350);
+    said.cheat = await cheat.ask('dreamEnd', { kind: 'STARS', score: 99 }); said.good = await good.ask('dreamEnd', { kind: 'STARS', score: 20 }); said.bad = await bad.ask('dreamEnd', { kind: 'STARS', score: 3 });
+    bad.s.emit('dreamStart', { kind: 'STARS' }); await wait(250); said.again = await bad.ask('dreamEnd', { kind: 'STARS', score: 20 });
+  });
+  assert.deepEqual(said, { cheat: { counted: false }, good: { counted: true, won: true }, bad: { counted: true, won: false }, again: { counted: false } });
+  for (const c of m.cs) { const offers = c.got('dream'); assert.equal(offers.length, 1, `${c.name}: every role gets the same offer`); assert.deepEqual([...offers[0].kinds].sort(), ['MOON', 'SHADOW', 'STARS']); }
+  await good.until((x) => [...x.journal.values()].some((e) => e.kind === 'DREAM')); await wait(100);
+  const dreams = m.cs.map((c) => [...c.journal.values()].filter((e) => e.kind === 'DREAM')); assert.deepEqual(dreams.map((d) => d.length), [0, 0, 0, 1, 0, 0]);
+  const clue = dreams[3][0].clue; assert.match(clue, /^In your dream, someone crept, crouching low, /); assert.doesNotMatch(clue, /P\d|\d/); assert.ok(doc);
+  m.close();
+});
