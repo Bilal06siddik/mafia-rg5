@@ -1,4 +1,4 @@
-# MAFIA RG5: full feature list (v0.20.1)
+# MAFIA RG5: full feature list (v0.20.2)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
