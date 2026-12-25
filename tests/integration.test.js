@@ -65,7 +65,9 @@ test('A. Mafia wins after enough kills; results, history and stats are correct',
 });
 test('B. Village wins by voting out the Mafia, and the last vote is still announced', async () => {
   const m = await match(six); await m.night({ MAFIA: 3, DOCTOR: 3 }); assert.equal(m.alive().length, 6, 'Doctor save'); await m.cs[0].until((c) => c.got('morningResult').length); assert.equal(m.cs[0].got('morningResult')[0].nobodyDied, true);
-  await m.vote({ 0: 1, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }); assert.equal(m.cs[1].got('voteResult')[0].final, true); await m.cs[0].until((c) => c.results); assert.equal(m.cs[0].results.winner, 'TOWN'); assert.equal(m.cs[0].results.doctorSaves, 1); m.close();
+  await m.vote({ 0: 1, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }); assert.equal(m.cs[1].got('voteResult')[0].final, true); await m.cs[0].until((c) => c.results); assert.equal(m.cs[0].results.winner, 'TOWN'); assert.equal(m.cs[0].results.doctorSaves, 1);
+  const r = m.cs[0].results; assert.deepEqual(r.best, [m.cs[1].id], 'the Doctor saved a player who then voted the Mafia out'); assert.deepEqual(r.players.map((p) => p.points), [0, 15, 10, 11, 11, 11]);
+  for (const c of m.cs) for (const x of c.log) if (x.e !== 'matchResults' && x.d?.phase !== 'RESULTS' && x.d?.game?.phase !== 'RESULTS') assert.doesNotMatch(JSON.stringify(x.d) || '', /"(points|earned|best|plays)"/, `points leaked in ${x.e}`); m.close();
 });
 test('C. Two Mafia disagree: exactly one of the picks dies; teammates see each other\'s pick, others do not', async () => {
   const m = await match(['MAFIA', 'MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN']); await m.night({ MAFIA: [4, 5] });
@@ -79,7 +81,7 @@ test('E. Jester wins only by being voted out, not by being killed', async () => 
   const roles = ['MAFIA', 'DOCTOR', 'DETECTIVE', 'JESTER', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN'];
   const a = await match(roles); await a.night({ MAFIA: 3 }); assert.equal(isAlive(a, 3), false); assert.notEqual(a.cs[0].st.phase, 'RESULTS'); a.close();
   const b = await match(roles, { roleReveal: false }); await b.night({}); await b.vote({ 0: 3, 1: 3, 2: 3, 3: null, 4: 3 }); await b.cs[0].until((c) => c.results);
-  const r = b.cs[0].results; assert.equal(r.winner, 'JESTER'); assert.equal(r.jester, 'P3'); assert.equal(r.players.filter((p) => p.role).length, 1, 'other roles stay hidden'); assert.equal(r.investigations, undefined); b.close();
+  const r = b.cs[0].results; assert.equal(r.winner, 'JESTER'); assert.equal(r.jester, 'P3'); assert.equal(r.players.filter((p) => p.role).length, 1, 'other roles stay hidden'); assert.equal(r.investigations, undefined); assert.equal(r.best, undefined); assert.ok(r.players.every((p) => p.points === undefined && p.earned === undefined), 'points would tell the roles'); b.close();
 });
 test('F. Ties and missing votes eliminate nobody; votes cannot be changed', async () => {
   const m = await match(six); await m.night({}); await m.cs[1].until((c) => c.st.phase === 'VOTING');

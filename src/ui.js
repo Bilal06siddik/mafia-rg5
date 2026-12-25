@@ -3,6 +3,7 @@
 import { MODELS, modelFor, renderPortraits } from './avatar.js';
 import { volume, setVolume } from './audio.js';
 import { mafiaFor } from '../server/rules.js';
+import { POINTS_GUIDE } from '../server/points.js';
 import { isGhost } from '../shared/ghosts.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -32,7 +33,7 @@ function guideBlock(role, s, compact) {
   const g = roleGuide(role, s), b = el('div', 'guide'); if (!g) return b; b.style.setProperty('--role', ROLE_COLOR[role]);
   if (!compact) b.append(el('h4', '', NAME[role]));
   for (const [k, v] of [['Goal', g.goal], ['Night', g.night]]) { const p = el('p'); p.append(el('b', '', k), document.createTextNode(v)); b.append(p); }
-  if (!compact) { const u = el('ul'); g.tips.forEach((t) => u.append(el('li', '', t))); b.append(u); } return b;
+  if (!compact) { const u = el('ul'); g.tips.forEach((t) => u.append(el('li', '', t))); b.append(u); if (s.roleReveal !== false) { const p = el('p'); p.append(el('b', '', 'Points'), document.createTextNode(POINTS_GUIDE[role])); b.append(p); } } return b;
 }
 export function fillRoleCard(role, s) { $('#privateRoleCard').style.setProperty('--role', ROLE_COLOR[role] || '#8fa3c9'); const t = $('#privateRoleGuide'); t.innerHTML = ''; t.append(guideBlock(role, s, true)); }
 
@@ -189,14 +190,23 @@ export function drawVoteOutcome(v) {
 // ---- Results -----------------------------------------------------------------------------------
 let resultTimer = 0;
 export function hideResults() { clearTimeout(resultTimer); $('#resultsPanel').classList.add('hidden'); }
+/** The points of one player. A click anywhere on the row opens the list of what earned them. */
+function addPoints(tr, p) {
+  const td = el('td', 'pts'), b = el('button', '', String(p.points)), why = el('tr', 'why hidden'), box = el('td'), ul = el('ul'); b.type = 'button'; b.title = 'Why?'; b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-label', `${p.name}: ${p.points} points. Show why`);
+  for (const l of p.earned) { const li = el('li', '', l.text + (l.times > 1 ? ` (${l.times} times)` : '')); li.append(el('b', '', `+${l.points}`)); ul.append(li); } if (!p.earned.length) ul.append(el('li', '', 'Nothing earned this time'));
+  box.colSpan = 5; box.append(ul); why.append(box); td.append(b); tr.append(td); tr.after(why); tr.classList.add('open-why');
+  tr.onclick = () => { const open = !why.classList.toggle('hidden'); b.setAttribute('aria-expanded', String(open)); if (open) why.scrollIntoView({ block: 'nearest' }); };
+}
 export function showResults(r, { selfId, isHost, delay = 2600 }) {
   const card = $('#resultsBody'); card.innerHTML = ''; const title = { TOWN: 'The Village Wins', MAFIA: 'The Mafia Wins', JESTER: 'The Jester Wins' }[r.winner], me = r.players.find((p) => p.id === selfId);
   const head = el('div', 'r-head ' + r.winner); head.append(el('h2', '', title), el('p', '', r.winner === 'JESTER' ? `${r.jester} tricked the village into voting them out.` : r.winner === 'MAFIA' ? 'They were never outnumbered again.' : 'Every Mafia member is gone.')); if (me?.role) head.append(el('strong', me.won ? 'won' : 'lost', me.won ? 'You won' : 'You lost')); card.append(head);
+  const best = r.players.filter((p) => r.best?.includes(p.id)), ranked = r.roleReveal ? [...r.players].sort((a, b) => b.points - a.points) : r.players;
+  if (best.length) { const b = el('div', 'r-best'), who = el('div'); best.forEach((p) => b.append(portrait(p))); who.append(el('small', '', best.length > 1 ? '🏆 Best players' : '🏆 Best player'), el('strong', '', best.map((p) => p.name + (p.id === selfId ? ' (you)' : '')).join(' and ')), el('span', '', best.length > 1 ? `${best[0].points} points each` : `${NAME[best[0].role]}, ${best[0].points} ${best[0].points === 1 ? 'point' : 'points'}`)); b.append(who); card.append(b); }
   const m = Math.floor(r.seconds / 60), stats = el('dl', 'r-stats'), stat = (k, v) => { const d = el('div'); d.append(el('dt', '', k), el('dd', '', String(v))); stats.append(d); };
   stat('Match length', `${m}:${String(r.seconds % 60).padStart(2, '0')}`); stat('Rounds', r.rounds); stat('Night kills', r.kills.length); stat('Votes cast', r.votes); stat('Votes skipped', r.skips); if (r.roleReveal) { stat('Doctor saves', r.doctorSaves); if (r.players.some((p) => p.role === 'BODYGUARD')) stat('Bodyguard saves', r.guardSaves); stat('Investigations', r.investigations.length); } card.append(stats);
   if (r.bets?.length) { const b = el('div', 'r-bets'), top = r.bets[0].right; b.append(el('h3', '', '👻 Ghost bets')); for (const x of r.bets) b.append(el('p', top && x.right === top ? 'top' : '', `${top && x.right === top ? '🏆 ' : ''}${x.name}: ${x.right} of ${x.total} right`)); card.append(b); }
-  const t = el('table', 'r-table'); for (const p of r.players) { const tr = el('tr', p.id === selfId ? 'me' : ''), a = el('td'); a.append(portrait(p)); tr.append(a, el('td', '', p.name + (p.bot ? ' (bot)' : ''))); if (r.roleReveal || p.role) { const c = el('td', 'role', p.role ? NAME[p.role] : ''); c.style.color = ROLE_COLOR[p.role] || ''; tr.append(c); } tr.append(el('td', 'dim', p.fate)); t.append(tr); } card.append(t);
-  if (!r.roleReveal) card.append(el('p', 'dim', 'The host turned role reveal off, so roles stay secret.'));
+  const t = el('table', 'r-table'); for (const p of ranked) { const tr = el('tr', p.id === selfId ? 'me' : ''), a = el('td'); a.append(portrait(p)); tr.append(a, el('td', '', p.name + (p.bot ? ' (bot)' : ''))); if (r.roleReveal || p.role) { const c = el('td', 'role', p.role ? NAME[p.role] : ''); c.style.color = ROLE_COLOR[p.role] || ''; tr.append(c); } tr.append(el('td', 'dim', p.fate)); t.append(tr); if (r.roleReveal) addPoints(tr, p); } if (r.roleReveal) { const h = el('tr', 'cap'); h.append(el('td'), el('td', '', 'Player'), el('td', '', 'Role'), el('td', '', 'Fate'), el('td', 'pts', 'Points')); t.prepend(h); } card.append(t);
+  if (!r.roleReveal) card.append(el('p', 'dim', 'The host turned role reveal off, so roles stay secret. Points would give them away, so they are hidden too.'));
   if (r.story?.length) { const d = el('details', 'r-story'); d.append(el('summary', '', 'What really happened')); for (const s of r.story) d.append(el('p', '', s.kind === 'night' ? `Night ${s.round}: ${s.target ? (s.killed ? `the Mafia killed ${s.killed}.` : `the Mafia attacked ${s.target}, saved by the ${s.savedBy.map((x) => NAME[x]).join(' and the ')}.`) : 'the Mafia did not attack.'}` : s.kind === 'vote' ? `Vote ${s.round}: ${s.out ? `${s.out} was voted out.` : s.tie ? 'a tie.' : 'nobody was voted out.'}` : `${s.name} left the game.`)); for (const i of r.investigations) d.append(el('p', '', `Night ${i.round}: the Detective checked ${i.target} (${i.result === 'MAFIA' ? 'Mafia' : 'not Mafia'}).`)); card.append(d); }
   $('#resultsLobbyBtn').classList.toggle('hidden', !isHost); $('#resultsWait').classList.toggle('hidden', isHost); clearTimeout(resultTimer);
   resultTimer = setTimeout(() => { $('#resultsPanel').classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock(); }, delay);
@@ -211,6 +221,7 @@ const STEPS = [
   ['The morning', 'Walk to the table and sit down with E. On the way, press R near open doors, footprints and beds to find clues. Your journal is on N, where you can also share a clue with everyone.'],
   ['The vote', 'Discuss. When everyone presses Enter, the vote starts early. Then pick a name and confirm it, or skip. A confirmed vote cannot be changed. A tie means nobody goes. After the vote, everyone sees who voted for whom.'],
   ['If you die', 'You become a ghost. Fly around, talk with the other ghosts, and press G to bet on who the Mafia is. The living cannot see or hear you.'],
+  ['Points', 'Playing your role well earns points: a vote for the Mafia, a save, a find, a kill. They are counted in secret, and the best player is named when the match ends. Your journal (N) lists what each role earns points for.'],
 ];
 let step = 0;
 export function tutorial(force) { if (!force && store.get('tutorial', '') === 'done') return; step = 0; drawStep(); $('#tutorialPanel').classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock(); }

@@ -1,4 +1,4 @@
-# MAFIA RG5: full feature list (v0.21.1)
+# MAFIA RG5: full feature list (v0.21.6)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
@@ -105,10 +105,23 @@ Ghosts and spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 
 **Ghosts** (players who died in this match) see each other, and have their own text and voice chat, also at night. G opens the panel to bet on the Mafia (one bet a round, one point for each right one, shown with the results; dead Mafia members do not count, and there are no bets when roles stay secret) and to whisper to the Medium. The living see and hear none of it. People who joined late only watch and are not ghosts.
 
+**Points** are worked out by the server after the match, never shown or sent before, because a score would give roles away. The results name the best player. Click a player's points to see what earned them. With role reveal off there are no points. Everybody on the winning side gets 3.
+
+| Role | Points |
+|---|---|
+| Civilian, Medium | 4 for each vote on a Mafia member, 2 more in the first vote of the match, 2 more if that vote sends them out |
+| Doctor, Bodyguard | 3 for stopping an attack, 2 more if it was on the Detective, 2 when somebody they protected earlier helps vote the Mafia out. Votes as a Civilian, but 3 instead of 4 |
+| Detective | 2 for finding a Mafia member, 2 more for then voting them out. Votes as the Doctor |
+| Mafia | 2 for each kill they picked, 1 more for a special role, 2 when a villager they voted for goes out, 1 for getting votes and staying |
+| Jester | 1 for each vote received, 5 for being voted out |
+| Ghosts | 1 for each right bet |
+
+Equal points: the winning side goes first, then whoever survived, then they share it. Players who left cannot be best player. The numbers are in `server/points.js`.
+
 ## 10. Menus
 **Title screen:** name (remembered), create game, join by code or invite link, how to play, settings.
 
-**Tutorial:** six short cards the first time you enter, skippable, and available from "How to play".
+**Tutorial:** eight short cards the first time you enter, skippable, and available from "How to play".
 
 **Lobby screen:** room code and invite link with copy buttons, players with portraits and host, bot and ready tags, character picker, summary of the room settings, leave, walk around. The host also gets start game, fill with bots, add/remove bot and game rules.
 

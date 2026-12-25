@@ -2,6 +2,7 @@ import { HOUSE, SEAT_R, WORLD_LIMIT, houseAt, houseOrigin as originOf, toWorld, 
 import { DREAM_KINDS, DREAM_SECONDS, dreamWon } from '../shared/dreams.js';
 import { BET_PHASES, GHOST_TOP, WHISPER_MAX, WHISPER_PHASES } from '../shared/ghosts.js';
 import { scoreBets, buildRoles, assignRoles, adjacentHouses, resolveNight as resolveNightActions, winnerOf, tallyVotes, nightChoiceError, teamOf, visibleTo, shuffle, turnFloor, soundSide, noteStir, dreamClue } from './rules.js';
+import { scoreMatch, bestPlayers } from './points.js';
 import { newBrain, sawPlayerAtHouse, sawOpenDoor, sawVotes, sawNightDeath, chooseVote, chooseNight, chooseWhisper, heardWhisper } from './botbrain.js';
 
 // The whole match: rooms, phases, timers and bots. `io` is the Socket.IO server from
@@ -505,7 +506,7 @@ function resolveNight(room) {
   if(res.savedBy.includes('DOCTOR'))g.stats.doctorSaves++; if(res.savedBy.includes('BODYGUARD'))g.stats.guardSaves++;
   logEvent(room,'NIGHT_RESOLVED','SERVER',{target:nameOf(res.target),killed:nameOf(eliminatedId),savedBy:res.savedBy});
   g.dawnDoors=new Set(Object.entries(room.doors).filter(([,o])=>o).map(([h])=>Number(h)));
-  g.history.push({round:g.round,night:{died:nameOf(eliminatedId)},meeting:null,vote:null});
+  g.history.push({round:g.round,night:{died:nameOf(eliminatedId)},meeting:null,vote:null}); g.plays.push({night:{actions:g.actions,...res}}); // plays: for the points after the match, never sent before
   if(eliminatedId){const victim=room.players.get(eliminatedId);pushEvent(room,{type:'ELIMINATION',actorId:null,targetId:eliminatedId,x:victim?.position.x||0,z:victim?.position.z||0,public:true});}
   if(eliminatedId){ io.to(eliminatedId).emit('youWereKilled',{});for(const p of room.players.values())if(p.isBot)sawNightDeath(p.brain,p.id,eliminatedId); g.timer=setTimeout(()=>dawn(room,eliminatedId),pause(8200)); }
   else dawn(room,null);
@@ -536,7 +537,7 @@ function resolveVotes(room){
   const g=room.game;if(g.phase!=='VOTING')return;stopGameTimer(g);
   const res=tallyVotes(g.votes,g.alive),nameOf=id=>g.roster.find(r=>r.id===id)?.name||null,out=res.out;
   const vote={votes:[...g.votes].filter(([v])=>g.alive.has(v)).map(([v,t])=>({voter:nameOf(v),target:t?nameOf(t):null})),missing:res.missing.map(nameOf),disconnected:res.missing.filter(id=>!room.players.get(id)?.connected).map(nameOf),totals:[...res.totals].map(([id,n])=>({name:nameOf(id),n})).sort((a,b)=>b.n-a.n),skipped:res.skipped,tie:res.tie,out:nameOf(out)};
-  const h=g.history.at(-1);if(h)h.vote=vote; g.stats.votes+=vote.votes.length-res.skipped; g.stats.skips+=res.skipped;
+  const h=g.history.at(-1);if(h)h.vote=vote; Object.assign(g.plays.at(-1),{votes:new Map(g.votes),out}); g.stats.votes+=vote.votes.length-res.skipped; g.stats.skips+=res.skipped;
   for(const p of room.players.values())if(p.isBot)sawVotes(p.brain,p.id,new Map(g.votes));
   logEvent(room,'VOTE','PUBLIC',vote);
   if(out){g.alive.delete(out);releaseSeat(room,out);const r=g.roster.find(x=>x.id===out);if(r)r.died=`Voted out in round ${g.round}`;pushEvent(room,{type:'VOTE_ELIMINATION',actorId:null,targetId:out,public:true});}
@@ -553,10 +554,12 @@ function buildResults(room,winner){
   const g=room.game,open=g.settings.roleReveal,jester=g.roster.find(r=>r.role==='JESTER');
   logEvent(room,'MATCH_END','PUBLIC',{winner});
   const players=g.roster.map(r=>({id:r.id,name:r.name,bot:r.isBot,character:r.character,alive:g.alive.has(r.id),left:Boolean(r.left),fate:g.alive.has(r.id)?'Survived':r.left?'Left the game':r.died||'Eliminated',...(open||(winner==='JESTER'&&r===jester)?{role:r.role,team:teamOf(r.role),won:teamOf(r.role)===winner}:{})}));
+  const scores=open?scoreMatch({rounds:g.plays,roles:g.roles,winner,bets:g.bets}):[],points=new Map(scores.map(s=>[s.id,s]));
+  for(const p of players)if(points.has(p.id)){p.points=points.get(p.id).total;p.earned=points.get(p.id).lines;}
   return {winner,roleReveal:open,seconds:Math.round((Date.now()-g.startedAt)/1000),rounds:g.round,players,roles:open?players.map(({id,name,role,alive})=>({id,name,role,alive})):[],votes:g.stats.votes,skips:g.stats.skips,kills:g.stats.kills,
     jester:winner==='JESTER'?jester?.name:null,
     // Details that would point to roles are only sent when roles are revealed.
-    ...(open?{bets:scoreBets(g.bets,g.roles).map(b=>({...b,name:g.roster.find(r=>r.id===b.id)?.name||'Player'})),doctorSaves:g.stats.doctorSaves,guardSaves:g.stats.guardSaves,investigations:g.stats.investigations,story:g.log.filter(e=>['NIGHT_RESOLVED','VOTE','LEFT'].includes(e.type)).map(e=>e.type==='NIGHT_RESOLVED'?{round:e.round,kind:'night',...e.data}:e.type==='VOTE'?{round:e.round,kind:'vote',out:e.data.out,tie:e.data.tie}:{round:e.round,kind:'left',name:e.data.name})}:{})};
+    ...(open?{best:bestPlayers(scores,{roles:g.roles,winner,alive:g.alive,left:new Set(g.roster.filter(r=>r.left).map(r=>r.id))}),bets:scoreBets(g.bets,g.roles).map(b=>({...b,name:g.roster.find(r=>r.id===b.id)?.name||'Player'})),doctorSaves:g.stats.doctorSaves,guardSaves:g.stats.guardSaves,investigations:g.stats.investigations,story:g.log.filter(e=>['NIGHT_RESOLVED','VOTE','LEFT'].includes(e.type)).map(e=>e.type==='NIGHT_RESOLVED'?{round:e.round,kind:'night',...e.data}:e.type==='VOTE'?{round:e.round,kind:'vote',out:e.data.out,tie:e.data.tie}:{round:e.round,kind:'left',name:e.data.name})}:{})};
 }
 function returnToLobby(room){const g=room.game;g.pendingVictim=null;g.bodyInBed=null;stopGameTimer(g);room.chat=[];room.ghostChat=[];g.bets=new Map();g.whispers=new Map();for(const pl of room.players.values()){pl.ghost=null;if(pl.sitting)releaseSeat(room,pl.id);pl.sleeping=false;pl.awake=false;pl.house=null;pl.homeSeat=null;pl.evidence=[];pl.gesture=null;pl.spectator=false;pl.ready=Boolean(pl.isBot);if(pl.isBot){pl.brain=newBrain();pl.route=[];pl.plan=null;pl.wait=0;}}[...room.players.values()].forEach((pl,i)=>{const a=i*Math.PI*2/room.players.size;pl.position={x:Math.sin(a)*6.3,y:0,z:Math.cos(a)*6.3};pl.yaw=a;pl.lastPositionAt=Date.now();});room.doors={};room.windows={};room.lamps={};g.gathered=false;g.weather='CLEAR';g.events=[];g.nightPrints=[];g.traces=[];g.history=[];g.log=[];g.roster=[];g.left=[];g.results=null;g.pendingWinner=null;g.dawnDoors=null;g.phase='LOBBY';g.round=0;g.roles=new Map();g.alive=new Set();g.confirmations.clear();g.sleeping=new Set();g.votes.clear();g.winner=null;g.deadline=null;g.turnRole=null;g.houseCount=null;emitGame(room);for(const pl of room.players.values())if(!pl.isBot)io.to(pl.id).emit('returnedToLobby',{position:pl.position,yaw:pl.yaw});}
 
@@ -748,7 +751,7 @@ io.on('connection', socket => {
     if(!(TEST&&env.TEST_ROLES)){for(const id of ids){if(g.roles.get(id)==='CIVILIAN')room.civStreak.set(id,(room.civStreak.get(id)||0)+1);else room.civStreak.set(id,0);}}
     g.alive=new Set(ids);g.confirmations.clear();g.sleeping=new Set();g.events=[];g.phase='ROLE_CONFIRMATION';g.round=0;g.winner=null;g.turnRole=null;g.actions={mafia:new Map(),doctor:null,detective:null,bodyguard:null};g.votes.clear();
     g.houseCount=ids.length;
-    g.startedAt=Date.now();g.history=[];g.log=[];g.left=[];g.traces=[];g.results=null;g.pendingWinner=null;g.lastProtected=null;g.bets=new Map();g.whispers=new Map();room.ghostChat=[];for(const p of room.players.values())p.ghost=null;g.stats={kills:[],doctorSaves:0,guardSaves:0,investigations:[],votes:0,skips:0};
+    g.startedAt=Date.now();g.history=[];g.plays=[];g.log=[];g.left=[];g.traces=[];g.results=null;g.pendingWinner=null;g.lastProtected=null;g.bets=new Map();g.whispers=new Map();room.ghostChat=[];for(const p of room.players.values())p.ghost=null;g.stats={kills:[],doctorSaves:0,guardSaves:0,investigations:[],votes:0,skips:0};
     g.roster=ids.map(id=>{const p=room.players.get(id);p.spectator=false;if(p.isBot)p.brain=newBrain();return {id,name:p.name,role:g.roles.get(id),isBot:Boolean(p.isBot),character:p.character||null};});
     logEvent(room,'MATCH_START','PUBLIC',{players:ids.length});for(const r of g.roster)logEvent(room,'ROLE','PLAYER',{role:r.role},{to:r.id});
     // Players who are not connected at start are not part of this match.
