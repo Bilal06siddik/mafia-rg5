@@ -365,6 +365,7 @@ function requestMouseLock(){if(ui.panelOpen()||needsCursor())return;try{const re
 function setLocation(){const p=spec.on&&!isLocalAlive()?spec.pos:player.position;let name='Village';for(const h of houseInfos){if(Math.hypot(p.x-h.x,p.z-h.z)<5.8){name=`House ${String(h.index).padStart(2,'0')}${h.index===homeHouse?' (yours)':''}`;break;}}if(Math.hypot(p.x-noticeGroup.position.x,p.z-noticeGroup.position.z)<3)name='Noticeboard';document.querySelector('#locationName').textContent=name;}
 function isLocalAlive(){if(!latestGameState||latestGameState.phase==='LOBBY')return true;return latestGameState.players?.find(p=>p.id===selfId)?.alive!==false;}
 function isSeatOccupied(i){for(const r of remotePlayers.values()){if(r.mode==='sit'&&r.seatIndex===i&&!r.eliminated)return true;}return false;}
+function trailsOn(){return Boolean((activeRoom?.game?.settings||latestGameState?.settings)?.footprints);}
 function bedUsable(){const ph=latestGameState?.phase,walk=(activeRoom?.game?.settings||latestGameState?.settings)?.infiltration!==false;return ph==='RETURN_HOME'&&!isSleeping||(ph==='NIGHT_ACTIONS'&&!isSleeping&&((myRole==='DETECTIVE'&&walk)||(['MAFIA','DOCTOR','BODYGUARD'].includes(myRole)&&actionWasSubmitted)));}
 // Distance from the player to the edge of the bed in a given house (house-local, so any side works).
 function bedDistance(house){const h=houseInfo(house),dx=player.position.x-h.x,dz=player.position.z-h.z,c=Math.cos(h.angle),sn=Math.sin(h.angle);const lx=dx*c-dz*sn,lz=dx*sn+dz*c;return Math.hypot(Math.max(Math.abs(lx-BED.x)-BED.w/2,0),Math.max(Math.abs(lz-BED.z)-BED.d/2,0));}
@@ -623,7 +624,7 @@ function narratePhase(st){
 function updateBanner(st){
  if(Number.isFinite(st.now)&&st.now!==skewFrom){skewFrom=st.now;clockSkew=st.now-Date.now();} // only a fresh message may set the clock
  const n=st.round||'',dead=!isLocalAlive(),mine=st.nightTurn===myRole&&!isSleeping,walk=(activeRoom?.game?.settings||st.settings)?.infiltration!==false;
- const myNightSub=myRole==='MAFIA'?(actionWasSubmitted?'Get back to your bed. Mind the doors.':'Find your victim'):myRole==='DETECTIVE'&&walk?(actionWasSubmitted?'Follow the glowing trails. Return to bed (E) when done.':'Choose who to investigate'):(myRole==='DOCTOR'||myRole==='BODYGUARD')&&walk?(actionWasSubmitted?'Walk back to your bed (E).':'Visit a porch to protect (E)'):'It is your turn';
+ const myNightSub=myRole==='MAFIA'?(actionWasSubmitted?'Get back to your bed. Mind the doors.':'Find your victim'):myRole==='DETECTIVE'&&walk?(actionWasSubmitted?(trailsOn()?'Follow the glowing trails':'Look around')+'. Return to bed (E) when done.':'Choose who to investigate'):(myRole==='DOCTOR'||myRole==='BODYGUARD')&&walk?(actionWasSubmitted?'Walk back to your bed (E).':'Visit a porch to protect (E)'):'It is your turn';
  const T={LOBBY:['Lobby',`Room ${activeRoom?.code||''}, ${activeRoom?.players?.length||1} players`],ROLE_CONFIRMATION:['Your role','Keep it secret'],RETURN_HOME:['Evening','Go home and get into bed'],NIGHT_ACTIONS:[`Night ${n}`,dead?(shadowOn()?'Something is moving in the village':'Everyone is asleep'):mine?myNightSub:'Everyone is asleep'],MORNING:['Morning',poseMode==='sit'?'Waiting for the others':'Look for clues, then sit at the table'],DISCUSSION:['Discussion','Talk: who is the Mafia?'],VOTING:['Vote',actionWasSubmitted?'Vote sent. Waiting for the others.':'Pick who to vote out'],ROUND_COMPLETE:matchDecided?['Last vote','The match is decided']:['Vote result','The next night starts soon'],RESULTS:[st.winner==='MAFIA'?'The Mafia wins':st.winner==='JESTER'?'The Jester wins':'The village wins','Good game']}[st.phase]||['Village',''];
  pbTitle.textContent=T[0];pbSub.textContent=dead&&st.phase!=='RESULTS'?`${{RETURN_HOME:'The living go home',MORNING:'The living gather at the table',VOTING:'The living are voting'}[st.phase]||T[1]} · spectating`:T[1];
 }
@@ -704,7 +705,7 @@ function animate(){requestAnimationFrame(animate);keepPace(performance.now());co
 
 function renderGameState(state){
  if(!state)return; const key=phaseKey(state); if(key!==lastPhaseKey){lastPhaseKey=key;actionWasSubmitted=false;choice=undefined;} latestGameState=state;
- if(state.phase==='RETURN_HOME'||state.phase==='LOBBY'){clearFootprints();clearDetectiveTrails();for(const r of remotePlayers.values())if(r.eliminated)r.gone=true;if(deathAt!==null&&poseMode==='sleep'&&!cine){poseMode='dead';player.visible=false;}}
+ if(state.phase==='RETURN_HOME'||state.phase==='LOBBY'){clearDetectiveTrails();for(const r of remotePlayers.values())if(r.eliminated)r.gone=true;if(deathAt!==null&&poseMode==='sleep'&&!cine){poseMode='dead';player.visible=false;}}
  if(state.phase!=='NIGHT_ACTIONS')clearDetectiveTrails();
  narratePhase(state);updateBanner(state);
  if(state.phase==='LOBBY'){ui.hideResults();myRole=null;privateRoleCard.classList.add('hidden');homeHouse=null;if(isSleeping){setLocalSleeping(false);openEyes();}if(poseMode==='sleep')poseMode='stand';refreshPlaques();document.querySelector('#roleChip').classList.add('hidden');}
@@ -726,13 +727,13 @@ function renderGameState(state){
   else if(['MAFIA','DOCTOR','DETECTIVE','BODYGUARD'].includes(myRole)&&!actionWasSubmitted){
    const walk=(activeRoom?.game?.settings||activeRoom?.settings||state.settings)?.infiltration!==false;
    {
-    gameActionHint.textContent=myRole==='MAFIA'?(!walk?'Choose your victim.':'The names over the houses show who lives there. Press a number and follow the marker, then press E at the bed.'):myRole==='DOCTOR'?(!walk?'Choose who to protect.':'The names over the houses show who lives there. Press a number and follow the marker, then press E at the front porch. Or stay in bed to protect yourself.'):myRole==='BODYGUARD'?(!walk?'Choose who to guard.':'The names over the houses show who lives there. Press a number and follow the marker, then press E at the front porch.'):walk?'Choose one player to learn if they are Mafia. Then you may follow the glowing trails outside. Return to your bed (E) when done.':'Choose who to investigate.';
+    gameActionHint.textContent=myRole==='MAFIA'?(!walk?'Choose your victim.':'The names over the houses show who lives there. Press a number and follow the marker, then press E at the bed.'):myRole==='DOCTOR'?(!walk?'Choose who to protect.':'The names over the houses show who lives there. Press a number and follow the marker, then press E at the front porch. Or stay in bed to protect yourself.'):myRole==='BODYGUARD'?(!walk?'Choose who to guard.':'The names over the houses show who lives there. Press a number and follow the marker, then press E at the front porch.'):walk?'Choose one player to learn if they are Mafia. Then you may '+(trailsOn()?'follow the glowing trails':'look around')+' outside. Return to your bed (E) when done.':'Choose who to investigate.';
     const hunting=isHunting();
     alive.forEach((p)=>{if(!hunting){addChoice(p.id,p.name);return;}const b=addGameTarget(p.name,()=>{selectPrey(p.id);requestMouseLock();},p.id);b.dataset.prey=p.id;addHuntLabel(p.id,p.name,b);b.classList.toggle('sel',prey===p.id);});
     if(myRole==='DOCTOR')addChoice(selfId,walk?'Myself (stay in bed)':'Myself');
    }
   }
-  else gameActionHint.textContent=(activeRoom?.game?.settings||state.settings)?.infiltration!==false&&['MAFIA','DOCTOR','BODYGUARD'].includes(myRole)?'Done. Walk back home and get into bed (E). Close the doors you opened!':myRole==='DETECTIVE'&&(activeRoom?.game?.settings||state.settings)?.infiltration!==false?'Follow the glowing trails outside, or go back to bed (E).':'Done. You will fall asleep again in a moment.';
+  else gameActionHint.textContent=(activeRoom?.game?.settings||state.settings)?.infiltration!==false&&['MAFIA','DOCTOR','BODYGUARD'].includes(myRole)?'Done. Walk back home and get into bed (E). Close the doors you opened!':myRole==='DETECTIVE'&&(activeRoom?.game?.settings||state.settings)?.infiltration!==false?(trailsOn()?'Follow the glowing trails':'Look around')+' outside, or go back to bed (E).':'Done. You will fall asleep again in a moment.';
  } else if(phase==='MORNING')gameActionHint.textContent='Walk to the table and take a seat.';
  else if(phase==='DISCUSSION')gameActionHint.textContent='Talk it over.';
  else if(phase==='VOTING'){
@@ -998,14 +999,11 @@ socket.on('sleepTimeout',()=>showToast('The night begins. Late players were move
 socket.on('playerGesture',data=>{if(data.id===selfId){localGesture=data.gesture;localGestureUntil=performance.now()+(SONG_NAMES.includes(data.gesture)?6200:1900);if(SONG_NAMES.includes(data.gesture)&&firstPerson){firstPerson=false;emoteFp=true;}}else showGesture(data.id,data.gesture);});
 socket.on('hostInventory',data=>{if(!isRoomHost||!data?.event)return;const log=document.querySelector('#hostLog');log.classList.remove('hidden');const line=document.createElement('div');line.textContent=`${new Date(data.event.at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})} · ${data.event.type} · ${data.event.actorName}${data.event.targetName?' → '+data.event.targetName:''}`;log.prepend(line);while(log.children.length>8)log.lastChild.remove();});
 socket.on('settingsUpdated',data=>{if(data&&started)showToast('Rules saved');});
-const footprintGroup=new THREE.Group();scene.add(footprintGroup);
-const printMat=new THREE.MeshBasicMaterial({color:0x2a2116,transparent:true,opacity:.7,depthWrite:false});const printGeo=new THREE.PlaneGeometry(.13,.3);
-function clearFootprints(){footprintGroup.clear();}
+const printGeo=new THREE.PlaneGeometry(.13,.3);
 const detectiveTrailGroup=new THREE.Group();scene.add(detectiveTrailGroup);
 const trailMat=new THREE.MeshBasicMaterial({color:0x7ce8ff,transparent:true,opacity:.85,depthWrite:false,blending:THREE.AdditiveBlending,fog:false});
 function clearDetectiveTrails(){detectiveTrailGroup.clear();}
 socket.on('detectiveTrails',d=>{clearDetectiveTrails();let k=0;for(const f of d?.footprints||[]){const m=new THREE.Mesh(printGeo,trailMat);m.rotation.x=-Math.PI/2;m.rotation.z=f.yaw||0;const side=(k++%2?.11:-.11);m.position.set(f.x+Math.cos(f.yaw||0)*side,.05,f.z-Math.sin(f.yaw||0)*side);detectiveTrailGroup.add(m);}if((d?.footprints||[]).length)showToast('Glowing trails are visible outside. Return to bed (E) when done.',4500);else showToast('Nobody ran tonight, so there are no trails. Return to bed (E) when done.',4500);});
-socket.on('dawnClues',d=>{clearFootprints();clearDetectiveTrails();let k=0;for(const f of d.footprints||[]){const m=new THREE.Mesh(printGeo,printMat);m.rotation.x=-Math.PI/2;m.rotation.z=f.yaw||0;const side=(k++%2?.1:-.1);m.position.set(f.x+Math.cos(f.yaw||0)*side,.035,f.z-Math.sin(f.yaw||0)*side);footprintGroup.add(m);}});
 socket.on('morningResult',data=>{const line=data.nobodyDied?'Nobody died last night.':`${data.eliminated.name} was found dead.`;gameNotice.textContent=line;updateDeathBoard(data.nobodyDied?'NO DEATH REPORTED':'FOUND AT DAWN',line);setTimeout(()=>announce(line),900);});
 // Results must be readable even with subtitles switched off.
 function announce(text,options){narrate(text,options);if(ui.comfort.subs==='off')showToast(text,6000);}

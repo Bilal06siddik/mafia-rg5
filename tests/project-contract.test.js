@@ -7,7 +7,7 @@ import { CLASSICS } from '../shared/wardrobe.js';
 
 const root = resolve(import.meta.dirname, '..');
 const server = ['server.js', 'server/game.js'].map((f) => readFileSync(resolve(root, f), 'utf8')).join('\n');
-const client = readFileSync(resolve(root, 'src/main.js'), 'utf8');
+const client = readFileSync(resolve(root, 'src/main.js'), 'utf8').replace(/\r\n/g, '\n'); // Windows checkouts
 const html = readFileSync(resolve(root, 'index.html'), 'utf8');
 
 test('server and client JavaScript parse successfully', () => {

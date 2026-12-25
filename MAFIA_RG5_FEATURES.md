@@ -1,4 +1,4 @@
-# MAFIA RG5: full feature list (v0.22.1)
+# MAFIA RG5: full feature list (v0.22.2)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
@@ -18,7 +18,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 | 1 | Lobby | Join by code, choose a character, press ready, add bots, change settings | none |
 | 2 | Role reveal | Everyone is placed on a chair with a face-down card. Only you see your card. You cannot stand until everyone confirms | 30 s max |
 | 3 | Go home | Walk to your own house, get into bed. Late players are put to bed | 50 s |
-| 4 | Night | One role wakes at a time, in a random order each night. On the first night the Mafia stays asleep, so nobody dies | 45 s per role |
+| 4 | Night | One role wakes at a time, in a random order each night. With 5 players, or when one kill would already win the match, the Mafia stays asleep on the first night, so nobody dies | 45 s per role |
 | 5 | Dawn | Everyone wakes at home, **walks to the table and sits down themselves**. Anyone still standing when time runs out is seated by force. If all are seated early, the meeting starts early | 40 s |
 | 6 | Meeting | Discussion. Starts the vote early when every living person presses Enter | 90 s |
 | 7 | Vote | Vote for a player or skip. A tie means nobody leaves. You pick, then confirm. A confirmed vote cannot be changed | 30 s |
@@ -32,7 +32,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 |---|---|---|
 | Mafia | Mafia | Leaves home at night, enters a house, presses E at the bed to kill, then must return to their own bed. Knows teammates |
 | Doctor | Village | Protects one living player per night, self included |
-| Detective | Village | Checks one player and privately learns Mafia / not Mafia. May then go outside to follow the night's glowing trails |
+| Detective | Village | Checks one player and privately learns Mafia / not Mafia. May then go outside and, if the host turned them on, follow the night's glowing trails |
 | Civilian | Village | No ability |
 | Bodyguard | Village | Protects one other player. Expanded preset, 8+ players |
 | Jester | Solo | Wins alone by being voted out; loses if killed at night. Host option, off by default, replaces one Civilian at any player count |
@@ -59,9 +59,9 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 ## 5. Evidence
 - **Doors:** all doors are shut at the start of the night. A door the Mafia forgets to close is still open at dawn. This is **never announced**; players must notice it
 - **Tap E** opens fast and loud. **Hold E** opens slowly and silently
-- **Footstep clues** (host option, off by default): anyone who ran at night leaves muddy footprints that everyone sees in the morning, and neighbors get a journal note about the running. Walking and crouching leave none
+- **Glowing trails** (host option, off by default; needs physical night walks): anyone who ran at night leaves a trail that only the Detective sees, that same night. Walking and crouching leave none. The village never sees footprints
 - **Journal (N):** Evidence, Votes, Players and Roles tabs. Each clue has a type, place, time, whether it is new, and whether it can still be found. You can share a clue with everyone
-- **R** in the morning inspects open doors, footprints (if footstep clues are on), disturbed beds, windows and lamps from that night. It never names anyone. Traces are gone at the next dusk
+- **R** in the morning inspects open doors, disturbed beds, windows and lamps from that night. It never names anyone. Traces are gone at the next dusk
 - **Windows and lamps** can be opened, closed and switched
 - Name tags are visible only from about 4 m at dusk and at night
 - Bots close the doors they use at night about 60% of the time
