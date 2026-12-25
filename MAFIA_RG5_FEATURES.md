@@ -1,4 +1,4 @@
-# MAFIA RG5: full feature list (v0.20.2)
+# MAFIA RG5: full feature list (v0.21.1)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
@@ -36,6 +36,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 | Civilian | Village | No ability |
 | Bodyguard | Village | Protects one other player. Expanded preset, 8+ players |
 | Jester | Solo | Wins alone by being voted out; loses if killed at night. Host option, off by default, replaces one Civilian at any player count |
+| Medium | Village | At dawn hears one whisper from the dead, picked at random and without a name. Dead Mafia members can lie. Cannot share it as proof. Host option, off by default, replaces one Civilian |
 
 - 1 Mafia below 9 players, 2 Mafia from 9 up, unless the host sets another number (1 to 5, always fewer than half of the players)
 - Roles are dealt at random every match
@@ -51,7 +52,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 - Winning the first finished dream of the night gives one vague, true clue in the morning, such as "someone crept past the well". It never tells a name, a house number or a time, and never shows your own steps. Later dreams that night are just for fun
 - They hear footsteps, running and doors depending on distance; rain, storm and wind make footsteps harder to hear
 - Waking up: eyelids flutter, you sit up, then stand. The Mafia also looks around the room
-- Being killed: you face the wall, hear steps, take the hit, and become a spectator
+- Being killed: you face the wall, hear steps, take the hit, and become a ghost at dawn
 - The body stays in bed until the next dusk
 - Emotes are disabled at night so they cannot reveal who is awake
 
@@ -100,7 +101,9 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 | V | First / third person | Esc | Menu |
 | F | Lantern | 1–4 | Quick gestures |
 
-Spectators fly with W A S D, Space (up), C (down) and Shift (faster).
+Ghosts and spectators fly with W A S D, Space (up), C (down) and Shift (faster).
+
+**Ghosts** (players who died in this match) see each other, and have their own text and voice chat, also at night. G opens the panel to bet on the Mafia (one bet a round, one point for each right one, shown with the results; dead Mafia members do not count, and there are no bets when roles stay secret) and to whisper to the Medium. The living see and hear none of it. People who joined late only watch and are not ghosts.
 
 ## 10. Menus
 **Title screen:** name (remembered), create game, join by code or invite link, how to play, settings.
@@ -118,6 +121,7 @@ Spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 - Number of Mafia: auto, or 1 to 5. The lobby warns when one night kill would already win the match
 - Role preset: classic / expanded (Bodyguard at 8+ players)
 - Jester on / off
+- Medium on / off
 - Mafia members: automatic or 1 to 5, always fewer than half of the players
 - Dead players see one pixelated, nameless figure during the Mafia turn. Its path outside is not the real one, so it never shows whose house it left
 - Seconds for: night turn, going home, walking to the table, discussion, voting
@@ -162,7 +166,6 @@ Spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 - Bots do not talk
 - In bot-only simulations the village wins only about 21% with 9 players and 2 Mafia (see `AUDIT_REPORT.md`)
 - No replay viewer; the match log for one exists
-- No text chat
 - It runs on the host's PC: same Wi-Fi, or a tunnel for the internet (see `README.md`)
 - No accounts, levels or statistics across matches
 - No phone or controller support
