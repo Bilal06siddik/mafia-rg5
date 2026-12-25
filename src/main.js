@@ -3,7 +3,7 @@ import { io } from 'socket.io-client';
 import { server } from './desktop.js';
 import { loadHouseKit, buildHouseVisual, DOOR as HOUSE_DOOR } from './house.js';
 import { place, createPropBatch } from './props.js';
-import { initFx, blinkAwake, closeEyes, openEyes, narrate, setVoice, voiceEnabled, deathCinematic, clearDeath, clearNarration, hitSound } from './fx.js';
+import { initFx, blinkAwake, closeEyes, openEyes, narrate, setVoice, voiceEnabled, deathCinematic, clearDeath, clearNarration } from './fx.js';
 import { playSong, SONG_NAMES } from './music.js';
 import { createPost } from './post.js';
 import { createGround, createGrass, createSky, createRain, createHalos, blowWind, duskAmount } from './scenery.js';
@@ -15,7 +15,8 @@ import './style.css';
 import { createMaterials, scaleBoxUV } from './art.js';
 import { createCharacter, wrapAngle, damp } from './avatar.js';
 import { HOUSE, WALL, BED, FURNITURE, TABLE_R, SEAT_R, SEAT_COUNT, wellSpot, houseAt } from '../shared/world.js';
-import { out as bus, sided, updateAmbience, thunder } from './audio.js';
+import { updateAmbience, thunder } from './ambience.js';
+import * as sfx from './sounds.js';
 import * as ui from './ui.js';
 import * as voice from './voice.js';
 import { initDreams, offerDream, forgetDreams, dreamKey, dreamFrame, dreamNow } from './dreams.js';
@@ -301,18 +302,15 @@ const lantern=new THREE.SpotLight(0xffe1ad,38,19,Math.PI/6,.38,1.25);lantern.pos
 const lanternGlow=new THREE.PointLight(0xffdca2,3.2,4);lanternGlow.position.set(0,1.5,.4);player.add(lanternGlow);
 player.position.set(0,0,9);player.rotation.y=Math.PI;
 let yaw=0,pitch=0,mouseSensitivity=(()=>{try{return Number(localStorage.getItem('rg5.sens'))||.0022;}catch{return .0022;}})();
-function ensureAudio(){if(!audioEnabled)return null;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;if(!audioContext)audioContext=new AC();if(audioContext.state==='suspended')audioContext.resume();return audioContext;}catch{return null;}}
+function ensureAudio(){if(!audioEnabled)return null;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;if(!audioContext)audioContext=new AC();sfx.loadSounds(audioContext);if(audioContext.state==='suspended')audioContext.resume();return audioContext;}catch{return null;}}
 function surfaceAt(x,z){if(Math.hypot(x,z)<7)return 'STONE';for(const h of houseInfos){if(Math.hypot(x-h.x,z-h.z)<4.2)return 'WOOD';const a=h.angle-Math.PI,along=x*Math.sin(a)+z*Math.cos(a),lat=Math.abs(x*Math.cos(a)-z*Math.sin(a));if(lat<1.2&&along>6.5&&along<21)return 'GRAVEL';}return 'GRASS';}
 function soundOccluded(from,to){const delta=to.clone().sub(from),distance=delta.length();if(distance<.1)return false;const ray=new THREE.Ray(from.clone(),delta.normalize()),hit=new THREE.Vector3();for(const collider of colliders){const point=intersectCollider(ray,collider,hit);if(point&&point.distanceTo(from)<distance-.7)return true;}return false;}
 // Sight at night: same room, or no wall, closed door or tree in between. Beds and other low furniture never hide anyone.
 function canSeeAtNight(at){const from=player.position,d=from.distanceTo(at);if(d>16)return false;const mine=houseAt(currentHouseCount,from.x,from.z);if(mine&&mine===houseAt(currentHouseCount,at.x,at.z))return true;
  const ray=new THREE.Ray(new THREE.Vector3(from.x,1,from.z),new THREE.Vector3(at.x-from.x,0,at.z-from.z).normalize()),hit=new THREE.Vector3();
  for(const c of colliders){if((c.height??3)<1.9)continue;const p=intersectCollider(ray,c,hit);if(p&&Math.hypot(p.x-from.x,p.z-from.z)<d-.3)return false;}return true;}
-function playFootstep(distance=0,sprinting=false,isCrouched=false,surface='GRASS',occluded=false,pan=0){const ac=ensureAudio();if(!ac||!audioEnabled)return;const now=ac.currentTime,gain=ac.createGain(),osc=ac.createOscillator(),filter=ac.createBiquadFilter();osc.type='triangle';const base=surface==='STONE'?112:surface==='WOOD'?82:surface==='GRAVEL'?96:58;osc.frequency.setValueAtTime(base*(sprinting?1.2:1),now);osc.frequency.exponentialRampToValueAtTime(34,now+.09);filter.type='lowpass';filter.frequency.value=260;gain.gain.setValueAtTime(Math.max(.002,(isCrouched?.018:sprinting?.09:.055)/(1+distance*.22)*(occluded?.28:1)),now);gain.gain.exponentialRampToValueAtTime(.001,now+.11);osc.connect(filter);filter.connect(gain);gain.connect(sided(ac,pan));osc.start(now);osc.stop(now+.12);}
-function playDoorSound(vol=1,slow=false,pan=0){const ac=ensureAudio();if(!ac)return;const to=sided(ac,pan),now=ac.currentTime,len=slow?1.1:.42;
- const o=ac.createOscillator(),lfo=ac.createOscillator(),lg=ac.createGain(),bp=ac.createBiquadFilter(),g=ac.createGain();o.type='sawtooth';o.frequency.setValueAtTime(slow?150:210,now);o.frequency.linearRampToValueAtTime(slow?205:330,now+len*.6);o.frequency.linearRampToValueAtTime(slow?170:240,now+len);lfo.frequency.value=slow?17:31;lg.gain.value=38;lfo.connect(lg).connect(o.frequency);bp.type='bandpass';bp.frequency.value=950;bp.Q.value=3.5;
- g.gain.setValueAtTime(.0001,now);g.gain.linearRampToValueAtTime(.075*vol,now+.05);g.gain.exponentialRampToValueAtTime(.0001,now+len);o.connect(bp).connect(g).connect(to);o.start(now);lfo.start(now);o.stop(now+len+.05);lfo.stop(now+len+.05);
- if(!slow){const t=ac.createOscillator(),tg=ac.createGain();t.frequency.setValueAtTime(130,now+.02);t.frequency.exponentialRampToValueAtTime(46,now+.16);tg.gain.setValueAtTime(.22*vol,now+.02);tg.gain.exponentialRampToValueAtTime(.0001,now+.22);t.connect(tg).connect(to);t.start(now+.02);t.stop(now+.25);}}
+// Which side something is on, for whoever looks through the camera: -1 is left, 1 is right.
+function sideOf(p){const dx=p.x-player.position.x,dz=p.z-player.position.z;return .8*(dx*Math.cos(yaw)-dz*Math.sin(yaw))/Math.max(1.5,Math.hypot(dx,dz));}
 const nightVals={fog:new THREE.Color(0x26343a),hemi:1.35,amb:.38,moon:1.5,flash:0,dark:false};
 const DAY={top:new THREE.Color(0x3f7cc4),bottom:new THREE.Color(0xc3dcea),fog:new THREE.Color(0xb4cbd6),sun:new THREE.Color(0xffe9c4),sky:new THREE.Color(0xc4dcff),earth:new THREE.Color(0x77704a)};
 const NIGHT={top:new THREE.Color(0x0a1526),bottom:new THREE.Color(0x2e4258),moon:new THREE.Color(0xb4ccf2),sky:new THREE.Color(0xb6cbe6),earth:new THREE.Color(0x4a5550)},DUSK={light:new THREE.Color(0xffa468),fog:new THREE.Color(0x8a7168)};
@@ -336,7 +334,7 @@ function updateDayNight(dt){
 }
 const skyTop=new THREE.Color(),skyLow=new THREE.Color();
 function setWeather(weather){const nextWeather=weather||'CLEAR';if(nextWeather===currentWeather)return;currentWeather=nextWeather;nightVals.flash=0;stormFlashTimer=0;const dark=['BLACKOUT','STORM'].includes(currentWeather);scene.fog.density=currentWeather==='FOG'?.012:currentWeather==='RAIN'?.008:.006;nightVals.fog.set(currentWeather==='FOG'?0x55605f:0x26343a);nightVals.hemi=dark?.8:1.35;nightVals.amb=currentWeather==='BLACKOUT'?.22:dark?.36:.42;nightVals.moon=currentWeather==='BLACKOUT'?.35:dark?.85:1.5;nightVals.dark=dark;for(const s of lampSources){const lampObj=s.house?houseLamps.find(l=>l.light===s):null;s.intensity=currentWeather==='BLACKOUT'||(lampObj&&!lampObj.open)?0:s.userData.baseIntensity;}updateLightPool(true);}
-function updateWeather(dt){if(currentWeather==='STORM'){stormFlashTimer+=dt;if(stormFlashTimer>12){thunder(audioEnabled?audioContext:null);nightVals.flash=ui.comfort.reduce?.4:4;stormFlashTimer=-.25;}else if(stormFlashTimer>0)nightVals.flash=0;}rain.update(dt,currentWeather,camera.position,houseAt(currentHouseCount,camera.position.x,camera.position.z)>0);if(!ui.comfort.reduce)blowWind(dt);}
+function updateWeather(dt){if(currentWeather==='STORM'){stormFlashTimer+=dt;if(stormFlashTimer>12){thunder(audioEnabled?audioContext:null,{asleep:isSleeping,inside:Boolean(houseAt(currentHouseCount,player.position.x,player.position.z))});nightVals.flash=ui.comfort.reduce?.4:4;stormFlashTimer=-.25;}else if(stormFlashTimer>0)nightVals.flash=0;}rain.update(dt,currentWeather,camera.position,houseAt(currentHouseCount,camera.position.x,camera.position.z)>0);if(!ui.comfort.reduce)blowWind(dt);}
 function addEvidence(record){if(record)ui.addEvidence(record);}
 const SEAT_SIGNS={WAVE:'👋',POINT:'👉',RAISE_HAND:'✋',SHRUG:'🤷'};
 function showGesture(playerId,gesture){const remote=remotePlayers.get(playerId);if(remote){if(remote.mode==='sit'&&SEAT_SIGNS[gesture]){const base=remote.root.userData.playerName;remote.character.setName(`${SEAT_SIGNS[gesture]} ${base}`);clearTimeout(remote.signTimer);remote.signTimer=setTimeout(()=>remote.character.setName(remote.root.userData.playerName),3000);}remote.gesture=gesture;remote.gestureUntil=performance.now()+(SONG_NAMES.includes(gesture)?6200:1900);}}
@@ -404,7 +402,7 @@ function setShutters(w,open){if(w.shOpen)w.shOpen.visible=open;if(w.shClosed)w.s
 function setDoorOpen(d,open,quiet=false){d.open=open;d.speed=quiet?1.9:9;d.target=open?1.7:0;if(d.closedCollider)d.closedCollider.enabled=!open;if(d.openCollider)d.openCollider.enabled=open;d.label=`${open?'Close':'Open'} House ${String(d.house).padStart(2,'0')}`;}
 function sitDown(t){
  if(isSeatOccupied(t.seatIndex)){showToast('That seat is taken.');return;}
- preSitPos=player.position.clone();seatedIndex=t.seatIndex;poseMode='sit';seated=true;
+ sfx.cloth(ensureAudio(),.25);preSitPos=player.position.clone();seatedIndex=t.seatIndex;poseMode='sit';seated=true;
  const faceYaw=t.chair.rotation.y;tween=makeTween(player,seatWorld(t.seatIndex),faceYaw,1.05);yaw=faceYaw-Math.PI;pitch=0;
  if(activeRoom)socket.emit('playerSeat',{sitting:true,seatIndex:t.seatIndex},res=>{if(res&&res.ok===false){showToast(res.message||'You cannot sit there.');poseMode='stand';seated=false;seatedIndex=null;tween=makeTween(player,preSitPos||player.position,player.rotation.y,.7);}});
  showToast('You take your seat at the table. Press E to stand.');
@@ -421,7 +419,7 @@ function wakeUp(){
 }
 // Tap E = fast and loud. Hold E = slow and silent.
 let doorHold=null;const HOLD_MS=520;
-function toggleDoor(t,quiet){t.localToggleAt=performance.now();reachUntil=performance.now()+650;setDoorOpen(t,!t.open,quiet);playDoorSound(quiet?.12:1.5,quiet);if(activeRoom)socket.emit('doorState',{house:t.house,open:t.open,quiet});}
+function toggleDoor(t,quiet){t.localToggleAt=performance.now();reachUntil=performance.now()+650;setDoorOpen(t,!t.open,quiet);sfx.door(ensureAudio(),{open:t.open,quiet});if(activeRoom)socket.emit('doorState',{house:t.house,open:t.open,quiet});}
 function pressInteract(){if(!tween&&!cine&&isLocalAlive()&&poseMode==='stand'&&currentTarget?.kind==='door'){doorHold={t:currentTarget,at:performance.now()};return;}interact();}
 function releaseInteract(){if(!doorHold)return;const h=doorHold;doorHold=null;if(currentTarget===h.t)toggleDoor(h.t,false);}
 function updateDoorHold(){const key=document.querySelector('#interactKey');if(!doorHold){key.style.setProperty('--hold',0);return;}if(currentTarget!==doorHold.t){doorHold=null;return;}const k=Math.min(1,(performance.now()-doorHold.at)/HOLD_MS);key.style.setProperty('--hold',k<.2?0:k);if(k>=1){const t=doorHold.t;doorHold=null;toggleDoor(t,true);}}
@@ -432,11 +430,11 @@ function interact(){
  if(!currentTarget||cine)return;
  reachUntil=performance.now()+650;
  const t=currentTarget;
- if(t.kind==='noticeboard'){showToast(gameNotice.textContent||'Nothing has been posted yet.',5200);}
- else if(t.kind==='kill'||t.kind==='protect'){if(t.kind==='kill')hitSound(ensureAudio());submitNightAction(t.id);}
+ if(t.kind==='noticeboard'){sfx.page(ensureAudio());showToast(gameNotice.textContent||'Nothing has been posted yet.',5200);}
+ else if(t.kind==='kill'||t.kind==='protect'){if(t.kind==='kill')sfx.hit(ensureAudio());submitNightAction(t.id);}
  else if(t.kind==='door')toggleDoor(t,false);
- else if(t.kind==='window'){t.open=!t.open;setShutters(t,t.open);if(activeRoom)socket.emit('worldInteraction',{kind:'WINDOW',house:t.house,side:t.side,open:t.open});playDoorSound();}
- else if(t.kind==='lamp'){t.open=!t.open;t.light.intensity=t.open&&currentWeather!=='BLACKOUT'?t.light.userData.baseIntensity:0;updateLightPool(true);if(activeRoom)socket.emit('worldInteraction',{kind:'LAMP',house:t.house,open:t.open});}
+ else if(t.kind==='window'){t.open=!t.open;setShutters(t,t.open);if(activeRoom)socket.emit('worldInteraction',{kind:'WINDOW',house:t.house,side:t.side,open:t.open});sfx.shutters(ensureAudio(),{open:t.open});}
+ else if(t.kind==='lamp'){t.open=!t.open;sfx.lamp(ensureAudio());t.light.intensity=t.open&&currentWeather!=='BLACKOUT'?t.light.userData.baseIntensity:0;updateLightPool(true);if(activeRoom)socket.emit('worldInteraction',{kind:'LAMP',house:t.house,open:t.open});}
  else if(t.kind==='bed'){if(!activeRoom){showToast('Join a room before using the bed.');return;}socket.emit('sleepAtHome');}
  else if(t.kind==='chair')sitDown(t);
 }
@@ -530,7 +528,7 @@ function move(dt){
  const step=playerVelocity.clone().multiplyScalar(dt);
  const nx=player.position.clone();nx.x+=step.x;if(!blocked(nx))player.position.x=nx.x;else playerVelocity.x=0;
  const nz=player.position.clone();nz.z+=step.z;if(!blocked(nz))player.position.z=nz.z;else playerVelocity.z=0;
- const movingNow=playerVelocity.lengthSq()>.045;if(movingNow&&nowSafeStep()){lastLocalStep=performance.now();playFootstep(0,sprint,crouched,surfaceAt(player.position.x,player.position.z));}
+ const movingNow=playerVelocity.lengthSq()>.045;if(movingNow&&nowSafeStep()){lastLocalStep=performance.now();sfx.footstep(ensureAudio(),{sprinting:sprint,crouched,surface:surfaceAt(player.position.x,player.position.z)});}
  // Body faces the direction of travel in third person, and the camera heading in first person.
  if(movingNow){const desiredYaw=firstPerson?yaw+Math.PI:Math.atan2(playerVelocity.x,playerVelocity.z);const turn=1-Math.exp(-dt*(sprint?9:12));player.rotation.y+=wrapAngle(desiredYaw-player.rotation.y)*turn;}
  else if(firstPerson){player.rotation.y+=wrapAngle(yaw+Math.PI-player.rotation.y)*(1-Math.exp(-dt*10));}
@@ -597,6 +595,7 @@ const deadBadge=document.querySelector('#deadBadge'),deadHint=document.querySele
 const ROLE_SAY={MAFIA:'Mafia',DOCTOR:'Doctor',DETECTIVE:'Detective',BODYGUARD:'Bodyguard'};
 function narratePhase(st){
  const {phase:pp}=narrState,ph=st.phase;if(pp===ph)return;narrState={phase:ph,turn:null};
+ const ac=started?ensureAudio():null;if(ph==='RETURN_HOME')sfx.dusk(ac);else if(ph==='MORNING')sfx.dawn(ac);else if(ph==='VOTING')sfx.voteOpens(ac);else if(ph==='ROLE_CONFIRMATION')sfx.page(ac);
  if(ph==='RETURN_HOME')narrate('Everyone, go to sleep.');
  if(ph==='MORNING')narrate('Everyone, wake up.');
 }
@@ -620,7 +619,7 @@ function updateDances(){
 }
 function updateHud(){
  const st=latestGameState;
- if(st?.deadline&&!['LOBBY','RESULTS'].includes(st.phase)){const left=Math.max(0,Math.ceil((st.deadline-Date.now()-clockSkew)/1000)),txt=`${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`;if(pbTimer.textContent!==txt)pbTimer.textContent=txt;pbTimer.classList.remove('hidden');pbTimer.classList.toggle('urgent',left<=10);gamePanel.classList.toggle('hurry',left<=10&&gameTargetList.children.length>0);}else{pbTimer.classList.add('hidden');gamePanel.classList.remove('hurry');}
+ if(st?.deadline&&!['LOBBY','RESULTS'].includes(st.phase)){const left=Math.max(0,Math.ceil((st.deadline-Date.now()-clockSkew)/1000)),txt=`${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`;if(pbTimer.textContent!==txt){pbTimer.textContent=txt;if(st.phase==='VOTING'&&left>0&&left<=5&&!actionWasSubmitted&&isLocalAlive())sfx.tick(ensureAudio());}pbTimer.classList.remove('hidden');pbTimer.classList.toggle('urgent',left<=10);gamePanel.classList.toggle('hurry',left<=10&&gameTargetList.children.length>0);}else{pbTimer.classList.add('hidden');gamePanel.classList.remove('hurry');}
  const toTable=st?.phase==='MORNING'&&poseMode==='stand'&&Math.hypot(player.position.x,player.position.z)>6.5;
  const show=started&&!cine&&!isSleeping&&isLocalAlive()&&(toTable||(homeHouse&&bedUsable()&&bedDistance(homeHouse)>7.5));
  updateHuntLabels();const hunt=updatePrey(),mark=show||(hunt&&hunt.d>5&&!cine);homeMarker.classList.toggle('hidden',!mark);updateHouseLabels(!mark||toTable?null:hunt?hunt.house:homeHouse);
@@ -670,7 +669,7 @@ function animate(){requestAnimationFrame(animate);keepPace(performance.now());co
   const nightHidden=latestGameState?.phase==='NIGHT_ACTIONS'&&isLocalAlive()&&!canSeeAtNight(r.root.position);
   r.root.visible=r.positionKnown&&(!r.eliminated||!r.gone)&&!nightHidden;
   {const d=camera.position.distanceTo(r.root.position),night=['NIGHT_ACTIONS','RETURN_HOME'].includes(latestGameState?.phase);r.character.label.visible=d>1.6&&d<(night?4.5:22)&&r.mode!=='sleep';}
-  if(isMoving&&performance.now()-(r.lastStepAt||0)>(r.speed>5?360:560)){r.lastStepAt=performance.now();playFootstep(player.position.distanceTo(r.root.position),r.speed>5,r.crouched,surfaceAt(r.root.position.x,r.root.position.z),soundOccluded(player.position,r.root.position));}
+  if(isMoving&&performance.now()-(r.lastStepAt||0)>(r.speed>5?360:560)){r.lastStepAt=performance.now();sfx.footstep(ensureAudio(),{distance:player.position.distanceTo(r.root.position),sprinting:r.speed>5,crouched:r.crouched,surface:surfaceAt(r.root.position.x,r.root.position.z),occluded:soundOccluded(player.position,r.root.position),pan:sideOf(r.root.position)});}
  }
  updateShadow(dt);
  {const dead=started&&Boolean(myRole)&&!isLocalAlive()&&!cine&&!['LOBBY','RESULTS'].includes(latestGameState?.phase||'LOBBY');deadBadge.classList.toggle('hidden',!dead);document.body.classList.toggle('is-dead',dead);if(dead){const t=shadowOn()?'Someone is hunting. You cannot tell who.':'You are only watching. Do not help the living.';if(deadHint.textContent!==t)deadHint.textContent=t;}}
@@ -801,11 +800,11 @@ function preyHouse(){if(!prey||!isHunting())return null;const t=mafiaTargetHomes
 function updatePrey(){const t=preyHouse();if(!t){preyGlow.visible=false;if(latestGameState?.phase!=='NIGHT_ACTIONS')prey=null;return null;}
  const h=houseInfo(t.house),d=Math.hypot(h.x-player.position.x,h.z-player.position.z);preyGlow.position.set(h.x,0,h.z);preyGlow.visible=d>4.6;preyGlow.children[0].material.opacity=.26+Math.sin(performance.now()/420)*.07;return {h,d,name:t.name,house:t.house};}
 function submitNightAction(targetId){socket.emit('submitNightAction',{targetId});actionWasSubmitted=true;renderGameState(latestGameState);requestMouseLock();}
-function submitVote(targetId){socket.emit('submitVote',{targetId});actionWasSubmitted=true;renderGameState(latestGameState);requestMouseLock();}
+function submitVote(targetId){sfx.voteCast(ensureAudio());socket.emit('submitVote',{targetId});actionWasSubmitted=true;renderGameState(latestGameState);requestMouseLock();}
 function setLocalSleeping(on){
  if(on&&!isSleeping){previousCameraMode=firstPerson;firstPerson=true;yaw=houseYaw(homeHouse||1)-Math.PI;pitch=.25;crouched=false;for(const k in keys)keys[k]=false;}
  if(!on&&isSleeping)firstPerson=previousCameraMode;
- if(on&&!isSleeping){cine=null;closeEyes(1500);clearDetectiveTrails();}
+ if(on&&!isSleeping){cine=null;closeEyes(1500);sfx.cloth(ensureAudio());clearDetectiveTrails();}
  isSleeping=on;
 }
 let cine=null; // while set, a cinematic owns the camera and input is locked
@@ -828,7 +827,7 @@ async function killedCinematic(){
  const me=cine={kind:'death'};document.body.classList.add('cine');firstPerson=true;poseMode='sleep';
  const h=homeHouse||1,o=houseWorld(h,BED.x,BED.z),w=houseWorld(h,BED.x-2,BED.z+.3);yaw=Math.atan2(-(w.x-o.x),-(w.z-o.z));pitch=.02; // facing the wall
  speechSynthesis?.cancel?.();
- await deathCinematic({ac:ensureAudio(),step:d=>playFootstep(d,false,false,'WOOD',false),roll:on=>document.body.classList.toggle('death-roll',on)});
+ await deathCinematic({ac:ensureAudio(),step:d=>sfx.footstep(ensureAudio(),{distance:d,surface:'WOOD'}),roll:on=>document.body.classList.toggle('death-roll',on)});
  if(cine!==me)return;cine=null;isSleeping=false;deathAt??=performance.now()-3000;endCine();
  showToast('You are watching now. Fly with W A S D, Space and C.',5000);
 }
@@ -905,7 +904,7 @@ socket.on('playerMoved',data=>{const r=remotePlayers.get(data.id);if(!r||!data.p
  const tx=data.position.x,tz=data.position.z;
  if(r.mode==='sleep'){r.mode='stand';r.tween=makeTween(r.root,new THREE.Vector3(tx,0,tz),r.root.rotation.y,.9);}
  r.targetPosition.set(tx,0,tz);r.lookYaw=(data.yaw||0)+Math.PI;r.targetYaw=Number.isFinite(data.facing)?data.facing:r.lookYaw;r.moving=Boolean(data.moving);r.crouched=Boolean(data.crouched);r.sprinting=Boolean(data.sprinting);});
-socket.on('doorState',data=>{const door=doors.find(d=>d.house===data.house);if(!door)return;const dd=player.position.distanceTo(door.position);if(!isSleeping&&dd<(data.quiet?3:16)&&['NIGHT_ACTIONS','LOBBY','MORNING','DISCUSSION','RETURN_HOME','ROUND_COMPLETE'].includes(latestGameState?.phase||'LOBBY'))playDoorSound((data.quiet?.12:1.3)*(1-dd/20),data.quiet);setDoorOpen(door,Boolean(data.open),Boolean(data.quiet));door.localToggleAt=0;});
+socket.on('doorState',data=>{const door=doors.find(d=>d.house===data.house);if(!door)return;const dd=player.position.distanceTo(door.position);if(!isSleeping&&dd<(data.quiet?3:16)&&['NIGHT_ACTIONS','LOBBY','MORNING','DISCUSSION','RETURN_HOME','ROUND_COMPLETE'].includes(latestGameState?.phase||'LOBBY'))sfx.door(ensureAudio(),{open:Boolean(data.open),quiet:Boolean(data.quiet),gain:.9*(1-dd/20),pan:sideOf(door.position)});setDoorOpen(door,Boolean(data.open),Boolean(data.quiet));door.localToggleAt=0;});
 socket.on('worldObjectState',data=>{if(data.kind==='WINDOW'){const w=windowObjects.find(x=>x.house===data.house&&x.side===data.side);if(w){w.open=data.open;setShutters(w,data.open);}}else if(data.kind==='LAMP'){const l=houseLamps.find(x=>x.house===data.house);if(l){l.open=data.open;l.light.intensity=data.open&&currentWeather!=='BLACKOUT'?l.light.userData.baseIntensity:0;updateLightPool(true);}}});
 socket.on('playerReconnected',data=>showToast(`${data.name} reconnected.`));
 socket.on('playerSleep',data=>{
@@ -957,7 +956,7 @@ socket.on('nightView',v=>{for(const p of v?.players||[])if(p.id!==selfId)addRemo
 socket.on('outOfSight',d=>{const r=remotePlayers.get(d?.id);if(r)r.positionKnown=false;});
 socket.on('mafiaPick',d=>showToast(`${d.from} chose ${d.targetName}.`,6000));
 socket.on('history',h=>ui.setHistory(h));
-socket.on('chatMessage',m=>ui.addChatMessage(m));
+socket.on('chatMessage',m=>{if(m?.fromId!==selfId)sfx.chatPing(ensureAudio());ui.addChatMessage(m);});
 socket.on('chatHistory',h=>ui.setChatHistory(h));
 socket.on('journalExpired',()=>ui.expireEvidence());
 socket.on('actionRejected',data=>{actionWasSubmitted=Boolean(data?.submitted);if(latestGameState)renderGameState(latestGameState);showToast(data?.message||'Action rejected.');});
@@ -965,8 +964,8 @@ socket.on('privateHome',data=>{homeHouse=data.house;myBedPosition=data.bed;refre
 let heardText='',heardUntil=0;
 socket.on('nightSound',d=>{
  const near=Math.max(0,1-(d.distance||8)/36),pan={left:-.85,right:.85}[d.side]||0,from={left:' To your left.',right:' To your right.',behind:' Behind you.',ahead:' Beyond the wall in front of you.'}[d.side]||'';
- if(d.kind==='DOOR'){playDoorSound(.4+near,false,pan);heardText=near>.8?'A door creaks open… very close.':'A door creaks somewhere outside.';}
- else{playFootstep((d.distance||6)*.35,d.kind==='RUN',false,'GRAVEL',d.distance>8,pan);heardText=d.kind==='RUN'?'Someone is running outside!':near>.84?'Footsteps… very close.':'You hear footsteps outside.';}
+ if(d.kind==='DOOR'){sfx.doorFromBed(ensureAudio(),{distance:d.distance||10,pan});heardText=near>.8?'A door creaks open… very close.':'A door creaks somewhere outside.';}
+ else{sfx.stepFromBed(ensureAudio(),{distance:d.distance||10,running:d.kind==='RUN',pan});heardText=d.kind==='RUN'?'Someone is running outside!':near>.84?'Footsteps… very close.':'You hear footsteps outside.';}
  heardText+=from;heardUntil=performance.now()+3500;});
 initDreams(socket,ensureAudio);socket.on('dream',offerDream);
 socket.on('privateEvidence',d=>{addEvidence(d);if(d?.source==='dream'&&latestGameState?.phase==='MORNING'&&Date.now()-d.at<5000)setTimeout(()=>showToast(`${d.clue} It is in your journal (N).`,6500),2600);});
@@ -988,8 +987,8 @@ socket.on('morningResult',data=>{const line=data.nobodyDied?'Nobody died last ni
 // Results must be readable even with subtitles switched off.
 function announce(text,options){narrate(text,options);if(ui.comfort.subs==='off')showToast(text,6000);}
 let matchDecided=false;
-socket.on('voteResult',data=>{lastVote=data;matchDecided=Boolean(data.final);gameNotice.textContent=data.eliminated?`${data.eliminated.name} was voted out.`:'Nobody was voted out.';updateDeathBoard(data.eliminated?'VOTED OUT':'NO ELIMINATION',data.eliminated?`${data.eliminated.name} was eliminated by the village vote.`:'The vote ended in a tie or was skipped.');announce(data.eliminated?`${data.eliminated.name} was voted out.`:'Nobody was voted out.',{speak:false});});
-socket.on('matchResults',data=>{gameNotice.textContent='';ui.toggleJournal(false);ui.showResults(data,{selfId,isHost:isRoomHost});updateDeathBoard('MATCH COMPLETE',`${data.winner} wins. ${data.roleReveal?'Roles revealed in the match report.':'Role reveal was disabled by the host.'}`);narrate(data.winner==='MAFIA'?'The Mafia wins.':data.winner==='JESTER'?'The Jester fooled you all.':'The village wins.',{speak:false});});
+socket.on('voteResult',data=>{sfx.voteEnds(ensureAudio(),Boolean(data.eliminated));lastVote=data;matchDecided=Boolean(data.final);gameNotice.textContent=data.eliminated?`${data.eliminated.name} was voted out.`:'Nobody was voted out.';updateDeathBoard(data.eliminated?'VOTED OUT':'NO ELIMINATION',data.eliminated?`${data.eliminated.name} was eliminated by the village vote.`:'The vote ended in a tie or was skipped.');announce(data.eliminated?`${data.eliminated.name} was voted out.`:'Nobody was voted out.',{speak:false});});
+socket.on('matchResults',data=>{sfx.matchEnds(ensureAudio(),data.winner);gameNotice.textContent='';ui.toggleJournal(false);ui.showResults(data,{selfId,isHost:isRoomHost});updateDeathBoard('MATCH COMPLETE',`${data.winner} wins. ${data.roleReveal?'Roles revealed in the match report.':'Role reveal was disabled by the host.'}`);narrate(data.winner==='MAFIA'?'The Mafia wins.':data.winner==='JESTER'?'The Jester fooled you all.':'The village wins.',{speak:false});});
 document.querySelector('#fillBotsBtn').addEventListener('click',()=>{const n=(activeRoom?.minPlayers||6)-(activeRoom?.players?.filter(p=>p.connected!==false).length||0);for(let i=0;i<n;i++)socket.emit('addBot');});document.querySelector('#addBotBtn').addEventListener('click',()=>socket.emit('addBot'));document.querySelector('#hostSkipBtn').addEventListener('click',()=>socket.emit('hostSkip'));document.querySelector('#removeBotBtn').addEventListener('click',()=>socket.emit('removeBot'));
 startMatchBtn.addEventListener('click',()=>{socket.emit('startMatch');showToast('Starting the match…');});
 startMatchWorldBtn.addEventListener('click',()=>{socket.emit('startMatch');showToast('Starting the match…');});
@@ -1006,7 +1005,7 @@ function copyText(text,label){const done=()=>showToast(`${label} copied`),byHand
 document.querySelector('#copyCodeBtn').addEventListener('click',()=>{if(activeRoom)copyText(activeRoom.code,'Room code');});
 document.querySelector('#copyLinkBtn').addEventListener('click',()=>{if(activeRoom)copyText(`${server.link}?room=${activeRoom.code}`,'Invite link');});
 document.querySelector('#copyLinkBtn').classList.toggle('hidden',!server.link);
-function toggleJournal(){const on=ui.toggleJournal();if(on){if(document.pointerLockElement)document.exitPointerLock();}else if(!paused)requestMouseLock();}
+function toggleJournal(){const on=ui.toggleJournal();sfx.page(ensureAudio());if(on){if(document.pointerLockElement)document.exitPointerLock();}else if(!paused)requestMouseLock();}
 function toggleChat(){const on=ui.toggleChat();if(on){if(document.pointerLockElement)document.exitPointerLock();}else if(started&&!paused)requestMouseLock();}
 document.querySelector('#lobbyChatBtn')?.addEventListener('click',()=>toggleChat());
 voice.initVoice({send:(event,data)=>socket.emit(event,data),toast:showToast,online:()=>socket.connected},socket);
@@ -1041,7 +1040,9 @@ document.querySelector('#graphicsQuality').addEventListener('change',e=>{const q
 document.querySelector('#sensitivity').value=String(mouseSensitivity*1000);document.querySelector('#sensitivity').addEventListener('input',e=>{mouseSensitivity=Number(e.target.value)/1000;try{localStorage.setItem('rg5.sens',String(mouseSensitivity));}catch{}});
 document.querySelector('#shadowsToggle').addEventListener('change',e=>{renderer.shadowMap.enabled=e.target.checked&&document.querySelector('#graphicsQuality').value!=='low';});
 document.querySelector('#soundBtn').addEventListener('click',()=>{audioEnabled=!audioEnabled;voice.setSound(audioEnabled);if(audioEnabled)ensureAudio();else audioContext?.suspend?.();document.querySelector('#soundBtn').textContent=audioEnabled?'🔊':'🔇';showToast(`Sound ${audioEnabled?'on':'off'}`);});
-renderer.domElement.addEventListener('pointerdown',()=>ensureAudio(),{passive:true});
+sfx.fetchSounds();document.addEventListener('pointerdown',()=>ensureAudio(),{passive:true,capture:true});
+// Buttons click, except at night: people in the same room would hear who is awake.
+document.addEventListener('click',e=>{if(e.target.closest?.('button')&&latestGameState?.phase!=='NIGHT_ACTIONS')sfx.click(ensureAudio());});
 window.addEventListener('beforeunload',()=>{ /* disconnect grace period preserves the room for a quick reconnect */ });
 
 // Start screen camera composition
