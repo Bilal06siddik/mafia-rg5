@@ -520,7 +520,6 @@ function blocked(next,from=player.position){
  }
  return Math.abs(next.x)>43||Math.abs(next.z)>43;
 }
-function nowSafeStep(){const interval=(keys.ShiftLeft||keys.ShiftRight)?360:crouched?900:560;if(performance.now()-lastLocalStep<interval)return false;return true;}
 const staminaFill=document.querySelector('#staminaFill');
 function move(dt){
  if(tween){if(stepTween(player,tween,dt))tween=null;playerVelocity.set(0,0,0);localSpeed=0;return;}
@@ -541,7 +540,7 @@ function move(dt){
  const step=playerVelocity.clone().multiplyScalar(dt);
  const nx=player.position.clone();nx.x+=step.x;if(!blocked(nx))player.position.x=nx.x;else playerVelocity.x=0;
  const nz=player.position.clone();nz.z+=step.z;if(!blocked(nz))player.position.z=nz.z;else playerVelocity.z=0;
- const movingNow=playerVelocity.lengthSq()>.045;if(movingNow&&nowSafeStep()){lastLocalStep=performance.now();sfx.footstep(ensureAudio(),{sprinting:sprint,crouched,surface:surfaceAt(player.position.x,player.position.z)});}
+ const movingNow=playerVelocity.lengthSq()>.045;
  // Body faces the direction of travel in third person, and the camera heading in first person.
  if(movingNow){const desiredYaw=firstPerson?yaw+Math.PI:Math.atan2(playerVelocity.x,playerVelocity.z);const turn=1-Math.exp(-dt*(sprint?9:12));player.rotation.y+=wrapAngle(desiredYaw-player.rotation.y)*turn;}
  else if(firstPerson){player.rotation.y+=wrapAngle(yaw+Math.PI-player.rotation.y)*(1-Math.exp(-dt*10));}
@@ -666,6 +665,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  const nowMs=performance.now();
  // Pressed against a wall the camera sits at the head, so the body is hidden there.
  localCharacter.head.visible=(!firstPerson&&(camSafe>1.7||poseMode!=='stand'))||(deathAt!==null&&!cine);localCharacter.label.visible=false;localCharacter.update(dt,{speed:localSpeed,crouched,mode:poseMode,lookYaw:poseMode==='stand'?wrapAngle(yaw+Math.PI-player.rotation.y):0,gesture:gestureActive?localGesture:null,reach:nowMs<reachUntil?1:0});
+ if(localCharacter.footfalls!==lastLocalStep){lastLocalStep=localCharacter.footfalls;if(localSpeed>.6)sfx.footstep(ensureAudio(),{sprinting:localSpeed>4.8,crouched,surface:surfaceAt(player.position.x,player.position.z)});} // heard when the foot lands
  if(deathAt!==null&&nowMs-deathAt>3200&&poseMode!=='sleep')player.visible=false;
  {const show=homeHouse&&!isSleeping&&isLocalAlive()&&bedUsable();homeBeacon.visible=!!show;if(show){const h=houseInfo(homeHouse);homeBeacon.position.set(h.x,11,h.z);homeBeacon.material.opacity=.12+Math.sin(nowMs/300)*.05;}}
  lantern.visible=lanternOn&&poseMode==='stand';lanternGlow.visible=lantern.visible;
@@ -676,7 +676,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   const nightHidden=latestGameState?.phase==='NIGHT_ACTIONS'&&isLocalAlive()&&!canSeeAtNight(r.root.position);
   r.root.visible=r.positionKnown&&(!r.eliminated||!r.gone)&&!nightHidden;
   {const d=camera.position.distanceTo(r.root.position),night=['NIGHT_ACTIONS','RETURN_HOME'].includes(latestGameState?.phase);r.character.label.visible=d>1.6&&d<(night?4.5:22)&&r.mode!=='sleep';}
-  if(isMoving&&performance.now()-(r.lastStepAt||0)>(r.speed>5?360:560)){r.lastStepAt=performance.now();sfx.footstep(ensureAudio(),{distance:player.position.distanceTo(r.root.position),sprinting:r.speed>5,crouched:r.crouched,surface:surfaceAt(r.root.position.x,r.root.position.z),occluded:soundOccluded(player.position,r.root.position),pan:sideOf(r.root.position)});}
+  const landed=r.character.footfalls!==r.lastStep;r.lastStep=r.character.footfalls;if(isMoving&&landed){sfx.footstep(ensureAudio(),{distance:player.position.distanceTo(r.root.position),sprinting:r.speed>5,crouched:r.crouched,surface:surfaceAt(r.root.position.x,r.root.position.z),occluded:soundOccluded(player.position,r.root.position),pan:sideOf(r.root.position)});}
  }
  updateShadow(dt);
  {const dead=started&&Boolean(myRole)&&!isLocalAlive()&&!cine&&!['LOBBY','RESULTS'].includes(latestGameState?.phase||'LOBBY');deadBadge.classList.toggle('hidden',!dead);document.body.classList.toggle('is-dead',dead);if(dead){const t=shadowOn()?'Someone is hunting. You cannot tell who.':'You are only watching. Do not help the living.';if(deadHint.textContent!==t)deadHint.textContent=t;}}
