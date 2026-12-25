@@ -58,6 +58,7 @@ npm run test:mp    # movement, seat and door checks; start `npm run server` firs
 npm run app        # the desktop app with live reload (needs Rust, see tauri.app)
 npm run app:build  # the installer for this system
 npm run balance    # win rates of thousands of bot matches
+node tools/look.mjs <path of Chrome>  # after npm run build: pictures of every time of day and weather, checked for broken pixels
 ```
 | Where | What |
 |---|---|
