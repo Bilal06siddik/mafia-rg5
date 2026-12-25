@@ -27,7 +27,9 @@ const WEATHER_TYPES = ['CLEAR','RAIN','FOG','WIND','STORM','BLACKOUT'];
 const HOUSE_RING = HOUSE.ring, HOUSE_DEPTH = HOUSE.D;
 const TEST = env.NODE_ENV === 'test';          // automated tests only: short timers and fixed roles
 const pause = (ms) => (TEST ? ms * (Number(env.TEST_PAUSE) || .06) : ms);
-const MIN_PLAYERS = Math.max(2, Number(env.MIN_PLAYERS) || 6);
+const MIN_PLAYERS = Math.max(2, Number(env.MIN_PLAYERS) || 5);
+// The Mafia sleeps through the first night, so everybody plays at least one full day. Tests of night kills start with them awake.
+const QUIET_FIRST_NIGHT = !TEST || Boolean(env.TEST_QUIET);
 const NIGHT_ROLES = ['MAFIA','DOCTOR','DETECTIVE','BODYGUARD'];
 // One house per player: the ring is split evenly by the number of houses in this room.
 function houseCountOf(room){ return room?.game && room.game.phase!=='LOBBY' && room.game.houseCount ? room.game.houseCount : Math.max(1, room?.players?.size||1); }
@@ -179,7 +181,7 @@ function publicGameState(room) {
     phase: game.phase, now: Date.now(),
     round: game.round,
     winner: game.winner || null,
-    deadline: game.deadline || null, nightTurn: null, minPlayers: MIN_PLAYERS, weather: game.weather || 'CLEAR', settings: game.settings || { ...DEFAULT_SETTINGS },
+    deadline: game.deadline || null, nightTurn: null, quietNight: Boolean(game.quiet) && game.phase === 'NIGHT_ACTIONS', minPlayers: MIN_PLAYERS, weather: game.weather || 'CLEAR', settings: game.settings || { ...DEFAULT_SETTINGS },
     players: [...room.players.values()].map(p => ({ id: p.id, name: p.name, alive: game.phase==='LOBBY' ? true : game.alive.has(p.id)||game.pendingVictim===p.id, sleeping: game.phase==='NIGHT_ACTIONS' ? game.alive.has(p.id) : Boolean(p.sleeping), connected: p.connected, spectator: Boolean(p.spectator) })),
     readyToVote: game.phase==='DISCUSSION' ? [...(game.readyToVote||[])] : []
   };
@@ -405,10 +407,10 @@ function beginNightActions(room,forceSleep=false) {
   // Every role that was dealt this match gets a turn; Detective wakes strictly last so they see all trails from tonight.
   // Dead roles still get a short fake turn so nobody can tell who is gone.
   const dealt=new Set(g.roster.map(r=>r.role)); g.nightWindows={...room.windows}; g.nightLamps={...room.lamps}; for(const p of room.players.values())p.heard={};
-  const baseOrder=NIGHT_ROLES.filter(r=>dealt.has(r)&&r!=='DETECTIVE');
+  const quiet=QUIET_FIRST_NIGHT&&g.round===1,baseOrder=NIGHT_ROLES.filter(r=>dealt.has(r)&&r!=='DETECTIVE'&&!(quiet&&r==='MAFIA')); g.quiet=quiet;
   g.nightOrder=[...shuffle(baseOrder),...(dealt.has('DETECTIVE')?['DETECTIVE']:[])];
   g.turnIndex=-1; g.turnRole=null; newDreams(room);
-  io.to(room.code).emit('hostAnnouncement',{phase:'NIGHT_ACTIONS',message:'The village is asleep. The night has begun.'}); io.to(room.code).emit('weatherChanged',{weather:g.weather,round:g.round});
+  io.to(room.code).emit('hostAnnouncement',{phase:'NIGHT_ACTIONS',message:g.quiet?'The village is asleep. The Mafia rests tonight.':'The village is asleep. The night has begun.'}); io.to(room.code).emit('weatherChanged',{weather:g.weather,round:g.round});
   if(g.settings.weather&&g.weather==='BLACKOUT'){g.blackoutUntil=Date.now()+18000;io.to(room.code).emit('environmentEvent',{type:'BLACKOUT',message:'A village-wide power failure cuts the lamps.'});}
   nextNightTurn(room);
 }
@@ -497,7 +499,7 @@ function resolveNight(room) {
   const g=room.game; if(g.phase!=='NIGHT_ACTIONS')return; stopGameTimer(g); g.phase='NIGHT_RESOLUTION'; g.turnRole=null;
   // All choices were only collected so far. Everything is decided here, in one step (server/rules.js).
   const res=resolveNightActions({actions:g.actions,alive:g.alive,roles:g.roles}),eliminatedId=res.killed,nameOf=id=>g.roster.find(r=>r.id===id)?.name||null;
-  g.lastProtected=g.actions.doctor?.targetId||null;
+  g.lastProtected=g.quiet?null:g.actions.doctor?.targetId||null; // a night without an attack does not use up a choice
   g.pendingVictim=eliminatedId; g.bodyInBed=eliminatedId; // the body stays in bed until the next dusk
   if(eliminatedId){g.alive.delete(eliminatedId);releaseSeat(room,eliminatedId);g.stats.kills.push({round:g.round,name:nameOf(eliminatedId)});const r=g.roster.find(x=>x.id===eliminatedId);if(r)r.died=`Killed on night ${g.round}`;}
   if(res.savedBy.includes('DOCTOR'))g.stats.doctorSaves++; if(res.savedBy.includes('BODYGUARD'))g.stats.guardSaves++;
