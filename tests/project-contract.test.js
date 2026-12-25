@@ -131,3 +131,15 @@ test('Updates: the app version is a game version that is not ahead, and both loo
   assert.match(app.version, /^\d+\.\d+\.\d+$/); assert.ok(num(app.version) <= num(JSON.parse(read('package.json')).version), 'src-tauri/tauri.conf.json is ahead of package.json');
   const releases = app.plugins.updater.endpoints[0].replace('latest.json', ''); assert.ok(read('src-tauri/src/game.rs').includes(`"${releases}game.json"`));
 });
+
+test('Every character has lighter triangle lists that fit its model', () => {
+  const b = readFileSync(resolve(root, 'public/models/chars/lighter.bin')), len = b.readUInt32LE(0), about = JSON.parse(b.subarray(4, 4 + len)), total = (b.length - 4 - len) / 2;
+  for (const n of ['Knight', 'Barbarian', 'Mage', 'Rogue', 'Rogue_Hooded']) {
+    const m = readFileSync(resolve(root, `public/models/chars/${n}.glb`)), g = JSON.parse(m.subarray(20, 20 + m.readUInt32LE(12)));
+    for (const p of g.meshes.flatMap((x) => x.primitives)) {
+      const points = g.accessors[p.attributes.POSITION].count, parts = about[n][`${g.materials[p.material].name}|${points}`];
+      assert.ok(parts, `${n}: run node tools/characters/lod.mjs after changing the models`);
+      for (const [from, count] of parts) { assert.ok(count % 3 === 0 && count > 0 && from + count <= total); for (let i = from; i < from + count; i++) assert.ok(b.readUInt16LE(4 + len + i * 2) < points, `${n}: a triangle points outside the model`); }
+    }
+  }
+});
