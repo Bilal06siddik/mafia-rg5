@@ -772,7 +772,7 @@ const preyGlow=new THREE.Group();preyGlow.visible=false;scene.add(preyGlow);
  const wall=new THREE.Mesh(new THREE.CylinderGeometry(5.3,5.3,11,48,1,true),mat({map:new THREE.CanvasTexture(cv),opacity:.55}));wall.position.y=5.5;
  const ring=new THREE.Mesh(new THREE.RingGeometry(5,5.45,64),mat({opacity:.9}));ring.rotation.x=-Math.PI/2;ring.position.y=.06;preyGlow.add(wall,ring);}
 // A name sign that keeps its size on screen and shows through walls. `key` is the small tile in front of the name.
-function nameSprite(name,key,{size=.05,tile='#ffd23f',ink='#1d2233',order=20}={}){
+function nameSprite(name,key,{size=.055,tile='#ffd23f',ink='#1d2233',order=20}={}){
  const cv=document.createElement('canvas'),cx=cv.getContext('2d'),font='800 44px "Nunito", sans-serif';cx.font=font;cv.width=Math.ceil(cx.measureText(name).width)+118;cv.height=80;
  cx.fillStyle='rgba(29,34,51,.92)';cx.beginPath();cx.roundRect(2,2,cv.width-4,76,20);cx.fill();cx.strokeStyle='#454f70';cx.lineWidth=3;cx.stroke();
  cx.fillStyle=tile;cx.beginPath();cx.roundRect(12,12,56,56,13);cx.fill();cx.font=font;cx.textBaseline='middle';cx.textAlign='center';cx.fillStyle=ink;if(String(key).length>1)cx.font='800 36px "Nunito", sans-serif';cx.fillText(String(key),40,42);cx.font=font;cx.textAlign='left';cx.fillStyle='#fff';cx.fillText(name,86,42);
@@ -785,7 +785,7 @@ function clearNameSprites(list){for(const l of list){scene.remove(l.sprite);l.sp
 const houseLabels=[];let houseLabelKey='';
 function syncHouseLabels(){
  const owners=(activeRoom?.players||[]).filter(p=>p.house),key=JSON.stringify(owners.map(p=>[p.id,p.house,p.name]));if(key===houseLabelKey)return;houseLabelKey=key;clearNameSprites(houseLabels);
- for(const p of owners)houseLabels.push({id:p.id,house:p.house,sprite:nameSprite(p.name,String(p.house).padStart(2,'0'),{size:.04,tile:p.id===selfId?'#ffd98a':'#454f70',ink:p.id===selfId?'#1d2233':'#fff',order:19})});
+ for(const p of owners)houseLabels.push({id:p.id,house:p.house,sprite:nameSprite(p.name,String(p.house).padStart(2,'0'),{size:.052,tile:p.id===selfId?'#ffd98a':'#454f70',ink:p.id===selfId?'#1d2233':'#fff',order:19})});
 }
 // `marked` is the house the on-screen marker already names. A target's own sign, with its key, replaces the plain one.
 function updateHouseLabels(marked){
