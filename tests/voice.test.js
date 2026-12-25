@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../server/game.js';
 import { silentReason } from '../shared/voice.js';
+import { micHelp, whereAmI, whyNot } from '../src/mic-help.js';
 
 test('voice chat: sleepers are silent, at night all the living are, and only ghosts hear ghosts', () => {
   const player = (id, more) => ({ id, alive: true, sleeping: false, connected: true, ...more });
@@ -42,4 +43,16 @@ test('voice chat: off until the host turns it on; the server passes messages onl
   friend.say('voiceState', { key: 'key-friend', mic: 'muted' }); assert.equal(voices()[friend.id].mic, 'muted');
   host.say('updateSettings', { voice: false }); assert.deepEqual(Object.values(voices()), [null, null, null]); friend.say('voiceSignal', { to: host.id, data: 'hi' }); assert.equal(host.signals().length, 1);
   outsider.say('leaveRoom'); for (const p of [host, friend, other]) p.say('leaveRoom');
+});
+
+test('microphone help: says where the question is, and how to undo a no, for the app and each browser', () => {
+  const win = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+  const places = { winApp: whereAmI(`${win} Edg/140.0.0.0`, true), macApp: whereAmI(mac, true), chrome: whereAmI(win, false), edge: whereAmI(`${win} Edg/140.0.0.0`, false), safari: whereAmI(`${mac} Version/18.0 Safari/605.1.15`, false), firefox: whereAmI('Mozilla/5.0 (Windows NT 10.0; rv:140.0) Gecko/20100101 Firefox/140.0', false) };
+  assert.deepEqual(['chrome', 'edge', 'safari', 'firefox'].map((k) => places[k].browser), ['Chrome', 'Edge', 'Safari', 'Firefox']);
+  assert.deepEqual(Object.keys(places).filter((k) => micHelp('waiting', places[k]).corner), ['winApp', 'chrome', 'edge', 'firefox'], 'where the question is at the top left');
+  for (const [name, where] of Object.entries(places)) for (const kind of ['ask', 'waiting', 'unanswered', 'blocked', 'system', 'missing', 'busy', 'insecure']) { const h = micHelp(kind, where); assert.ok(h.title && h.text && h.later, `${name} ${kind}`); assert.doesNotMatch(JSON.stringify(h), /undefined|null/); }
+  const no = (message = 'Permission denied') => ({ name: 'NotAllowedError', message });
+  assert.equal(whyNot(no(), 'denied', true, places.chrome), 'blocked'); assert.equal(whyNot(no('Permission dismissed'), 'prompt', false, places.chrome), 'unanswered');
+  assert.equal(whyNot(no('Permission denied by system'), 'granted', true, places.winApp), 'system'); assert.equal(whyNot(no(), '', false, places.macApp), 'system'); assert.equal(whyNot(no(), 'prompt', true, places.firefox), 'blocked', 'nobody can answer that quickly');
+  assert.equal(whyNot({ name: 'NotFoundError' }, 'prompt', true, places.chrome), 'missing'); assert.equal(whyNot({ name: 'NotReadableError' }, 'granted', true, places.chrome), 'busy');
 });

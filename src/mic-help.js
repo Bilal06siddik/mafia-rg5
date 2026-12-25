@@ -1,0 +1,37 @@
+// What to tell a player whose microphone is not on yet. The question "may this game use the microphone?" belongs to the browser or the
+// computer: the game cannot draw it, move it or answer it. It can only say where it is, and how to undo a "no". No page code here, so tests can read it.
+
+/** Where the game runs: the desktop app or a browser, and which one. */
+export function whereAmI(userAgent, app) {
+  const mac = /Mac OS X|Macintosh/.test(userAgent), browser = /Firefox\//.test(userAgent) ? 'Firefox' : /Edg\//.test(userAgent) ? 'Edge' : /Chrome\//.test(userAgent) ? 'Chrome' : /Safari\//.test(userAgent) ? 'Safari' : 'your browser';
+  return { app, mac, windows: /Windows/.test(userAgent), browser, program: app ? 'Mafia RG5' : browser };
+}
+
+/** Why the microphone did not start. `state` is the browser's own record of the permission ('' if it has none), `quick` means nobody had time to answer. */
+export function whyNot(error, state, quick, where) {
+  if (error.name === 'NotFoundError') return 'missing'; if (error.name !== 'NotAllowedError') return 'busy';
+  if (/system/i.test(error.message) || state === 'granted' || (where.app && where.mac)) return 'system';
+  return state === 'prompt' && !quick ? 'unanswered' : 'blocked';
+}
+
+/** The panel for each step: { title, text, steps, go, later }. `corner` means the question shows at the top left of the window. */
+export function micHelp(kind, where) {
+  const { app, mac, windows, browser, program } = where, retry = { go: 'Try again', later: 'Just listen' };
+  if (kind === 'ask') return { title: 'Voice chat is on', text: 'Turn on your microphone so the others can hear you. You can mute it at any time with M.', go: 'Turn on microphone', later: 'Just listen' };
+  if (kind === 'waiting') {
+    const corner = app ? !mac : browser !== 'Safari';
+    return { title: 'Now press Allow', text: `${app ? mac ? 'Your Mac' : 'Windows' : browser} is asking if the game may use your microphone. ${corner ? 'Look at the top left of this window.' : 'Look for a small window on top of the game.'}${app || browser === 'Safari' ? '' : ' If nothing is there, click the microphone or settings sign next to the address.'}`, corner, later: 'Not now' };
+  }
+  if (kind === 'unanswered') return { title: 'Your microphone is still off', text: 'The question was closed before you pressed Allow. Try again, then press Allow.', ...retry };
+  if (kind === 'missing') return { title: 'No microphone found', text: 'Plug in a microphone or headset, then try again.', ...retry };
+  if (kind === 'busy') return { title: 'The microphone did not start', text: 'Another program may be using it. Close that program, or pick another microphone in Settings, then try again.', ...retry };
+  if (kind === 'insecure') return { title: 'You can only listen here', text: 'Browsers allow the microphone only on https or localhost addresses. To talk, play in the desktop app.', later: 'OK' };
+  if (kind === 'system') return { title: `${mac ? 'Your Mac' : windows ? 'Windows' : 'Your computer'} blocks the microphone`, text: 'You can change that in a moment:', system: true, ...retry, steps: mac
+    ? ['Open System Settings > Privacy & Security > Microphone.', `Turn on ${program}. If it is already on, turn it off and on again.`, `If your Mac asks to quit ${program}, agree and open it again.`]
+    : windows ? ['Open Windows Settings > Privacy & security > Microphone.', 'Turn on "Microphone access" and "Let desktop apps access your microphone".', 'Come back here and press Try again.'] : [`Allow the microphone for ${program} in the settings of your computer.`, 'Come back here and press Try again.'] };
+  const steps = app ? ['Close the game and open it again. If it offers an update of the app, accept it.', 'Turn on the microphone again.']
+    : browser === 'Safari' ? ['In the menu bar, open Safari > Settings > Websites > Microphone.', 'Set this website to Allow.', 'Come back here and press Try again.']
+    : browser === 'Firefox' ? ['Click the crossed-out microphone next to the address, at the top.', 'Remove the block with the × next to "Blocked".', 'Come back here and press Try again.']
+    : ['Click the sign to the left of the address, at the top.', 'Switch Microphone on, or set it to Allow.', 'Come back here and press Try again.'];
+  return { title: 'The microphone is blocked', text: 'Someone pressed Block, so you are not asked again. To undo that:', steps, ...retry };
+}

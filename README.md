@@ -33,11 +33,12 @@ Only the host needs the files. Friends open a link in Chrome or Edge.
 Create a room, send the 6-character code, add bots if you are fewer than 6, and start.
 
 ## Voice chat
-Off by default. The host turns it on in the lobby: **Change rules > Voice chat**. Then everyone hears everyone, and each player presses **M** (or the microphone button) once to allow their microphone, and again to mute.
+Off by default. The host turns it on in the lobby: **Change rules > Voice chat**. Then everyone hears everyone, and the game asks each player to turn on their microphone. **M** (or the microphone button) mutes it, or turns it on later.
 
 - **The game does the silencing:** you are silent once you lie down to sleep, the living are all silent at night, and dead players hear the table but are heard only by other ghosts until the results.
 - **One loud friend:** click the microphone sign next to a name in the lobby or at the table to stop hearing that player. Volume and microphone are in Settings.
 - **Use headphones** if you can, so your microphone does not pick up the others.
+- **Microphone permission:** the Windows app needs no extra permission. A Mac asks once, and a browser asks too. The game says where to look, and if the microphone is blocked it lists the steps to undo that.
 - **In a browser** the microphone needs an `https` link or `localhost`. On a plain `http://192.168…` address people can only listen; the desktop app has no such limit.
 - **Good to know:** sound goes directly between the players, so all players in the room can see each other's internet address. If a network blocks that, a warning sign shows next to the name.
 

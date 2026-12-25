@@ -282,6 +282,9 @@ body.reduce-motion * { animation-duration: .01s !important; } body.reduce-motion
 #talking { position: absolute; z-index: 4; left: 20px; bottom: 124px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } #talking span { padding: 4px 12px; border-radius: 10px; background: #1d2233e6; font-size: 14px; }
 body:has(#roster:not(.hidden)) #talking { display: none; }
 #micSelect { flex: 1; max-width: 200px; }
+#micPanel { z-index: 16; } #micPanel p { font-size: 17px; } #micSteps { margin: 0 0 14px; padding-left: 22px; line-height: 1.6; } #micSteps:empty { display: none; }
+#micPanel.corner::before { content: '⬆'; position: absolute; left: 150px; top: 20px; color: var(--go); font-size: 90px; line-height: 1; animation: look-up 1s ease-in-out infinite alternate; } body.reduce-motion #micPanel::before { animation: none; }
+@keyframes look-up { to { transform: translateY(24px); } }
 
 /* ---- Ghosts ---- */
 .ghost-panel { position: fixed; right: 20px; bottom: 68px; z-index: 15; width: min(340px, calc(100vw - 40px)); max-height: calc(100vh - 170px); display: flex; flex-direction: column; background: var(--panel); border: 1px solid #ffffff1c; border-radius: 16px; box-shadow: 0 16px 48px #000a; overflow: hidden; }
