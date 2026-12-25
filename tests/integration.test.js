@@ -60,7 +60,7 @@ test('A. Mafia wins after enough kills; results, history and stats are correct',
   await m.vote({ 0: 4, 1: 4, 2: 4, 4: 0, 5: null }); assert.equal(isAlive(m, 4), false);
   const h = m.cs[5].history[0]; assert.equal(h.night.died, 'P3'); assert.equal(h.vote.out, 'P4'); assert.equal(h.vote.skipped, 1); assert.equal(h.vote.votes.find((v) => v.voter === 'P4').target, 'P0'); assert.equal(h.meeting.present.length, 5);
   await m.night({ MAFIA: 5 }); { const ghost = m.cs[3].log.filter((x) => x.e === 'roomUpdated' && x.d.game.phase === 'NIGHT_ACTIONS' && x.d.game.round === 2).at(-1).d; assert.ok(ghost.players.every((p) => p.position && (!p.alive || p.sleeping)), 'spectators see everyone in bed'); }
-  await m.vote({ 0: 1, 1: 0, 2: 1 }); await m.cs[0].until((c) => c.results); const r = m.cs[2].results;
+  await m.vote({ 0: 1, 1: 0, 2: 1 }); await m.cs[2].until((c) => c.results); const r = m.cs[2].results;
   assert.equal(r.winner, 'MAFIA'); assert.equal(r.kills.length, 2); assert.equal(r.players.length, 6); assert.equal(r.players[0].won, true); m.close();
 });
 test('B. Village wins by voting out the Mafia, and the last vote is still announced', async () => {
