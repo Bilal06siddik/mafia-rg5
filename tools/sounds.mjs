@@ -4,11 +4,13 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, statSync } from 'node:fs';
 const [, , kenney, field] = process.argv, OUT = new URL('../public/sounds/', import.meta.url).pathname; mkdirSync(OUT, { recursive: true });
 if (!field) { console.error('node tools/sounds.mjs <kenney folder> <freesound folder>'); process.exit(1); }
-const five = (out, src) => [0, 1, 2, 3, 4].map((i) => [`${out}${i}`, `${kenney}/impact-sounds/${src}_00${i}.mp3`]);
+const GRASS = ['Grass-Boots', [.099, .799, 1.493, 2.271, 3.052, 3.798], .42], WOOD = ['Floorboards', [1.297, 1.834, 2.472, 13.552, 14.12, 18.196], .4], STONE = ['Concrete-Corridor', [4.354, 5.55, 6.743, 7.922, 9.076, 10.255], .32];
+// Single steps cut from recordings of boots. `soft` (Hz) takes the sharp edge off, so that they sound like soft soles.
+const steps = (out, [file, starts, length], soft) => starts.map((from, i) => [`${out}${i}`, `${field}/Effects/Footsteps/Footsteps-${file}.ogg`, { from, length, cut: 70, pre: `afade=t=in:d=0.007,lowpass=f=${soft}`, fade: .15 }]);
 const rpg = (f) => `${kenney}/rpg-audio/${f}.mp3`, hit = (f) => `${kenney}/impact-sounds/${f}.mp3`, ui = (f) => `${kenney}/interface-sounds/${f}.mp3`;
 // [name, source, { from, length (seconds), rate (kbit/s), hz, fade (seconds at the end) }]
 const LIST = [
-  ...five('grass', 'footstep_grass'), ...five('stone', 'footstep_concrete'), ...five('wood', 'footstep_wood'), ...five('gravel', 'footstep_snow'),
+  ...steps('grass', GRASS, 900), ...steps('stone', STONE, 1100), ...steps('wood', WOOD, 800), ...steps('gravel', GRASS, 2200),
   ['door_open0', rpg('doorOpen_1')], ['door_open1', rpg('doorOpen_2')], ['door_close0', rpg('doorClose_1')], ['door_close1', rpg('doorClose_4')], ['creak', `${field}/Effects/Doors/Door-Creak-Short.ogg`],
   ['shutter', hit('impactWood_medium_000')], ['knock', hit('impactWood_heavy_000')], ['tap', hit('impactWood_light_000')], ['latch', rpg('metalLatch')],
   ['punch', hit('impactPunch_heavy_000')], ['thud', hit('impactSoft_heavy_000')], ['knife', rpg('knifeSlice')], ['bell', hit('impactBell_heavy_001')],

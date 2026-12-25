@@ -18,10 +18,11 @@ export function turnFloor(role, alive, nightSeconds, walking = true, rng = Math.
 
 /** Host choice (0 = automatic). Any number works as long as the Mafia starts outnumbered; at half or more it would win before the first vote. */
 export const mafiaFor = (n, wanted = 0) => (wanted ? Math.max(1, Math.min(wanted, Math.floor((n - 1) / 2))) : mafiaCount(n));
-export function buildRoles(n, preset = 'classic', rng = Math.random, mafia = 0, jester = false) {
+export function buildRoles(n, preset = 'classic', rng = Math.random, mafia = 0, jester = false, medium = false) {
   const list = [...Array(mafiaFor(n, mafia)).fill('MAFIA'), 'DOCTOR', 'DETECTIVE'];
   if (preset === 'expanded' && n >= 8) list.push('BODYGUARD');
   if (jester) list.push('JESTER'); // optional, takes the place of one Civilian
+  if (medium) list.push('MEDIUM'); // the same
   while (list.length < n) list.push('CIVILIAN');
   return shuffle(list.slice(0, n), rng);
 }
@@ -54,6 +55,16 @@ export function winnerOf(roles, alive) {
   let mafia = 0; for (const id of alive) if (roles.get(id) === 'MAFIA') mafia++;
   if (mafia === 0) return 'TOWN';
   return mafia >= alive.size - mafia ? 'MAFIA' : null;
+}
+
+/**
+ * How well the ghosts guessed. bets: Map ghost -> Map round -> player. One point for each round whose bet named a Mafia member.
+ * Dead Mafia members know the answer, so their bets do not count.
+ */
+export function scoreBets(bets, roles) {
+  return [...bets].filter(([id, rounds]) => roles.get(id) !== 'MAFIA' && rounds.size)
+    .map(([id, rounds]) => ({ id, right: [...rounds.values()].filter((t) => roles.get(t) === 'MAFIA').length, total: rounds.size }))
+    .sort((a, b) => b.right - a.right || a.total - b.total);
 }
 
 /** votes: Map voter -> target id or null (skip). A tie, or nobody voting for a player, eliminates nobody. */

@@ -3,14 +3,16 @@ import assert from 'node:assert/strict';
 import { createGame } from '../server/game.js';
 import { silentReason } from '../shared/voice.js';
 
-test('voice chat: sleepers and dead players are silent, and at night everyone is', () => {
+test('voice chat: sleepers are silent, at night all the living are, and only ghosts hear ghosts', () => {
   const player = (id, more) => ({ id, alive: true, sleeping: false, connected: true, ...more });
-  const state = (phase) => ({ phase, players: [player('up'), player('bed', { sleeping: true }), player('dead', { alive: false }), player('gone', { connected: false })] });
-  const heard = (phase) => ['up', 'bed', 'dead', 'gone', 'stranger'].filter((id) => !silentReason(state(phase), id));
+  const state = (phase) => ({ phase, players: [player('up'), player('bed', { sleeping: true }), player('dead', { alive: false }), player('gone', { connected: false }), player('ghost', { alive: false }), player('watcher', { alive: false, spectator: true })] });
+  const heard = (phase, by = 'up') => ['up', 'bed', 'dead', 'gone', 'stranger', 'watcher'].filter((id) => !silentReason(state(phase), id, by));
   for (const phase of ['ROLE_CONFIRMATION', 'RETURN_HOME', 'MORNING', 'DISCUSSION', 'VOTING', 'ROUND_COMPLETE']) assert.deepEqual(heard(phase), ['up'], phase);
   for (const phase of ['NIGHT_ACTIONS', 'NIGHT_RESOLUTION', 'SOMETHING_NEW']) assert.deepEqual(heard(phase), [], phase);
-  for (const phase of ['LOBBY', 'RESULTS']) assert.deepEqual(heard(phase), ['up', 'bed', 'dead'], phase);
-  assert.equal(silentReason(state('NIGHT_ACTIONS'), 'dead'), 'out'); assert.equal(silentReason(state('NIGHT_ACTIONS'), 'up'), 'asleep'); assert.equal(silentReason(null, 'up'), 'away');
+  for (const phase of ['LOBBY', 'RESULTS']) assert.deepEqual(heard(phase), ['up', 'bed', 'dead', 'watcher'], phase);
+  for (const phase of ['RETURN_HOME', 'DISCUSSION', 'VOTING']) { assert.deepEqual(heard(phase, 'ghost'), ['up', 'dead'], phase); assert.deepEqual(heard(phase, 'watcher'), ['up'], phase); }
+  for (const phase of ['NIGHT_ACTIONS', 'NIGHT_RESOLUTION']) assert.deepEqual(heard(phase, 'ghost'), ['dead'], phase);
+  assert.equal(silentReason(state('NIGHT_ACTIONS'), 'dead'), null, 'a ghost may speak'); assert.equal(silentReason(state('NIGHT_ACTIONS'), 'dead', 'bed'), 'out'); assert.equal(silentReason(state('NIGHT_ACTIONS'), 'watcher'), 'out'); assert.equal(silentReason(state('NIGHT_ACTIONS'), 'up'), 'asleep'); assert.equal(silentReason(null, 'up'), 'away');
 });
 
 // The game with stand-in connections: enough to see who is told what.
