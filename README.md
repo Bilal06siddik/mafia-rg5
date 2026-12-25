@@ -1,6 +1,6 @@
 # MAFIA RG5
 
-A 3D multiplayer Mafia game that runs in the browser (Three.js + Socket.IO). 6 to 12 players, with bots for empty seats. Talk with the built-in voice chat, or on any call.
+A 3D multiplayer Mafia game that runs in the browser (Three.js + Socket.IO). 5 to 12 players, with bots for empty seats. Talk with the built-in voice chat, or on any call.
 
 ## Play (Windows)
 1. Install Node.js 22 LTS from nodejs.org (once).
@@ -45,7 +45,7 @@ Off by default. The host turns it on in the lobby: **Change rules > Voice chat**
 | Name | Default | Meaning |
 |---|---|---|
 | `PORT` | 3001 | Port for the game |
-| `MIN_PLAYERS` | 6 | Players needed to start |
+| `MIN_PLAYERS` | 5 | Players needed to start |
 | `CLIENT_ORIGIN` | any | Allowed websites, comma-separated, if you host the page elsewhere |
 
 `NODE_ENV=test` turns on fixed roles and short timers for the automated tests. Never use it for a real game.
@@ -57,7 +57,7 @@ npm test           # unit, contract and full-match tests (about 3 minutes)
 npm run test:mp    # movement, seat and door checks; start `npm run server` first
 npm run app        # the desktop app with live reload (needs Rust, see tauri.app)
 npm run app:build  # the installer for this system
-npm run balance    # win rates of thousands of bot matches
+npm run balance    # win rates of bot matches with 5 and 6 players
 node tools/look.mjs <path of Chrome>  # after npm run build: pictures of every time of day and weather, checked for broken pixels
 ```
 | Where | What |

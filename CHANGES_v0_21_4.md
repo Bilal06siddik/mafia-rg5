@@ -1,4 +1,4 @@
-# v0.21.2: a better looking village
+# v0.21.4: a better looking village
 - The square has round cobbles, and the paths wear softly into the grass. Grass and flowers sway in the wind.
 - Bunting hangs from lamp to lamp around the square, with small lights that glow at night.
 - The sky has moving clouds, a sun, a brighter moon and a warm evening, with hills behind the forest, wide land for ghosts to look down on, and cloud shadows on the ground.

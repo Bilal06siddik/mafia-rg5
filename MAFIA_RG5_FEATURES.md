@@ -7,7 +7,7 @@
 ## 1. What it is
 A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends join with a room code and talk in the game's voice chat or on Discord. Players physically walk, open doors, sleep, sneak and sit, and what they leave behind becomes evidence.
 
-- 6 to 12 players; bots can fill empty seats
+- 5 to 12 players; bots can fill empty seats
 - Tech: Three.js (client), Node.js + Socket.IO (server), Vite
 - The server decides everything that matters: roles, kills, votes, movement limits
 - Name: MAFIA RG5 (Ragala Group 5)
@@ -18,7 +18,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 | 1 | Lobby | Join by code, choose a character, press ready, add bots, change settings | none |
 | 2 | Role reveal | Everyone is placed on a chair with a face-down card. Only you see your card. You cannot stand until everyone confirms | 30 s max |
 | 3 | Go home | Walk to your own house, get into bed. Late players are put to bed | 50 s |
-| 4 | Night | One role wakes at a time, in a random order each night | 45 s per role |
+| 4 | Night | One role wakes at a time, in a random order each night. On the first night the Mafia stays asleep, so nobody dies | 45 s per role |
 | 5 | Dawn | Everyone wakes at home, **walks to the table and sits down themselves**. Anyone still standing when time runs out is seated by force. If all are seated early, the meeting starts early | 40 s |
 | 6 | Meeting | Discussion. Starts the vote early when every living person presses Enter | 90 s |
 | 7 | Vote | Vote for a player or skip. A tie means nobody leaves. You pick, then confirm. A confirmed vote cannot be changed | 30 s |
@@ -118,7 +118,7 @@ Ghosts and spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 - Private evidence clues
 - Dynamic weather
 - Doctor may repeat a target
-- Number of Mafia: auto, or 1 to 5. The lobby warns when one night kill would already win the match
+- Number of Mafia: auto, or 1 to 5. The lobby warns when losing one villager would already win the match
 - Role preset: classic / expanded (Bodyguard at 8+ players)
 - Jester on / off
 - Medium on / off
