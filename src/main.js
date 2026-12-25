@@ -613,7 +613,7 @@ function narratePhase(st){
 function updateBanner(st){
  if(Number.isFinite(st.now)&&st.now!==skewFrom){skewFrom=st.now;clockSkew=st.now-Date.now();} // only a fresh message may set the clock
  const n=st.round||'',dead=!isLocalAlive(),mine=st.nightTurn===myRole&&!isSleeping,walk=(activeRoom?.game?.settings||st.settings)?.infiltration!==false;
- const myNightSub=myRole==='MAFIA'?(actionWasSubmitted?'Get back to your bed. Mind the doors.':'Find your victim'):myRole==='DETECTIVE'&&walk?'Follow the glowing trails. Return to bed (E) when done.':(myRole==='DOCTOR'||myRole==='BODYGUARD')&&walk?(actionWasSubmitted?'Walk back to your bed (E).':'Visit a porch to protect (E)'):'It is your turn';
+ const myNightSub=myRole==='MAFIA'?(actionWasSubmitted?'Get back to your bed. Mind the doors.':'Find your victim'):myRole==='DETECTIVE'&&walk?(actionWasSubmitted?'Follow the glowing trails. Return to bed (E) when done.':'Choose who to investigate'):(myRole==='DOCTOR'||myRole==='BODYGUARD')&&walk?(actionWasSubmitted?'Walk back to your bed (E).':'Visit a porch to protect (E)'):'It is your turn';
  const T={LOBBY:['Lobby',`Room ${activeRoom?.code||''}, ${activeRoom?.players?.length||1} players`],ROLE_CONFIRMATION:['Your role','Keep it secret'],RETURN_HOME:['Evening','Go home and get into bed'],NIGHT_ACTIONS:[`Night ${n}`,dead?(shadowOn()?'Something is moving in the village':'Everyone is asleep'):mine?myNightSub:'Everyone is asleep'],MORNING:['Morning',poseMode==='sit'?'Waiting for the others':'Look for clues, then sit at the table'],DISCUSSION:['Discussion','Talk: who is the Mafia?'],VOTING:['Vote',actionWasSubmitted?'Vote sent. Waiting for the others.':'Pick who to vote out'],ROUND_COMPLETE:matchDecided?['Last vote','The match is decided']:['Vote result','The next night starts soon'],RESULTS:[st.winner==='MAFIA'?'The Mafia wins':st.winner==='JESTER'?'The Jester wins':'The village wins','Good game']}[st.phase]||['Village',''];
  pbTitle.textContent=T[0];pbSub.textContent=dead&&st.phase!=='RESULTS'?`${{RETURN_HOME:'The living go home',MORNING:'The living gather at the table',VOTING:'The living are voting'}[st.phase]||T[1]} · spectating`:T[1];
 }
@@ -633,7 +633,7 @@ function updateHud(){
  if(st?.deadline&&!['LOBBY','RESULTS'].includes(st.phase)){const left=Math.max(0,Math.ceil((st.deadline-Date.now()-clockSkew)/1000)),txt=`${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`;if(pbTimer.textContent!==txt)pbTimer.textContent=txt;pbTimer.classList.remove('hidden');pbTimer.classList.toggle('urgent',left<=10);gamePanel.classList.toggle('hurry',left<=10&&gameTargetList.children.length>0);}else{pbTimer.classList.add('hidden');gamePanel.classList.remove('hurry');}
  const toTable=st?.phase==='MORNING'&&poseMode==='stand'&&Math.hypot(player.position.x,player.position.z)>6.5;
  const show=started&&!cine&&!isSleeping&&isLocalAlive()&&(toTable||(homeHouse&&bedUsable()&&bedDistance(homeHouse)>7.5));
- updateHuntLabels();const hunt=updatePrey(),mark=show||(hunt&&hunt.d>5&&!cine);homeMarker.classList.toggle('hidden',!mark);
+ updateHuntLabels();const hunt=updatePrey(),mark=show||(hunt&&hunt.d>5&&!cine);homeMarker.classList.toggle('hidden',!mark);updateHouseLabels(!mark||toTable?null:hunt?hunt.house:homeHouse);
  if(mark){const h=toTable?{x:0,z:0}:hunt?hunt.h:houseInfo(homeHouse),d=Math.hypot(h.x-player.position.x,h.z-player.position.z),lab=toTable?'Table':hunt?`${hunt.name}'s house`:'Your house';if(homeMarkerLabel.textContent!==lab)homeMarkerLabel.textContent=lab;projV.set(h.x,toTable?2:5.2,h.z).project(camera);let x=projV.x,y=projV.y;if(projV.z>1){x=x>0?-1:1;y=-.2;}const side=x<-.88?-1:x>.88?1:0;x=Math.max(-.88,Math.min(.88,x));y=Math.max(-.7,Math.min(.5,y));homeMarker.style.left=`${(x+1)/2*100}%`;homeMarker.style.top=`${(1-y)/2*100}%`;const t=`${side<0?'◀ ':''}${Math.round(d)} m${side>0?' ▶':''}`;if(homeMarkerDist.textContent!==t)homeMarkerDist.textContent=t;}
  updateDances();
 }
@@ -706,16 +706,14 @@ function renderGameState(state){
   else if(state.nightTurn!==myRole||isSleeping)gameActionHint.textContent='You are asleep. Listen closely to your neighbors.';
   else if(['MAFIA','DOCTOR','DETECTIVE','BODYGUARD'].includes(myRole)&&!actionWasSubmitted){
    const walk=(activeRoom?.game?.settings||activeRoom?.settings||state.settings)?.infiltration!==false;
-   if(myRole==='DETECTIVE'&&walk){
-    gameActionHint.textContent='Step outside to follow the glowing trails from tonight. Return to your bed (E) when done.';
-   }else{
-    gameActionHint.textContent=myRole==='MAFIA'?(!walk?'Choose your victim.':'The names over the houses show who lives there. Press a number and follow the marker, then press E at the bed.'):myRole==='DOCTOR'?(!walk?'Choose who to protect.':'The names over the houses show who lives there. Press a number and follow the marker, then press E at the front porch. Or stay in bed to protect yourself.'):myRole==='BODYGUARD'?(!walk?'Choose who to guard.':'The names over the houses show who lives there. Press a number and follow the marker, then press E at the front porch.'):'Choose who to investigate.';
+   {
+    gameActionHint.textContent=myRole==='MAFIA'?(!walk?'Choose your victim.':'The names over the houses show who lives there. Press a number and follow the marker, then press E at the bed.'):myRole==='DOCTOR'?(!walk?'Choose who to protect.':'The names over the houses show who lives there. Press a number and follow the marker, then press E at the front porch. Or stay in bed to protect yourself.'):myRole==='BODYGUARD'?(!walk?'Choose who to guard.':'The names over the houses show who lives there. Press a number and follow the marker, then press E at the front porch.'):walk?'Choose one player to learn if they are Mafia. Then you may follow the glowing trails outside. Return to your bed (E) when done.':'Choose who to investigate.';
     const hunting=isHunting();
     alive.forEach((p)=>{if(!hunting){addChoice(p.id,p.name);return;}const b=addGameTarget(p.name,()=>{selectPrey(p.id);requestMouseLock();},p.id);b.dataset.prey=p.id;addHuntLabel(p.id,p.name,b);b.classList.toggle('sel',prey===p.id);});
     if(myRole==='DOCTOR')addChoice(selfId,walk?'Myself (stay in bed)':'Myself');
    }
   }
-  else gameActionHint.textContent=(activeRoom?.game?.settings||state.settings)?.infiltration!==false&&['MAFIA','DOCTOR','BODYGUARD'].includes(myRole)?'Done. Walk back home and get into bed (E). Close the doors you opened!':'Done. You will fall asleep again in a moment.';
+  else gameActionHint.textContent=(activeRoom?.game?.settings||state.settings)?.infiltration!==false&&['MAFIA','DOCTOR','BODYGUARD'].includes(myRole)?'Done. Walk back home and get into bed (E). Close the doors you opened!':myRole==='DETECTIVE'&&(activeRoom?.game?.settings||state.settings)?.infiltration!==false?'Follow the glowing trails outside, or go back to bed (E).':'Done. You will fall asleep again in a moment.';
  } else if(phase==='MORNING')gameActionHint.textContent='Walk to the table and take a seat.';
  else if(phase==='DISCUSSION')gameActionHint.textContent='Talk it over.';
  else if(phase==='VOTING'){
@@ -773,23 +771,38 @@ const preyGlow=new THREE.Group();preyGlow.visible=false;scene.add(preyGlow);
  const mat=o=>new THREE.MeshBasicMaterial({color:0xffb45a,transparent:true,depthWrite:false,fog:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,...o});
  const wall=new THREE.Mesh(new THREE.CylinderGeometry(5.3,5.3,11,48,1,true),mat({map:new THREE.CanvasTexture(cv),opacity:.55}));wall.position.y=5.5;
  const ring=new THREE.Mesh(new THREE.RingGeometry(5,5.45,64),mat({opacity:.9}));ring.rotation.x=-Math.PI/2;ring.position.y=.06;preyGlow.add(wall,ring);}
-// Every possible target's name floats over their house, with the same number as in the list. Only the player whose turn it is sees them.
-const huntLabels=[];
-function clearHuntLabels(){for(const l of huntLabels){scene.remove(l.sprite);l.sprite.material.map.dispose();l.sprite.material.dispose();}huntLabels.length=0;}
-function addHuntLabel(id,name,button){
- const house=mafiaTargetHomes.find(x=>x.id===id)?.house;if(!house)return;
- const cv=document.createElement('canvas'),cx=cv.getContext('2d'),key=button.querySelector('kbd').textContent,font='800 44px "Nunito", sans-serif';cx.font=font;cv.width=Math.ceil(cx.measureText(name).width)+118;cv.height=80;
+// A name sign that keeps its size on screen and shows through walls. `key` is the small tile in front of the name.
+function nameSprite(name,key,{size=.05,tile='#ffd23f',ink='#1d2233',order=20}={}){
+ const cv=document.createElement('canvas'),cx=cv.getContext('2d'),font='800 44px "Nunito", sans-serif';cx.font=font;cv.width=Math.ceil(cx.measureText(name).width)+118;cv.height=80;
  cx.fillStyle='rgba(29,34,51,.92)';cx.beginPath();cx.roundRect(2,2,cv.width-4,76,20);cx.fill();cx.strokeStyle='#454f70';cx.lineWidth=3;cx.stroke();
- cx.fillStyle='#ffd23f';cx.beginPath();cx.roundRect(12,12,56,56,13);cx.fill();cx.font=font;cx.textBaseline='middle';cx.textAlign='center';cx.fillStyle='#1d2233';cx.fillText(String(key),40,42);cx.textAlign='left';cx.fillStyle='#fff';cx.fillText(name,86,42);
+ cx.fillStyle=tile;cx.beginPath();cx.roundRect(12,12,56,56,13);cx.fill();cx.font=font;cx.textBaseline='middle';cx.textAlign='center';cx.fillStyle=ink;if(String(key).length>1)cx.font='800 36px "Nunito", sans-serif';cx.fillText(String(key),40,42);cx.font=font;cx.textAlign='left';cx.fillStyle='#fff';cx.fillText(name,86,42);
  const map=new THREE.CanvasTexture(cv);map.colorSpace=THREE.SRGBColorSpace;
  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthTest:false,depthWrite:false,fog:false,toneMapped:false,sizeAttenuation:false}));
- sprite.scale.set(.05*cv.width/cv.height,.05,1);sprite.renderOrder=20;sprite.visible=false;scene.add(sprite);
- const dist=document.createElement('small');button.lastChild.append(dist);huntLabels.push({id,house,sprite,dist});
+ sprite.scale.set(size*cv.width/cv.height,size,1);sprite.renderOrder=order;sprite.visible=false;scene.add(sprite);return sprite;
+}
+function clearNameSprites(list){for(const l of list){scene.remove(l.sprite);l.sprite.material.map.dispose();l.sprite.material.dispose();}list.length=0;}
+// Every house shows its owner's name and its number to everyone, all match long.
+const houseLabels=[];let houseLabelKey='';
+function syncHouseLabels(){
+ const owners=(activeRoom?.players||[]).filter(p=>p.house),key=JSON.stringify(owners.map(p=>[p.id,p.house,p.name]));if(key===houseLabelKey)return;houseLabelKey=key;clearNameSprites(houseLabels);
+ for(const p of owners)houseLabels.push({id:p.id,house:p.house,sprite:nameSprite(p.name,String(p.house).padStart(2,'0'),{size:.04,tile:p.id===selfId?'#ffd98a':'#454f70',ink:p.id===selfId?'#1d2233':'#fff',order:19})});
+}
+// `marked` is the house the on-screen marker already names. A target's own sign, with its key, replaces the plain one.
+function updateHouseLabels(marked){
+ const on=started&&!cine&&!isSleeping&&Boolean(latestGameState)&&latestGameState.phase!=='LOBBY';
+ for(const l of houseLabels){const h=houseInfo(l.house);l.sprite.position.set(h.x,5.2,h.z);l.sprite.visible=on&&l.house!==marked&&!huntLabels.some(x=>x.house===l.house&&x.sprite.visible);l.sprite.material.opacity=latestGameState?.players?.find(p=>p.id===l.id)?.alive===false?.5:1;}
+}
+// On a night walk, each possible target's sign carries the same number key as the list. Only the player whose turn it is sees the keys.
+const huntLabels=[];
+function clearHuntLabels(){clearNameSprites(huntLabels);}
+function addHuntLabel(id,name,button){
+ const house=mafiaTargetHomes.find(x=>x.id===id)?.house;if(!house)return;
+ const sprite=nameSprite(name,button.querySelector('kbd').textContent),dist=document.createElement('small');button.lastChild.append(dist);huntLabels.push({id,house,sprite,dist});
 }
 function updateHuntLabels(){const on=isHunting()&&!cine;for(const l of huntLabels){const h=houseInfo(l.house),d=Math.hypot(h.x-player.position.x,h.z-player.position.z);l.sprite.position.set(h.x,5.2,h.z);l.sprite.visible=on&&l.id!==prey&&d>4.6;const t=`${Math.round(d)} m`;if(l.dist.textContent!==t)l.dist.textContent=t;}}
 function preyHouse(){if(!prey||!isHunting())return null;const t=mafiaTargetHomes.find(x=>x.id===prey);return t?.house&&latestGameState.players?.find(p=>p.id===prey)?.alive?t:null;}
 function updatePrey(){const t=preyHouse();if(!t){preyGlow.visible=false;if(latestGameState?.phase!=='NIGHT_ACTIONS')prey=null;return null;}
- const h=houseInfo(t.house),d=Math.hypot(h.x-player.position.x,h.z-player.position.z);preyGlow.position.set(h.x,0,h.z);preyGlow.visible=d>4.6;preyGlow.children[0].material.opacity=.26+Math.sin(performance.now()/420)*.07;return {h,d,name:t.name};}
+ const h=houseInfo(t.house),d=Math.hypot(h.x-player.position.x,h.z-player.position.z);preyGlow.position.set(h.x,0,h.z);preyGlow.visible=d>4.6;preyGlow.children[0].material.opacity=.26+Math.sin(performance.now()/420)*.07;return {h,d,name:t.name,house:t.house};}
 function submitNightAction(targetId){socket.emit('submitNightAction',{targetId});actionWasSubmitted=true;renderGameState(latestGameState);requestMouseLock();}
 function submitVote(targetId){socket.emit('submitVote',{targetId});actionWasSubmitted=true;renderGameState(latestGameState);requestMouseLock();}
 function setLocalSleeping(on){
@@ -877,7 +890,7 @@ function applyLocalServerState(p){
  }
  if(poseMode==='stand'&&Math.hypot(sp.x-player.position.x,sp.z-player.position.z)>2.4&&!p.sleeping&&!p.sitting)player.position.copy(sp);
 }
-function syncRoom(room){activeRoom=room;queueMicrotask(()=>{if(started){dockHostControls(true);if(latestGameState)updateBanner(latestGameState);}});if(room.houseCount)buildVillage(room.houseCount);if(room.game?.weather)setWeather(room.game.weather);roomCodeDisplay.textContent=room.code;document.querySelector('#playerCount').textContent=`${room.count} / ${room.maxPlayers}`;document.querySelector('#hostLabel').textContent=room.hostId===selfId?'You are the host':'Host: '+(room.players.find(p=>p.id===room.hostId)?.name||'?');isRoomHost=room.hostId===selfId;document.querySelector('#hostSettings').classList.toggle('hidden',!isRoomHost||room.game?.phase!=='LOBBY');document.querySelector('#botControls').classList.toggle('hidden',!isRoomHost||room.game?.phase!=='LOBBY');if(room.game?.settings)applyRoomSettings(room.game.settings);startMatchBtn.style.display=isRoomHost&&room.game?.phase==='LOBBY'?'inline-block':'none';const minP=room.minPlayers||6;startMatchBtn.disabled=room.players.filter(p=>p.connected!==false).length<minP;const short=minP-room.players.filter(p=>p.connected!==false).length;startMatchBtn.textContent=short>0?`Need ${short} more`:'Start game';startMatchBtn.classList.toggle('primary-btn',short<=0);startMatchBtn.classList.toggle('secondary-btn',short>0);{const fill=document.querySelector('#fillBotsBtn');fill.classList.toggle('hidden',short<=0);fill.textContent=`Fill to ${minP} with bots`;}const liveIds=new Set();for(const p of room.players){if(p.id===selfId){applyLocalServerState(p);if(p.sleeping&&!isSleeping&&latestGameState?.phase!=='LOBBY')setLocalSleeping(true);continue;}liveIds.add(p.id);addRemotePlayer(p);}for(const [id,r] of remotePlayers){if(!liveIds.has(id)){disposeRemote(r);remotePlayers.delete(id);}}
+function syncRoom(room){activeRoom=room;syncHouseLabels();queueMicrotask(()=>{if(started){dockHostControls(true);if(latestGameState)updateBanner(latestGameState);}});if(room.houseCount)buildVillage(room.houseCount);if(room.game?.weather)setWeather(room.game.weather);roomCodeDisplay.textContent=room.code;document.querySelector('#playerCount').textContent=`${room.count} / ${room.maxPlayers}`;document.querySelector('#hostLabel').textContent=room.hostId===selfId?'You are the host':'Host: '+(room.players.find(p=>p.id===room.hostId)?.name||'?');isRoomHost=room.hostId===selfId;document.querySelector('#hostSettings').classList.toggle('hidden',!isRoomHost||room.game?.phase!=='LOBBY');document.querySelector('#botControls').classList.toggle('hidden',!isRoomHost||room.game?.phase!=='LOBBY');if(room.game?.settings)applyRoomSettings(room.game.settings);startMatchBtn.style.display=isRoomHost&&room.game?.phase==='LOBBY'?'inline-block':'none';const minP=room.minPlayers||6;startMatchBtn.disabled=room.players.filter(p=>p.connected!==false).length<minP;const short=minP-room.players.filter(p=>p.connected!==false).length;startMatchBtn.textContent=short>0?`Need ${short} more`:'Start game';startMatchBtn.classList.toggle('primary-btn',short<=0);startMatchBtn.classList.toggle('secondary-btn',short>0);{const fill=document.querySelector('#fillBotsBtn');fill.classList.toggle('hidden',short<=0);fill.textContent=`Fill to ${minP} with bots`;}const liveIds=new Set();for(const p of room.players){if(p.id===selfId){applyLocalServerState(p);if(p.sleeping&&!isSleeping&&latestGameState?.phase!=='LOBBY')setLocalSleeping(true);continue;}liveIds.add(p.id);addRemotePlayer(p);}for(const [id,r] of remotePlayers){if(!liveIds.has(id)){disposeRemote(r);remotePlayers.delete(id);}}
  ui.setView({room,selfId});if(!started)ui.drawLobby(room,selfId);{const me=room.players.find(p=>p.id===selfId);if(me)localCharacter.setModel(ui.characterOf(me));if(me?.spectator&&!isSleeping){poseMode='dead';player.visible=false;}}
  applyDoorStates(room.doors);applyWorldObjects(room);updateTableCards();if(room.game)renderGameState(room.game);}
 function createOrJoin(kind){setLocalName(usernameInput.value);try{localStorage.setItem('rg5.name',usernameInput.value.trim());}catch{/* private mode */}const payload={name:playerName,maxPlayers:12,resumeToken,character:ui.myCharacter()};if(kind==='join')payload.code=roomCodeInput.value.trim().toUpperCase();if(kind==='join'&&payload.code.length!==6){connectionHint.textContent='Enter the complete 6-character room code.';return;}createRoomBtn.disabled=true;joinRoomBtn.disabled=true;socket.timeout(7000).emit(kind==='create'?'createRoom':'joinRoom',payload,(err,result)=>{createRoomBtn.disabled=!socket.connected;joinRoomBtn.disabled=!socket.connected;if(err){connectionHint.textContent='The server did not respond. Please try again.';return;}if(!result?.ok){if(result?.pending)resumed=true;connectionHint.textContent=result?.error||'Could not connect to this room.';return;}resumed=true;leftOffline=false;dropInvite();selfId=result.selfId;ui.clearJournal();syncRoom(result.room);if(result.spectator){menu.classList.add('hidden');enter();showToast('A match is running. You are watching until it ends.',6000);}else{menu.classList.add('hidden');lobbyPanel.classList.remove('hidden');}connectionHint.textContent='';});}

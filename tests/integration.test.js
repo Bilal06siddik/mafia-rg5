@@ -54,6 +54,7 @@ const isAlive = (m, i) => m.alive().includes(m.cs[i]);
 test('A. Mafia wins after enough kills; results, history and stats are correct', async () => {
   const m = await match(six); await m.night({ MAFIA: 3, DOCTOR: 1, DETECTIVE: 0 });
   assert.equal(isAlive(m, 3), false); assert.equal(m.cs[2].got('privateInvestigation')[0].result, 'MAFIA');
+  for (const c of m.cs) for (const o of m.cs) assert.equal(c.room.players.find((p) => p.id === o.id).house, o.home.house, 'everyone sees who owns each house, also after a death');
   const log = async (i) => JSON.stringify(await new Promise((r) => m.cs[i].s.emit('matchLog', r))); assert.match(await log(2), /NIGHT_ACTION/); assert.doesNotMatch(await log(4), /NIGHT_ACTION|NIGHT_RESOLVED|MAFIA/);
   for (const i of [0, 1, 3, 4, 5]) assert.equal(m.cs[i].got('privateInvestigation').length, 0, 'investigation leaked');
   await m.vote({ 0: 4, 1: 4, 2: 4, 4: 0, 5: null }); assert.equal(isAlive(m, 4), false);
@@ -214,10 +215,15 @@ test('U. Hidden night turns, Doctor porch visit, Detective-last 3D trails, and a
       moveTo(doc, victim.home.house, 0, HOUSE.D / 2 + 1.2); await wait(50);
       doc.s.emit('submitNightAction', { targetId: victim.id }); await wait(60);
       moveTo(doc, doc.home.house, -1, -1); await wait(50);
+    } else if (role === 'DETECTIVE') {
+      det.s.emit('submitNightAction', { targetId: maf.id }); await wait(60); det.s.emit('submitNightAction', { targetId: victim.id }); await wait(60);
+      assert.equal(det.me().sleeping, false, 'the Detective may still follow the trails after checking a player');
     }
   });
   assert.equal(order.at(-1), 'DETECTIVE', 'Detective must wake last');
   assert.equal(isAlive(m, 3), true, 'Doctor porch protection saved the victim');
+  assert.deepEqual(det.got('privateInvestigation').map((r) => [r.targetId, r.result]), [[maf.id, 'MAFIA']], 'one check a night, Mafia or not');
+  for (const c of m.cs) if (c !== det) assert.equal(c.got('privateInvestigation').length, 0, 'investigation leaked');
   assert.ok(det.got('detectiveTrails').length === 1 && det.got('detectiveTrails')[0].footprints.length > 0, 'Detective received 3D night trails');
   for (const c of m.cs) if (c !== det) assert.equal(c.got('detectiveTrails').length, 0, `${c.name} must not receive detectiveTrails`);
   for (const c of m.cs) for (const e of c.journal.values()) if (e.source === 'heard') assert.doesNotMatch(e.clue, /mafia|doctor|detective|bodyguard/i, 'heard clues must not reveal roles');
