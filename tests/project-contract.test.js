@@ -10,7 +10,7 @@ const client = readFileSync(resolve(root, 'src/main.js'), 'utf8');
 const html = readFileSync(resolve(root, 'index.html'), 'utf8');
 
 test('server and client JavaScript parse successfully', () => {
-  for (const file of ['server.js', 'server/game.js', 'server/worker-io.js', 'src/main.js', 'src/desktop.js', 'src/p2p.js', 'src/relay.js', 'src/window.js', 'src/host.worker.js']) {
+  for (const file of ['server.js', 'server/game.js', 'server/worker-io.js', 'src/main.js', 'src/desktop.js', 'src/p2p.js', 'src/relay.js', 'src/voice.js', 'src/window.js', 'src/host.worker.js']) {
     const result = spawnSync(process.execPath, ['--check', resolve(root, file)], { encoding: 'utf8' });
     assert.equal(result.status, 0, `${file}: ${result.stderr}`);
   }
@@ -45,9 +45,10 @@ test('phases 4–8 systems have server/client event paths', () => {
   }
 });
 
-test('no in-game voice stack is present', () => {
-  const all = `${server}\n${client}\n${html}`;
-  assert.doesNotMatch(all, /getUserMedia|RTCPeerConnection|LiveKit|mediasoup|push-to-talk|microphone/i);
+test('voice chat is a lobby option that starts switched off, and sound never passes through the server', () => {
+  assert.match(server, /DEFAULT_SETTINGS = \{[^}]*voice: false/);
+  assert.match(html, /<input id="settingVoice" type="checkbox"> /);
+  assert.doesNotMatch(server, /getUserMedia|RTCPeerConnection|LiveKit|mediasoup/i);
 });
 
 test('all literal client DOM selectors resolve to unique HTML IDs', () => {
