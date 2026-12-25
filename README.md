@@ -58,6 +58,7 @@ npm run test:mp    # movement, seat and door checks; start `npm run server` firs
 npm run app        # the desktop app with live reload (needs Rust, see tauri.app)
 npm run app:build  # the installer for this system
 npm run balance    # win rates of bot matches with 5 and 6 players
+node tools/look.mjs <path of Chrome>  # after npm run build: pictures of every time of day and weather, checked for broken pixels
 ```
 | Where | What |
 |---|---|
@@ -74,6 +75,7 @@ npm run balance    # win rates of bot matches with 5 and 6 players
 | `shared/ghosts.js`, `src/ghosts.js` | Ghosts: what the dead may do, how they look, the bet and whisper panel |
 | `src/main.js`, `src/ui.js` | 3D game, panels |
 | `src/sounds.js`, `src/ambience.js`, `src/audio.js` | Sound effects, wind and weather, volume. The recordings are in `public/sounds` |
+| `src/scenery.js`, `src/post.js`, `src/art.js` | Ground, grass, sky, rain; glow and smooth edges; painted textures |
 
 **New version of the game:** raise `version` in `package.json` and get it into `main`. GitHub publishes it in a few minutes, and installed apps fetch it at the next start (or within 15 minutes while open). Friends need the same first two numbers to play together.
 

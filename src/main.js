@@ -5,17 +5,15 @@ import { loadHouseKit, buildHouseVisual, DOOR as HOUSE_DOOR } from './house.js';
 import { place, createPropBatch } from './props.js';
 import { initFx, blinkAwake, closeEyes, openEyes, narrate, setVoice, voiceEnabled, deathCinematic, clearDeath, clearNarration } from './fx.js';
 import { playSong, SONG_NAMES } from './music.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { createPost } from './post.js';
+import { createGround, createGrass, createSky, createRain, createHalos, blowWind, duskAmount } from './scenery.js';
 import '@fontsource/lilita-one/latin-400.css';
 import '@fontsource/nunito/latin-600.css';
 import '@fontsource/nunito/latin-700.css';
 import '@fontsource/nunito/latin-800.css';
 import './style.css';
 import { createMaterials, scaleBoxUV } from './art.js';
-import { createCharacter, wrapAngle, damp } from './avatar.js';
+import { createCharacter, wrapAngle, damp, detail } from './avatar.js';
 import { HOUSE, WALL, BED, FURNITURE, TABLE_R, SEAT_R, SEAT_COUNT, wellSpot, houseAt } from '../shared/world.js';
 import { updateAmbience, thunder } from './ambience.js';
 import * as sfx from './sounds.js';
@@ -34,7 +32,7 @@ const interactionText = document.querySelector('#interactionText');
 const toastEl = document.querySelector('#toast');
 const sleepVeil = document.querySelector('#sleepVeil'), sleepVeilText = document.querySelector('#sleepVeilText'), sleepHeard = document.querySelector('#sleepHeard'), sleepTimer = document.querySelector('#sleepTimer');
 let selfId = null; // stable player id: it survives reconnects, unlike the socket's own id
-let homeHouse = null, myBedPosition = null, currentWeather = 'CLEAR', dayAmount = 0, weatherParticles = null, audioContext = null, audioEnabled = true, lastLocalStep = 0, stormFlashTimer = 0, localGesture = null, localGestureUntil = 0;
+let homeHouse = null, myBedPosition = null, currentWeather = 'CLEAR', dayAmount = 0, audioContext = null, audioEnabled = true, lastLocalStep = 0, stormFlashTimer = 0, localGesture = null, localGestureUntil = 0;
 const usernameInput = document.querySelector('#username');
 const createRoomBtn = document.querySelector('#createRoomBtn');
 const joinRoomBtn = document.querySelector('#joinRoomBtn');
@@ -81,9 +79,10 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x354447);
 scene.fog = new THREE.FogExp2(0x354447, 0.006); // readable night haze, not opaque darkness
 const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, .1, 400);
-const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+// Medium and High smooth the edges in src/post.js; only Low, which draws straight to the screen, needs it here.
+const renderer = new THREE.WebGLRenderer({antialias:(()=>{try{return localStorage.getItem('rg5.gfx')==='low';}catch{return false;}})(), powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
-let composer=null,bloomPass=null,usePost=true;
+let usePost=true;
 renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -96,19 +95,8 @@ const mats = createMaterials();
 const hemi = new THREE.HemisphereLight(0xd9e6e0,0x59614f,2.05); scene.add(hemi);
 const ambientFill = new THREE.AmbientLight(0x9aada4,0.62); scene.add(ambientFill);
 const moon = new THREE.DirectionalLight(0xd9e4dc,2.15); moon.position.set(-25,35,15); moon.castShadow=true; moon.shadow.mapSize.set(1024,1024);moon.shadow.bias=-.0004;moon.shadow.normalBias=.03; moon.shadow.camera.left=-46; moon.shadow.camera.right=46; moon.shadow.camera.top=46; moon.shadow.camera.bottom=-46; scene.add(moon);
-const SKY={};
-{ // sky dome: gradient, stars and a glowing moon (blended by the day/night cycle)
- const skyMat=SKY.mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{top:{value:new THREE.Color(0x0b1622)},bottom:{value:new THREE.Color(0x3a4a4c)}},vertexShader:'varying vec3 vP;void main(){vP=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform vec3 top;uniform vec3 bottom;varying vec3 vP;void main(){float h=clamp(vP.y*1.6,0.,1.);gl_FragColor=vec4(mix(bottom,top,pow(h,.7)),1.);}'});
- const sky=new THREE.Mesh(new THREE.SphereGeometry(170,32,16),skyMat);sky.renderOrder=-1;scene.add(sky);
- const n=900,pos=new Float32Array(n*3);for(let i=0;i<n;i++){const u=Math.random(),v=Math.random()*.9+.1,th=u*Math.PI*2,ph=Math.acos(v);pos[i*3]=Math.sin(ph)*Math.cos(th)*160;pos[i*3+1]=Math.cos(ph)*160;pos[i*3+2]=Math.sin(ph)*Math.sin(th)*160;}
- const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.BufferAttribute(pos,3));SKY.stars=new THREE.Points(sg,new THREE.PointsMaterial({color:0xdfe6ff,size:.9,sizeAttenuation:false,fog:false,transparent:true,opacity:.8}));scene.add(SKY.stars);
- const moonDisc=SKY.moon=new THREE.Mesh(new THREE.CircleGeometry(7,40),new THREE.MeshBasicMaterial({color:0xf3eed8,fog:false,transparent:true}));moonDisc.position.set(-75,95,45);moonDisc.lookAt(0,0,0);scene.add(moonDisc);
- const glow=SKY.glow=new THREE.Mesh(new THREE.CircleGeometry(16,40),new THREE.MeshBasicMaterial({color:0xcfd8d0,transparent:true,opacity:.12,fog:false,depthWrite:false}));glow.position.copy(moonDisc.position).multiplyScalar(1.01);glow.lookAt(0,0,0);scene.add(glow);
-}
-composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));
-bloomPass=new UnrealBloomPass(new THREE.Vector2(innerWidth/2,innerHeight/2),.55,.5,.82);composer.addPass(bloomPass);composer.addPass(new OutputPass());
-window.addEventListener('resize',()=>{composer.setSize(innerWidth,innerHeight);composer.setPixelRatio(renderer.getPixelRatio());});
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(160,160),mats.grass); ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
+const sky=createSky(scene),rain=createRain(scene),halos=createHalos(scene),ground=createGround(scene,mats),grass=createGrass(scene);
+const post=createPost(renderer,scene,camera),fitPost=()=>post.setSize(innerWidth,innerHeight,renderer.getPixelRatio());fitPost();
 
 function box(parent, x,y,z, sx,sy,sz, mat, opts={}) { const geo=new THREE.BoxGeometry(sx,sy,sz); if(mat.map)scaleBoxUV(geo,sx,sy,sz,opts.tile||1); const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); m.castShadow=opts.cast!==false; m.receiveShadow=true; m.userData.ownedGeo=true; parent.add(m); return m; }
 function cylinder(parent,x,y,z,r1,r2,h,mat,segments=12){const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,segments),mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;m.userData.ownedGeo=true;parent.add(m);return m;}
@@ -150,10 +138,6 @@ function addLamp(x,z,parent=scene){
 }
 const TREE_MODELS=['nature/tree_single_A','nature/tree_single_B','nature/trees_A_large','nature/trees_B_large','nature/trees_A_medium'];
 function addTree(x,z,s=1,kind=null){const k=kind??Math.floor(Math.abs(Math.sin(x*12.9+z*78.2))*TREE_MODELS.length)%TREE_MODELS.length;const cluster=k>=2;scenePropBatch.add(TREE_MODELS[k],{x,z,ry:(x*7+z*3)%6.28,s:(cluster?6.5:6)*s});if(Math.abs(x)<42&&Math.abs(z)<42)addCircleCollider(x,z,(cluster?2.6:.45)*s,4);}
-
-// Village paths and plaza
-box(scene,0,.015,0,13,.04,13,mats.path,{cast:false});
-for(let i=0;i<4;i++){box(scene,0,.02,(i-1.5)*3.15,1.1,.05,2.7,mats.stone,{cast:false});box(scene,(i-1.5)*3.15,.02,0,2.7,.05,1.1,mats.stone,{cast:false});}
 
 // Meeting table: round top, apron, pedestal and eight legs at a believable 0.78 m height.
 const table = new THREE.Group(); scene.add(table);
@@ -226,11 +210,9 @@ function createHouse(index,x,z,angle,parent=scene){
  const dz=HOUSE.D/2;
  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=angle;g.userData.houseIndex=index;parent.add(g);
  houseInfos.push({index,x,z,angle});
- // Gravel path from the porch to the plaza edge (house-local +z points at the plaza).
- {const r0=6.5,zFrom=dz+.75,zTo=HOUSE.ring-r0,len=zTo-zFrom,mid=(zFrom+zTo)/2;box(g,0,.017,mid,2.0,.04,len,mats.path,{cast:false});}
  // ---- Shell: modular CC0 walls, roof, windows, shutters, door (see src/house.js) ---------
- let hinge,backWindows=[];
- if(houseKit){({hinge,backWindows}=buildHouseVisual(g,houseKit,index));}
+ let hinge,backWindows=[],glass=null;
+ if(houseKit){({hinge,backWindows,glass}=buildHouseVisual(g,houseKit,index));}
  else{hinge=new THREE.Group();hinge.position.set(HDOOR.hingeX,0,HDOOR.z);g.add(hinge);}
  // Plaque beside the door: house number, or your own name on your own house (only you see that)
  {const cv=document.createElement('canvas');cv.width=256;cv.height=96;const cx=cv.getContext('2d'),tx=new THREE.CanvasTexture(cv);tx.colorSpace=THREE.SRGBColorSpace;tx.anisotropy=8;
@@ -245,12 +227,12 @@ function createHouse(index,x,z,angle,parent=scene){
  putLocal('furniture/table_small',{x:2.25,z:.1,shadow:false});putLocal('furniture/chair_A_wood',{x:1.5,z:.1,ry:Math.PI/2,shadow:false});putLocal('furniture/book_set',{x:2.25,y:.8,z:.1,ry:.3,s:.6,shadow:false});
  putLocal('furniture/rug_oval_A',{x:.3,z:.6,ry:Math.PI/2,s:.9,shadow:false});
  putLocal('furniture/lamp_standing',{x:-2.3,z:2.25,shadow:false});
- putLocal('furniture/shelf_A_small',{x:-2.62,y:1.6,z:.4,ry:Math.PI/2,shadow:false});
+ putLocal('furniture/shelf_A_small',{x:-2.62,y:1.6,z:-1.95,ry:Math.PI/2,shadow:false});
  // Outside clutter so houses don't look copy-pasted
  if(index%2)putLocal('props/barrel',{x:2.55,z:dz+.55,s:4,ry:index});else putLocal('props/crate_A_big',{x:-2.5,z:dz+.6,s:3.4,ry:index*.7});
  // ---- Interior light + switch (served from the shared PointLight pool) ---------------------
  const lampPos=localHousePoint(x,z,0,0,angle);const lamp={x:lampPos.x,y:2.45,z:lampPos.z,color:0xffc98a,intensity:14,distance:11,decay:1.6,house:index,userData:{baseIntensity:14}};lampSources.push(lamp);
- const lampObj={layout:true,kind:'lamp',house:index,light:lamp,open:true,position:localHousePoint(x,z,1.15,dz-.45,angle),label:'Light switch'};interactables.push(lampObj);houseLamps.push(lampObj);
+ const lampObj={layout:true,kind:'lamp',house:index,light:lamp,open:true,position:localHousePoint(x,z,1.15,dz-.45,angle),label:'Light switch',glass};interactables.push(lampObj);houseLamps.push(lampObj);
  // ---- Back windows: shutters open/close (evidence) -----------------------------------------
  for(const bw of backWindows){const windowObj={layout:true,kind:'window',house:index,side:bw.localX,shOpen:bw.open,shClosed:bw.closed,open:false,position:localHousePoint(x,z,bw.localX,-2.25,angle)};interactables.push(windowObj);windowObjects.push(windowObj);}
  // ---- Door ---------------------------------------------------------------------------------
@@ -281,7 +263,7 @@ function buildVillage(n){
  if(layoutGroup){scene.remove(layoutGroup);layoutGroup.traverse(o=>{if(o.isInstancedMesh)o.dispose();else if(o.geometry&&o.userData.ownedGeo)o.geometry.dispose();if(o.material?.map?.isCanvasTexture){o.material.map.dispose();o.material.dispose();}});}
  for(let i=colliders.length-1;i>=0;i--)if(colliders[i].tag==='layout')colliders.splice(i,1);
  for(let i=interactables.length-1;i>=0;i--)if(interactables[i].layout)interactables.splice(i,1);
- doors.length=0;windowObjects.length=0;houseLamps.length=0;houseInfos.length=0;lampSources.length=0;
+ for(const l of houseLamps)l.glass?.dispose();doors.length=0;windowObjects.length=0;houseLamps.length=0;houseInfos.length=0;lampSources.length=0;
  layoutGroup=new THREE.Group();scene.add(layoutGroup);layoutPropBatch=createPropBatch(layoutGroup);buildTag='layout';
  for(let i=0;i<n;i++){const a=i*Math.PI*2/n;createHouse(i+1,Math.sin(a)*houseRadius,Math.cos(a)*houseRadius,a+Math.PI,layoutGroup);}
  // Street lamps and the noticeboard sit between paths, never on one.
@@ -290,9 +272,13 @@ function buildVillage(n){
  {const w=wellSpot(n);place(layoutGroup,'props/well',{x:w.x,z:w.z,ry:.6,s:3.2});addCircleCollider(w.x,w.z,1.1,2);}
  layoutPropBatch.build();
  buildTag=null;
+ paintGround();grass.plant(n);halos.place(lampSources.filter(l=>!l.house));
  if(activeRoom){applyDoorStates(activeRoom.doors);applyWorldObjects(activeRoom);}
  updateLightPool(true);
 }
+// Things that stand on the ground darken it a little where they touch it.
+function shineGround(){ground.shine(currentHouseCount,new Set(houseLamps.filter(l=>!l.open).map(l=>l.house)),lampSources.filter(l=>!l.house));}
+function paintGround(){shineGround();ground.paint(currentHouseCount,colliders.filter(c=>c.circle&&c.r!==TABLE_R).map(c=>({x:c.x,z:c.z,r:c.r*1.5+.45})));}
 buildVillage(6);
 loadHouseKit().then(k=>{houseKit=k;const n=currentHouseCount||6;currentHouseCount=0;buildVillage(n);}).catch(e=>console.error('house kit failed',e));
 function insideHouse(p){for(const h of houseInfos){const dx=p.x-h.x,dz=p.z-h.z,c=Math.cos(h.angle),s=Math.sin(h.angle);const lx=dx*c-dz*s,lz=dx*s+dz*c;if(Math.abs(lx)<HOUSE.W/2-.05&&Math.abs(lz)<HOUSE.D/2-.05)return true;}return false;}
@@ -303,15 +289,12 @@ for(let i=0;i<34;i++){const a=i/34*Math.PI*2+rand01()*.05;addTree(Math.sin(a)*40
 for(let i=0;i<26;i++){const a=(i+.5)/26*Math.PI*2;const r=33.5+rand01()*2.5;addTree(Math.sin(a)*r,Math.cos(a)*r,.85+rand01()*.4,i%2);}
 for(let i=0;i<30;i++){const a=rand01()*Math.PI*2,r=46+rand01()*14;scenePropBatch.add(TREE_MODELS[2+(i%3)],{x:Math.sin(a)*r,z:Math.cos(a)*r,ry:rand01()*6,s:7+rand01()*2,shadow:false});}
 
-{ // grass tufts, shrubs and rocks keep the ground from reading as a flat plane
+{ // rocks keep the ground from reading as a flat plane
  const clearOf=(x,z)=>{const r=Math.hypot(x,z);if(r<30)return false;if(Math.hypot(x-Math.sin(7*Math.PI/8)*32.5,z-Math.cos(7*Math.PI/8)*32.5)<8)return false;return true;};
- const tuftGeo=new THREE.ConeGeometry(.035,.26,4);const tufts=new THREE.InstancedMesh(tuftGeo,mats.leaf,900);const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),sc=new THREE.Vector3(),pv=new THREE.Vector3();let n=0;
- while(n<900){const a=rand01()*Math.PI*2,r=30+rand01()*10;const px=Math.sin(a)*r,pz=Math.cos(a)*r;if(!clearOf(px,pz))continue;e.set((rand01()-.5)*.3,rand01()*6,(rand01()-.5)*.3);q.setFromEuler(e);const s=.6+rand01()*.9;sc.set(s,s*(.7+rand01()*.8),s);pv.set(px,.1*s,pz);m4.compose(pv,q,sc);tufts.setMatrixAt(n++,m4);}
- scene.add(tufts);
  let placed=0;while(placed<26){const a=rand01()*Math.PI*2,r=30+rand01()*7;const px=Math.sin(a)*r,pz=Math.cos(a)*r;if(!clearOf(px,pz))continue;const s=.5+rand01()*.7;
   {const rk=['nature/rock_single_A','nature/rock_single_B','nature/rock_single_C'][placed%3];scenePropBatch.add(rk,{x:px,z:pz,ry:rand01()*6,s:4.5*s});addCircleCollider(px,pz,.6*s,.5);}
   placed++;}
- scenePropBatch.build();
+ scenePropBatch.build();paintGround();
 }
 
 // Characters are animated CC0 models (src/avatar.js); the local player and every remote player use them.
@@ -332,24 +315,30 @@ function canSeeAtNight(at){const from=player.position,d=from.distanceTo(at);if(d
 // Which side something is on, for whoever looks through the camera: -1 is left, 1 is right.
 function sideOf(p){const dx=p.x-player.position.x,dz=p.z-player.position.z;return .8*(dx*Math.cos(yaw)-dz*Math.sin(yaw))/Math.max(1.5,Math.hypot(dx,dz));}
 const nightVals={fog:new THREE.Color(0x26343a),hemi:1.35,amb:.38,moon:1.5,flash:0,dark:false};
-const DAY={top:new THREE.Color(0x4f86c6),bottom:new THREE.Color(0xc9dbe0),fog:new THREE.Color(0xb9ccd2),sun:new THREE.Color(0xfff1d6),sky:new THREE.Color(0xcfe4ff)};
-const NIGHT={top:new THREE.Color(0x0b1622),bottom:new THREE.Color(0x3a4a4c),moon:new THREE.Color(0xd9e4dc),sky:new THREE.Color(0xd9e6e0)};
-const SUN_POS=new THREE.Vector3(32,48,22),MOON_POS=new THREE.Vector3(-25,35,15);
+const DAY={top:new THREE.Color(0x3f7cc4),bottom:new THREE.Color(0xc3dcea),fog:new THREE.Color(0xb4cbd6),sun:new THREE.Color(0xffe9c4),sky:new THREE.Color(0xc4dcff),earth:new THREE.Color(0x77704a)};
+const NIGHT={top:new THREE.Color(0x0a1526),bottom:new THREE.Color(0x2e4258),moon:new THREE.Color(0xb4ccf2),sky:new THREE.Color(0xb6cbe6),earth:new THREE.Color(0x4a5550)},DUSK={light:new THREE.Color(0xffa468),fog:new THREE.Color(0x8a7168)};
+const SUN_POS=new THREE.Vector3(36,42,24),MOON_POS=new THREE.Vector3(-25,35,15);
 function dayTarget(){const ph=latestGameState?.phase;if(!ph||['LOBBY','ROLE_CONFIRMATION','MORNING','DISCUSSION','VOTING','ROUND_COMPLETE','RESULTS'].includes(ph))return 1;if(ph==='RETURN_HOME')return .25;return 0;}
 function updateDayNight(dt){
  dayAmount+=(dayTarget()-dayAmount)*(1-Math.exp(-dt*.7));
  const d=dayAmount*(nightVals.dark?.55:1),n=1-dayAmount;
- SKY.mat.uniforms.top.value.lerpColors(NIGHT.top,DAY.top,d);SKY.mat.uniforms.bottom.value.lerpColors(NIGHT.bottom,DAY.bottom,d);
- scene.fog.color.lerpColors(nightVals.fog,DAY.fog,d);scene.background.copy(scene.fog.color);
- hemi.intensity=nightVals.hemi+(2.3-nightVals.hemi)*d;hemi.color.lerpColors(NIGHT.sky,DAY.sky,d);
- ambientFill.intensity=nightVals.amb+(.55-nightVals.amb)*d;
- moon.intensity=nightVals.moon+(3.4-nightVals.moon)*d+nightVals.flash;moon.color.lerpColors(NIGHT.moon,DAY.sun,d);moon.position.lerpVectors(MOON_POS,SUN_POS,d);
- SKY.stars.material.opacity=.8*n;SKY.moon.material.opacity=n;SKY.glow.material.opacity=.12*n;SKY.stars.visible=n>.02;
+ const dusk=duskAmount(d)*(nightVals.dark?.3:1),gloom=currentWeather==='CLEAR'?0:currentWeather==='STORM'?1:.7;
+ skyTop.lerpColors(NIGHT.top,DAY.top,d);skyLow.lerpColors(NIGHT.bottom,DAY.bottom,d);sky.set(skyTop,skyLow,d,SUN_POS,gloom);
+ scene.fog.color.lerpColors(nightVals.fog,DAY.fog,d).lerp(DUSK.fog,dusk*.35);scene.background.copy(scene.fog.color);
+ hemi.intensity=nightVals.hemi+(1.75-nightVals.hemi)*d;hemi.color.lerpColors(NIGHT.sky,DAY.sky,d);hemi.groundColor.lerpColors(NIGHT.earth,DAY.earth,d);
+ ambientFill.intensity=nightVals.amb+(.5-nightVals.amb)*d;
+ moon.intensity=nightVals.moon+(4.4-nightVals.moon)*d+nightVals.flash;moon.color.lerpColors(NIGHT.moon,DAY.sun,d).lerp(DUSK.light,dusk*.7);moon.position.lerpVectors(MOON_POS,SUN_POS,d);
  renderer.toneMappingExposure=1.25-.2*d;
- if(bloomPass)bloomPass.strength=.26*n+.08;
+ post.strength=.05+.13*n;
+ const lampsOn=currentWeather==='BLACKOUT'?0:1;mats.shade.emissiveIntensity=lampsOn*1.2;halos.set(lampsOn*Math.min(1,n*1.6),currentWeather==='FOG'?1:['RAIN','STORM'].includes(currentWeather)?.5:0);
+ ground.lit=lampsOn*n;ground.day=d*(1-gloom);post.night=n;
+ // Lit rooms glow through their windows. From inside, the panes stay clear.
+ const inside=houseAt(currentHouseCount,camera.position.x,camera.position.z);
+ for(const l of houseLamps)if(l.glass)l.glass.emissiveIntensity=l.open&&l.house!==inside?lampsOn*n*1.5:0;
 }
-function setWeather(weather){const nextWeather=weather||'CLEAR';if(nextWeather===currentWeather)return;currentWeather=nextWeather;nightVals.flash=0;stormFlashTimer=0;const dark=['BLACKOUT','STORM'].includes(currentWeather);scene.fog.density=currentWeather==='FOG'?.012:currentWeather==='RAIN'?.008:.006;nightVals.fog.set(currentWeather==='FOG'?0x55605f:0x26343a);nightVals.hemi=dark?.8:1.35;nightVals.amb=currentWeather==='BLACKOUT'?.1:dark?.25:.38;nightVals.moon=currentWeather==='BLACKOUT'?.35:dark?.85:1.5;nightVals.dark=dark;for(const s of lampSources){const lampObj=s.house?houseLamps.find(l=>l.light===s):null;s.intensity=currentWeather==='BLACKOUT'||(lampObj&&!lampObj.open)?0:s.userData.baseIntensity;}updateLightPool(true);if(weatherParticles){scene.remove(weatherParticles);weatherParticles.geometry.dispose();weatherParticles.material.dispose();weatherParticles=null;}if(['RAIN','STORM'].includes(currentWeather)){const count=650,arr=new Float32Array(count*3);for(let i=0;i<count;i++){arr[i*3]=(Math.random()-.5)*70;arr[i*3+1]=Math.random()*22;arr[i*3+2]=(Math.random()-.5)*70;}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(arr,3));const mat=new THREE.PointsMaterial({color:0x9aaeb1,size:.055,transparent:true,opacity:.55,depthWrite:false});weatherParticles=new THREE.Points(geo,mat);scene.add(weatherParticles);}}
-function updateWeather(dt){if(currentWeather==='STORM'){stormFlashTimer+=dt;if(stormFlashTimer>12){thunder(audioEnabled?audioContext:null,{asleep:isSleeping,inside:Boolean(houseAt(currentHouseCount,player.position.x,player.position.z))});nightVals.flash=ui.comfort.reduce?.4:4;stormFlashTimer=-.25;}else if(stormFlashTimer>0)nightVals.flash=0;}if(!weatherParticles)return;const a=weatherParticles.geometry.attributes.position;for(let i=0;i<a.count;i++){let y=a.getY(i)-dt*(currentWeather==='STORM'?27:19);if(y<0){y=18+Math.random()*4;a.setX(i,(Math.random()-.5)*70);a.setZ(i,(Math.random()-.5)*70);}a.setY(i,y);}a.needsUpdate=true;}
+const skyTop=new THREE.Color(),skyLow=new THREE.Color();
+function setWeather(weather){const nextWeather=weather||'CLEAR';if(nextWeather===currentWeather)return;currentWeather=nextWeather;nightVals.flash=0;stormFlashTimer=0;const dark=['BLACKOUT','STORM'].includes(currentWeather);scene.fog.density=currentWeather==='FOG'?.012:currentWeather==='RAIN'?.008:.006;nightVals.fog.set(currentWeather==='FOG'?0x55605f:0x26343a);nightVals.hemi=currentWeather==='BLACKOUT'?1:dark?.8:1.35;nightVals.amb=currentWeather==='BLACKOUT'?.22:dark?.36:.42;nightVals.moon=currentWeather==='BLACKOUT'?.35:dark?.85:1.5;nightVals.dark=dark;for(const s of lampSources){const lampObj=s.house?houseLamps.find(l=>l.light===s):null;s.intensity=currentWeather==='BLACKOUT'||(lampObj&&!lampObj.open)?0:s.userData.baseIntensity;}updateLightPool(true);}
+function updateWeather(dt){if(currentWeather==='STORM'){stormFlashTimer+=dt;if(stormFlashTimer>12){thunder(audioEnabled?audioContext:null,{asleep:isSleeping,inside:Boolean(houseAt(currentHouseCount,player.position.x,player.position.z))});nightVals.flash=ui.comfort.reduce?.4:4;stormFlashTimer=-.25;}else if(stormFlashTimer>0)nightVals.flash=0;}rain.update(dt,currentWeather,camera.position,houseAt(currentHouseCount,camera.position.x,camera.position.z)>0);if(!ui.comfort.reduce)blowWind(dt);}
 function addEvidence(record){if(record)ui.addEvidence(record);}
 const SEAT_SIGNS={WAVE:'👋',POINT:'👉',RAISE_HAND:'✋',SHRUG:'🤷'};
 function showGesture(playerId,gesture){const remote=remotePlayers.get(playerId);if(remote){if(remote.mode==='sit'&&SEAT_SIGNS[gesture]){const base=remote.root.userData.playerName;remote.character.setName(`${SEAT_SIGNS[gesture]} ${base}`);clearTimeout(remote.signTimer);remote.signTimer=setTimeout(()=>remote.character.setName(remote.root.userData.playerName),3000);}remote.gesture=gesture;remote.gestureUntil=performance.now()+(SONG_NAMES.includes(gesture)?6200:1900);}}
@@ -661,7 +650,14 @@ document.querySelector('#hdSkip').addEventListener('click',()=>{socket.emit('hos
 {const v=document.querySelector('#voiceToggle');v.checked=voiceEnabled();v.addEventListener('change',()=>setVoice(v.checked));}
 
 const interactSub=document.querySelector('#interactSub');let frameNo=0;renderer.shadowMap.autoUpdate=false;
-function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);move(dt);
+// Computers that cannot keep up get a lighter picture by themselves: first without edge smoothing, then with fewer pixels,
+// less grass and calmer shadows. The next start begins one step below the last one, so a slow computer settles quickly and a passing hiccup is forgotten.
+let easier=(()=>{try{return Math.max(0,Math.min(3,Number(localStorage.getItem('rg5.easier'))||0)-1);}catch{return 0;}})(),paceTime=0,paceFrames=0,paceLast=0,slowSpells=0;
+const pixelRatioFor=q=>Math.min(devicePixelRatio,q==='low'?1:q==='medium'?1.25:1.5)*[1,1,.8,.65][easier];
+function applyPicture(){renderer.setPixelRatio(pixelRatioFor(document.querySelector('#graphicsQuality').value));renderer.setSize(innerWidth,innerHeight);post.smoothing=easier?0:4;grass.share=document.querySelector('#graphicsQuality').value==='low'?.35:[1,1,.6,.35][easier];detail.distance=easier?4:7.5;fitPost();}
+function keepPace(now){const gap=now-paceLast;paceLast=now;if(easier>2||gap>400||document.hidden){paceTime=paceFrames=0;return;}paceTime+=gap;paceFrames++;if(paceTime<3000)return;
+ slowSpells=paceFrames/paceTime*1000<42?slowSpells+1:0;paceTime=paceFrames=0;if(slowSpells>1){slowSpells=0;easier++;try{localStorage.setItem('rg5.easier',easier);}catch{/* private mode */}applyPicture();}}
+function animate(){requestAnimationFrame(animate);keepPace(performance.now());const dt=Math.min(clock.getDelta(),.04);move(dt);
  for(const d of doors){if(Math.abs(d.target-d.angle)>.0005){d.angle+=(d.target-d.angle)*(1-Math.exp(-dt*(d.speed||6.5)));if(Math.abs(d.target-d.angle)<.002)d.angle=d.target;d.object.rotation.y=d.angle;}}
  const gestureActive=localGesture&&performance.now()<localGestureUntil;if(!gestureActive)localGesture=null;
  const nowMs=performance.now();
@@ -686,7 +682,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  updateHud(dt);
  const blind=started&&isSleeping&&isLocalAlive()&&!cine;sleepVeil.classList.toggle('hidden',!blind);if(blind){let txt=latestGameState?.phase==='RETURN_HOME'?'Waiting for the village to fall asleep…':latestGameState?.phase==='NIGHT_ACTIONS'?latestGameState.quietNight?'The first night is calm. The Mafia stays asleep.':'The village sleeps… listen closely to your neighbors.':'Eyes closed…';const heard=performance.now()<heardUntil?heardText:'',left=pbTimer.classList.contains('hidden')?'':pbTimer.textContent;if(sleepVeilText.textContent!==txt)sleepVeilText.textContent=txt;if(sleepHeard.textContent!==heard)sleepHeard.textContent=heard;if(sleepTimer.textContent!==left)sleepTimer.textContent=left;}
  dreamFrame(dt,blind&&latestGameState?.phase==='NIGHT_ACTIONS',paused||ui.panelOpen()?{}:keys);
- if(started&&!paused&&!cine&&poseMode!=='sit'&&!isSleeping&&!tween&&isLocalAlive()){currentTarget=nearestInteractable();if(currentTarget){interactSub.textContent=currentTarget.kind==='door'?'Tap: fast and loud. Hold: slow and silent.':'';interactionText.textContent=currentTarget.kind==='kill'?`Kill ${currentTarget.name}`:currentTarget.kind==='protect'?`${myRole==='BODYGUARD'?'Guard':'Protect'} ${currentTarget.name}`:currentTarget.kind==='noticeboard'?'Read the noticeboard':currentTarget.kind==='door'?`${currentTarget.open?'Close':'Open'} House ${String(currentTarget.house).padStart(2,'0')}`:currentTarget.kind==='window'?`${currentTarget.open?'Close':'Open'} Window`:currentTarget.kind==='lamp'?`${currentTarget.open?'Switch off':'Switch on'} Light`:currentTarget.kind==='bed'?(latestGameState?.phase==='NIGHT_ACTIONS'?'Get back into bed':'Lie down and sleep'):'Sit at the table';interaction.classList.remove('hidden');}else interaction.classList.add('hidden');}else{currentTarget=null;const rise=started&&!paused&&!cine&&poseMode==='sit'&&!tween&&isLocalAlive()&&['LOBBY','MORNING'].includes(latestGameState?.phase);if(rise){interactionText.textContent='Stand up';interactSub.textContent='';}interaction.classList.toggle('hidden',!rise);}updateDoorHold();if(dreamNow())return; /* the eyes are shut: draw only the dream */if(frameNo++%2===0)renderer.shadowMap.needsUpdate=true;if(usePost&&composer)composer.render(dt);else renderer.render(scene,camera);}
+ if(started&&!paused&&!cine&&poseMode!=='sit'&&!isSleeping&&!tween&&isLocalAlive()){currentTarget=nearestInteractable();if(currentTarget){interactSub.textContent=currentTarget.kind==='door'?'Tap: fast and loud. Hold: slow and silent.':'';interactionText.textContent=currentTarget.kind==='kill'?`Kill ${currentTarget.name}`:currentTarget.kind==='protect'?`${myRole==='BODYGUARD'?'Guard':'Protect'} ${currentTarget.name}`:currentTarget.kind==='noticeboard'?'Read the noticeboard':currentTarget.kind==='door'?`${currentTarget.open?'Close':'Open'} House ${String(currentTarget.house).padStart(2,'0')}`:currentTarget.kind==='window'?`${currentTarget.open?'Close':'Open'} Window`:currentTarget.kind==='lamp'?`${currentTarget.open?'Switch off':'Switch on'} Light`:currentTarget.kind==='bed'?(latestGameState?.phase==='NIGHT_ACTIONS'?'Get back into bed':'Lie down and sleep'):'Sit at the table';interaction.classList.remove('hidden');}else interaction.classList.add('hidden');}else{currentTarget=null;const rise=started&&!paused&&!cine&&poseMode==='sit'&&!tween&&isLocalAlive()&&['LOBBY','MORNING'].includes(latestGameState?.phase);if(rise){interactionText.textContent='Stand up';interactSub.textContent='';}interaction.classList.toggle('hidden',!rise);}updateDoorHold();if(dreamNow())return; /* the eyes are shut: draw only the dream */if(frameNo++%(easier>1?4:2)===0)renderer.shadowMap.needsUpdate=true;if(usePost)post.render();else renderer.render(scene,camera);}
 
 function renderGameState(state){
  if(!state)return; const key=phaseKey(state); if(key!==lastPhaseKey){lastPhaseKey=key;actionWasSubmitted=false;choice=undefined;} latestGameState=state;
@@ -878,7 +874,7 @@ function addRemotePlayer(data){
  r.connected=data.connected!==false;
 }
 function applyDoorStates(doorStates={}){const now=performance.now();for(const d of doors){if(now-(d.localToggleAt||0)<1200)continue;if(latestGameState?.phase==='NIGHT_ACTIONS'&&!(d.house in doorStates))continue; /* out of sight at night: unknown, not shut */const open=Boolean(doorStates[d.house]);if(open!==d.open)setDoorOpen(d,open);}}
-function applyWorldObjects(room){for(const w of windowObjects){const open=Boolean(room.windows?.[`${w.house}:${w.side}`]);w.open=open;setShutters(w,open);}for(const l of houseLamps){const on=room.lamps?.[String(l.house)]!==false;l.open=on;l.light.intensity=on&&currentWeather!=='BLACKOUT'?l.light.userData.baseIntensity:0;}updateLightPool(true);}
+function applyWorldObjects(room){for(const w of windowObjects){const open=Boolean(room.windows?.[`${w.house}:${w.side}`]);w.open=open;setShutters(w,open);}for(const l of houseLamps){const on=room.lamps?.[String(l.house)]!==false;l.open=on;l.light.intensity=on&&currentWeather!=='BLACKOUT'?l.light.userData.baseIntensity:0;}updateLightPool(true);shineGround();}
 function applyRoomSettings(settings){const map={settingRoleReveal:'roleReveal',settingInfiltration:'infiltration',settingEvidence:'evidence',settingWeather:'weather',settingVoice:'voice',settingDoctorRepeat:'doctorRepeat',settingJester:'jester',settingMedium:'medium'};for(const [id,key] of Object.entries(map)){const el=document.getElementById(id);if(el)el.checked=Boolean(settings[key]);}const preset=document.querySelector('#settingRolePreset');if(preset)preset.value=settings.rolePreset||'classic';document.querySelector('#settingMafia').value=String(settings.mafiaCount||0);for(const [id,key] of [['settingNight','nightSeconds'],['settingReturn','returnSeconds'],['settingDiscussion','discussionSeconds'],['settingGather','gatherSeconds'],['settingVoting','votingSeconds']]){const el=document.getElementById(id);if(el)el.value=String(settings[key]||45);}}
 function saveRoomSettings(){if(!isRoomHost)return;socket.emit('updateSettings',{roleReveal:document.querySelector('#settingRoleReveal').checked,infiltration:document.querySelector('#settingInfiltration').checked,evidence:document.querySelector('#settingEvidence').checked,weather:document.querySelector('#settingWeather').checked,voice:document.querySelector('#settingVoice').checked,doctorRepeat:document.querySelector('#settingDoctorRepeat').checked,jester:document.querySelector('#settingJester').checked,medium:document.querySelector('#settingMedium').checked,rolePreset:document.querySelector('#settingRolePreset').value,mafiaCount:Number(document.querySelector('#settingMafia').value),nightSeconds:Number(document.querySelector('#settingNight').value),returnSeconds:Number(document.querySelector('#settingReturn').value),gatherSeconds:Number(document.querySelector('#settingGather').value),discussionSeconds:Number(document.querySelector('#settingDiscussion').value),votingSeconds:Number(document.querySelector('#settingVoting').value)});}
 let restoreState=true;
@@ -914,7 +910,7 @@ socket.on('playerMoved',data=>{const r=remotePlayers.get(data.id);if(!r||!data.p
  if(r.mode==='sleep'){r.mode='stand';r.tween=makeTween(r.root,new THREE.Vector3(tx,0,tz),r.root.rotation.y,.9);}
  r.targetPosition.set(tx,0,tz);r.lookYaw=(data.yaw||0)+Math.PI;r.targetYaw=Number.isFinite(data.facing)?data.facing:r.lookYaw;r.moving=Boolean(data.moving);r.crouched=Boolean(data.crouched);r.sprinting=Boolean(data.sprinting);});
 socket.on('doorState',data=>{const door=doors.find(d=>d.house===data.house);if(!door)return;const dd=player.position.distanceTo(door.position);if(!isSleeping&&dd<(data.quiet?3:16)&&['NIGHT_ACTIONS','LOBBY','MORNING','DISCUSSION','RETURN_HOME','ROUND_COMPLETE'].includes(latestGameState?.phase||'LOBBY'))sfx.door(ensureAudio(),{open:Boolean(data.open),quiet:Boolean(data.quiet),gain:.9*(1-dd/20),pan:sideOf(door.position)});setDoorOpen(door,Boolean(data.open),Boolean(data.quiet));door.localToggleAt=0;});
-socket.on('worldObjectState',data=>{if(data.kind==='WINDOW'){const w=windowObjects.find(x=>x.house===data.house&&x.side===data.side);if(w){w.open=data.open;setShutters(w,data.open);}}else if(data.kind==='LAMP'){const l=houseLamps.find(x=>x.house===data.house);if(l){l.open=data.open;l.light.intensity=data.open&&currentWeather!=='BLACKOUT'?l.light.userData.baseIntensity:0;updateLightPool(true);}}});
+socket.on('worldObjectState',data=>{if(data.kind==='WINDOW'){const w=windowObjects.find(x=>x.house===data.house&&x.side===data.side);if(w){w.open=data.open;setShutters(w,data.open);}}else if(data.kind==='LAMP'){const l=houseLamps.find(x=>x.house===data.house);if(l){l.open=data.open;l.light.intensity=data.open&&currentWeather!=='BLACKOUT'?l.light.userData.baseIntensity:0;updateLightPool(true);shineGround();}}});
 socket.on('playerReconnected',data=>showToast(`${data.name} reconnected.`));
 socket.on('playerSleep',data=>{
  const sleeping=Boolean(data.sleeping),pos=new THREE.Vector3(data.position.x,0,data.position.z),faceYaw=Number.isFinite(data.yaw)?data.yaw+Math.PI:null;
@@ -1045,8 +1041,8 @@ window.addEventListener('mousemove',e=>{if(wheelOpen){aimWheel(e);return;}if(doc
 // The browser grants the mouse lock late; if a panel opened meanwhile, give the cursor back.
 document.addEventListener('pointerlockchange',()=>{const own=ownUnlock;ownUnlock=false;if(!document.pointerLockElement&&started&&!paused&&document.hasFocus()&&!own&&!ui.panelOpen()&&!needsCursor())pause();if(document.pointerLockElement&&(paused||ui.panelOpen()||needsCursor()))document.exitPointerLock();});
 renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
-window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
-document.querySelector('#graphicsQuality').addEventListener('change',e=>{const q=e.target.value;usePost=q!=='low';setTimeout(()=>composer?.setPixelRatio(renderer.getPixelRatio()),0);renderer.setPixelRatio(Math.min(devicePixelRatio,q==='low'?1:q==='medium'?1.25:1.5));renderer.shadowMap.enabled=q!=='low'&&document.querySelector('#shadowsToggle').checked;const sm=q==='high'?2048:1024;if(moon.shadow.mapSize.x!==sm){moon.shadow.mapSize.set(sm,sm);moon.shadow.map?.dispose();moon.shadow.map=null;renderer.shadowMap.needsUpdate=true;}renderer.setSize(innerWidth,innerHeight);if(e.isTrusted)showToast(`Graphics: ${q}`);});
+window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);fitPost();});
+document.querySelector('#graphicsQuality').addEventListener('change',e=>{const q=e.target.value;usePost=q!=='low';renderer.shadowMap.enabled=q!=='low'&&document.querySelector('#shadowsToggle').checked;const sm=q==='high'?2048:1024;if(moon.shadow.mapSize.x!==sm){moon.shadow.mapSize.set(sm,sm);moon.shadow.map?.dispose();moon.shadow.map=null;renderer.shadowMap.needsUpdate=true;}if(e.isTrusted){easier=0;try{localStorage.removeItem('rg5.easier');}catch{/* private mode */}}applyPicture();if(e.isTrusted)showToast(`Graphics: ${q}`);});
 document.querySelector('#sensitivity').value=String(mouseSensitivity*1000);document.querySelector('#sensitivity').addEventListener('input',e=>{mouseSensitivity=Number(e.target.value)/1000;try{localStorage.setItem('rg5.sens',String(mouseSensitivity));}catch{}});
 document.querySelector('#shadowsToggle').addEventListener('change',e=>{renderer.shadowMap.enabled=e.target.checked&&document.querySelector('#graphicsQuality').value!=='low';});
 document.querySelector('#soundBtn').addEventListener('click',()=>{audioEnabled=!audioEnabled;voice.setSound(audioEnabled);if(audioEnabled)ensureAudio();else audioContext?.suspend?.();document.querySelector('#soundBtn').textContent=audioEnabled?'🔊':'🔇';showToast(`Sound ${audioEnabled?'on':'off'}`);});
@@ -1065,6 +1061,9 @@ requestAnimationFrame(()=>{loading.style.opacity='0';window.setTimeout(()=>loadi
 if(new URLSearchParams(location.search).has('qa')){
 window.__bwBuild=n=>buildVillage(n);
  window.__bw={songs,THREE,scene,camera,player,localCharacter,doors,interactables,colliders,remotePlayers,
+  renderer,post,grass,setEasier(v){easier=v;applyPicture();},createCharacter,
+  /** Jumps straight to the light of a phase and weather, for pictures and speed checks. */
+  look(phase,weather='CLEAR'){latestGameState={phase,players:[]};setWeather(weather);dayAmount=dayTarget();},
   get yaw(){return yaw;},set yaw(v){yaw=v;},get pitch(){return pitch;},set pitch(v){pitch=v;},
   start(){menu.classList.add('hidden');hud.classList.remove('hidden');loading.classList.add('hidden');started=true;},
   setFirstPerson(v){firstPerson=v;},buildVillage,keys,sitDown,standUp,interact,setDoorOpen,seatWorld,houseWorld,blocked,seatExit,isSeatOccupied,

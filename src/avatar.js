@@ -12,15 +12,39 @@ const SIT_SHIFT = 0.36;               // the sit clip keeps the hips behind the 
 const LIE_SHIFT = 0.42;               // lying pose's body sits this far toward the foot of the bed
 const loader = new GLTFLoader();
 const cache = new Map();
-let animPromise = null;
+let animPromise = null, lighterPromise = null;
+/** Shorter triangle lists for characters far away and for their shadows (tools/characters/lod.mjs). Up close the full model is drawn. */
+function loadLighter() {
+  if (!lighterPromise) lighterPromise = new THREE.FileLoader().setResponseType('arraybuffer').loadAsync('/models/chars/lighter.bin').then((buf) => {
+    const len = new DataView(buf).getUint32(0, true); return { about: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))), lists: new Uint16Array(buf, 4 + len) };
+  }).catch((e) => { console.warn('lighter characters unavailable', e); return null; });
+  return lighterPromise;
+}
+export const detail = { distance: 7.5 }; // metres up to which a character is drawn in full
+/** Puts the three triangle lists behind each other in one buffer, so switching costs nothing. */
+function addLighter(mesh, about, lists) {
+  const g = mesh.geometry, parts = about?.[`${mesh.material.name}|${g.attributes.position.count}`]; if (!parts || !g.index) return;
+  const full = g.index.array, all = new (g.attributes.position.count > 65535 ? Uint32Array : Uint16Array)(full.length + parts[0][1] + parts[1][1]); all.set(full);
+  let at = full.length; g.userData.lists = [[0, full.length]]; for (const [from, count] of parts) { all.set(lists.subarray(from, from + count), at); g.userData.lists.push([at, count]); at += count; }
+  g.setIndex(new THREE.BufferAttribute(all, 1)); g.setDrawRange(0, full.length);
+}
+function useLighter(model) {
+  model.traverse((o) => {
+    const lists = o.geometry?.userData.lists; if (!lists) return; const pick = (geometry, i) => geometry.setDrawRange(lists[i][0], lists[i][1]);
+    o.onBeforeRender = (_r, _s, camera, geometry) => { const e = o.matrixWorld.elements, c = camera.matrixWorld.elements; pick(geometry, Math.hypot(e[12] - c[12], e[13] - c[13], e[14] - c[14]) > detail.distance ? 1 : 0); };
+    o.onBeforeShadow = (_r, _o, _c, _sc, geometry) => pick(geometry, 2);
+  });
+}
 function loadAnimations() {
   if (!animPromise) animPromise = loader.loadAsync('/models/chars/animations.glb').then((g) => Object.fromEntries(g.animations.map((c) => [c.name, c])));
   return animPromise;
 }
 export function loadModel(name) {
-  if (!cache.has(name)) cache.set(name, Promise.all([loader.loadAsync(`/models/chars/${name}.glb`), loadAnimations()]).then(([gltf, sharedClips]) => {
+  if (!cache.has(name)) cache.set(name, Promise.all([loader.loadAsync(`/models/chars/${name}.glb`), loadAnimations(), loadLighter()]).then(([gltf, sharedClips, lighter]) => {
     gltf.scene.updateMatrixWorld(true);
-    gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+    gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true;
+      // Skip characters that are out of view. The sphere is wide enough for every pose, dance and bed.
+      if (o.isSkinnedMesh) o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 2.6); else o.frustumCulled = false; if (lighter) addLighter(o, lighter.about[name], lighter.lists); } });
     // Weapons/shields that ship attached to the rig do not belong in a village of townsfolk.
     gltf.scene.traverse((o) => { if (/sword|shield|axe|staff|wand|crossbow|dagger|knife|spellbook|arrow|quiver|mug|throwable/i.test(o.name)) o.visible = false; });
     const dances = buildDanceClips(gltf.scene);
@@ -123,7 +147,7 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
   ch.setModel = (next) => { if (ch.model && ch.loaded === next) return; ch.modelName = next; loadModel(next).then(({ gltf, scale, clips }) => {
     if (ch.modelName !== next || ch.loaded === next) return;
     if (ch.model) { ch.mixer.stopAllAction(); body.remove(ch.model); ch.actions = {}; ch.current = null; ch.state.mode = 'stand'; ch.state.oneShot = null; } ch.loaded = next;
-    const model = cloneSkinned(gltf.scene); model.scale.setScalar(scale); body.add(model); ch.model = model;
+    const model = cloneSkinned(gltf.scene); model.scale.setScalar(scale); useLighter(model); body.add(model); ch.model = model;
     ch.mixer = new THREE.AnimationMixer(model);
     for (const [n, c] of Object.entries(clips)) ch.actions[n] = ch.mixer.clipAction(c);
     ch.play('Idle', { fade: 0 });
