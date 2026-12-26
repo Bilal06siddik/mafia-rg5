@@ -14,7 +14,7 @@ import '@fontsource/nunito/latin-800.css';
 import './style.css';
 import { createMaterials, scaleBoxUV } from './art.js';
 import { createCharacter, wrapAngle, damp, detail } from './avatar.js';
-import { HOUSE, WALL, BED, FURNITURE, TABLE_R, SEAT_R, SEAT_COUNT, wellSpot, houseAt, toLocal, TABLE_TOP, standHeight } from '../shared/world.js';
+import { HOUSE, WALL, BED, FURNITURE, TABLE_R, SEAT_R, SEAT_COUNT, wellSpot, houseAt, toLocal, TABLE_TOP, CHAIR_R, CHAIR_TOP, standHeight } from '../shared/world.js';
 import { updateAmbience, thunder } from './ambience.js';
 import * as sfx from './sounds.js';
 import * as ui from './ui.js';
@@ -153,7 +153,7 @@ addCircleCollider(0,0,TABLE_R,.85).top=TABLE_TOP; // top: you can land on it
 scenePropBatch.add('village/centrepiece',{y:.782,s:1});
 
 const chairSpots=[];
-for(let i=0;i<SEAT_COUNT;i++){const a=i*Math.PI*2/SEAT_COUNT;const x=Math.sin(a)*SEAT_R,z=Math.cos(a)*SEAT_R;chairSpots.push({x,z,a});scenePropBatch.add(i%2?'furniture/chair_B_wood':'furniture/chair_A_wood',{x,z,ry:a+Math.PI});const c={rotation:{y:a+Math.PI}};addCircleCollider(x,z,.3,.95);interactables.push({kind:'chair',object:c,label:'Sit at the table',position:new THREE.Vector3(x,.2,z),chair:c,seatIndex:i});}
+for(let i=0;i<SEAT_COUNT;i++){const a=i*Math.PI*2/SEAT_COUNT;const x=Math.sin(a)*SEAT_R,z=Math.cos(a)*SEAT_R;chairSpots.push({x,z,a});scenePropBatch.add(i%2?'furniture/chair_B_wood':'furniture/chair_A_wood',{x,z,ry:a+Math.PI});const c={rotation:{y:a+Math.PI}};Object.assign(addCircleCollider(x,z,CHAIR_R,.95),{top:CHAIR_TOP,seat:i});interactables.push({kind:'chair',object:c,label:'Sit at the table',position:new THREE.Vector3(x,.2,z),chair:c,seatIndex:i});}
 // Face-down role cards dealt in front of every seated player during the role reveal.
 const ROLE_COLORS={MAFIA:'#8e2b2b',DOCTOR:'#2f6b4f',DETECTIVE:'#2f4f7a',BODYGUARD:'#6b5a2f',JESTER:'#6b2f6b',MEDIUM:'#1f6468',CIVILIAN:'#4d4a42'};
 function cardTexture(role){const c=document.createElement('canvas');c.width=256;c.height=360;const x=c.getContext('2d');x.fillStyle=role?ROLE_COLORS[role]||'#4d4a42':'#1d2422';x.fillRect(0,0,256,360);x.strokeStyle='#c4a66e';x.lineWidth=10;x.strokeRect(12,12,232,336);x.fillStyle='#e8dcc0';x.textAlign='center';x.textBaseline='middle';if(role){x.font='bold 30px monospace';x.fillText(role,128,180);x.font='16px monospace';x.fillText('MAFIA RG5',128,300);}else{x.font='bold 70px serif';x.fillText('RG5',128,180);}const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;}
@@ -523,20 +523,21 @@ function sameSide(b,p,q){
 function blocked(next,from=player.position){
  const radius=.38;
  for(const b of colliders){
-  if(b.enabled===false||(!b.circle&&!b.obb)||(b.top&&myHop.y>=b.top-.1))continue;const to=edgeDistance(b,next.x,next.z);if(to>=radius)continue;
+  if(b.enabled===false||(!b.circle&&!b.obb)||(b.top&&myHop.y>=b.top-.1&&!(b.seat!==undefined&&isSeatOccupied(b.seat))))continue;const to=edgeDistance(b,next.x,next.z);if(to>=radius)continue;
   const now=edgeDistance(b,from.x,from.z);if(now<radius&&to>=now-1e-4&&sameSide(b,from,next))continue; // already touching it, e.g. a door that just swung here: you can always step away, on your own side
   return true;
  }
  return Math.abs(next.x)>43||Math.abs(next.z)>43;
 }
 const staminaFill=document.querySelector('#staminaFill');
-// You can jump onto the table and the beds, and nothing else. Heights are never sent: everyone works them out from where somebody is (standHeight).
+// You can jump onto the table, the free chairs around it and the beds, and nothing else. Heights are never sent: the server only tells who is up on
+// something (raised), and everyone works out how high from where they are (standHeight).
 const JUMP_SPEED=5.4,GRAVITY=15.5,JUMP_REST=150,HEADROOM=1.05; // about 94 cm high and 0.7 s long; the rest lets others see each jump on its own; indoors the ceiling stops you
 const hop=()=>({on:false,leapt:false,y:0,v:0,landedAt:0});
 function leap(h){h.on=h.leapt=true;h.v=JUMP_SPEED;}
 /** Moves a jump or a fall on. True in the frame in which the feet touch something. */
-function stepHop(h,dt,at){
- const floor=standHeight(currentHouseCount,at.x,at.z);
+function stepHop(h,dt,at,up=true){
+ const floor=up?standHeight(currentHouseCount,at.x,at.z):0;
  if(!h.on){if(h.y<=floor+.02){h.y=damp(h.y,floor,18,dt);return false;}h.on=true;h.v=0;} // walked off the edge
  h.y+=h.v*dt-GRAVITY*dt*dt/2;h.v-=GRAVITY*dt;if(h.y>HEADROOM&&insideHouse(at)){h.y=HEADROOM;h.v=Math.min(h.v,0);}
  if(h.v>0||h.y>floor)return false;endHop(h,floor);h.landedAt=performance.now();return true;
@@ -583,8 +584,8 @@ function move(dt){
 
 function updateRemote(r,dt){
  if(r.tween)endHop(r.hop,r.root.position.y);
- else if(r.mode!=='stand')endHop(r.hop,r.mode==='dead'?standHeight(currentHouseCount,r.root.position.x,r.root.position.z):0);
- else if(stepHop(r.hop,dt,r.root.position)&&r.root.visible)sfx.landing(ensureAudio(),{distance:player.position.distanceTo(r.root.position),surface:surfaceAt(r.root.position.x,r.root.position.z),occluded:soundOccluded(player.position,r.root.position),pan:sideOf(r.root.position)});
+ else if(r.mode!=='stand')endHop(r.hop,r.mode==='dead'&&r.raised?standHeight(currentHouseCount,r.root.position.x,r.root.position.z):0);
+ else if(stepHop(r.hop,dt,r.root.position,r.raised)&&r.root.visible)sfx.landing(ensureAudio(),{distance:player.position.distanceTo(r.root.position),surface:surfaceAt(r.root.position.x,r.root.position.z),occluded:soundOccluded(player.position,r.root.position),pan:sideOf(r.root.position)});
  if(r.tween){if(stepTween(r.root,r.tween,dt))r.tween=null;r.speed+=(0-r.speed)*(1-Math.exp(-dt*9));}
  else{
   const p=r.root.position,dx=r.targetPosition.x-p.x,dz=r.targetPosition.z-p.z,dist=Math.hypot(dx,dz);
@@ -898,7 +899,7 @@ function addRemotePlayer(data){
  if(!data||data.id===selfId)return;
  if(data.spectator){const old=remotePlayers.get(data.id);if(old){disposeRemote(old);remotePlayers.delete(data.id);}return;}
  let r=remotePlayers.get(data.id);const isNew=!r||(!r.placed&&Boolean(data.position));
- if(!r){const character=createCharacter(data.name||'Guest',null,ui.characterOf(data));scene.add(character.root);r={character,root:character.root,targetPosition:new THREE.Vector3(),targetYaw:0,lookYaw:0,mode:'stand',speed:0,crouched:false,sprinting:false,jumping:false,hop:hop(),positionKnown:false,lastMovementAt:0,seatIndex:null,tween:null,eliminated:false,gone:false};remotePlayers.set(data.id,r);}
+ if(!r){const character=createCharacter(data.name||'Guest',null,ui.characterOf(data));scene.add(character.root);r={character,root:character.root,targetPosition:new THREE.Vector3(),targetYaw:0,lookYaw:0,mode:'stand',speed:0,crouched:false,sprinting:false,jumping:false,raised:false,hop:hop(),positionKnown:false,lastMovementAt:0,seatIndex:null,tween:null,eliminated:false,gone:false};remotePlayers.set(data.id,r);}
  r.character.setModel(ui.characterOf(data));
  const name=(data.name||'Guest')+(data.connected===false?' (away)':'');if(r.root.userData.playerName!==name){r.root.userData.playerName=name;r.character.setName(name);}
  if(data.position){
@@ -951,7 +952,7 @@ socket.on('playerMoved',data=>{const r=remotePlayers.get(data.id);if(!r||!data.p
  const tx=data.position.x,tz=data.position.z;
  if(r.mode==='sleep'){r.mode='stand';r.tween=makeTween(r.root,new THREE.Vector3(tx,0,tz),r.root.rotation.y,.9);}
  r.targetPosition.set(tx,0,tz);r.lookYaw=(data.yaw||0)+Math.PI;r.targetYaw=Number.isFinite(data.facing)?data.facing:r.lookYaw;r.moving=Boolean(data.moving);r.crouched=Boolean(data.crouched);r.sprinting=Boolean(data.sprinting);
- if(data.jumping&&!r.jumping&&r.mode==='stand'&&!r.tween)leap(r.hop);r.jumping=Boolean(data.jumping);});
+ if(data.jumping&&!r.jumping&&r.mode==='stand'&&!r.tween)leap(r.hop);r.jumping=Boolean(data.jumping);r.raised=Boolean(data.raised);});
 socket.on('doorState',data=>{const door=doors.find(d=>d.house===data.house);if(!door)return;const dd=player.position.distanceTo(door.position);if(!isSleeping&&dd<(data.quiet?3:16)&&['NIGHT_ACTIONS','LOBBY','MORNING','DISCUSSION','RETURN_HOME','ROUND_COMPLETE'].includes(latestGameState?.phase||'LOBBY'))sfx.door(ensureAudio(),{open:Boolean(data.open),quiet:Boolean(data.quiet),gain:.9*(1-dd/20),pan:sideOf(door.position)});setDoorOpen(door,Boolean(data.open),Boolean(data.quiet));door.localToggleAt=0;});
 socket.on('worldObjectState',data=>{if(data.kind==='WINDOW'){const w=windowObjects.find(x=>x.house===data.house&&x.side===data.side);if(w){w.open=data.open;setShutters(w,data.open);}}else if(data.kind==='LAMP'){const l=houseLamps.find(x=>x.house===data.house);if(l){l.open=data.open;l.light.intensity=data.open&&currentWeather!=='BLACKOUT'?l.light.userData.baseIntensity:0;updateLightPool(true);shineGround();}}});
 socket.on('playerReconnected',data=>showToast(`${data.name} reconnected.`));

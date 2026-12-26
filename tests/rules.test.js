@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { adjacentHouses, assignRoles, buildRoles, soundSide, mafiaCount, nightChoiceError, resolveMafiaTarget, resolveNight, scoreBets, tallyVotes, visibleTo, winnerOf } from '../server/rules.js';
-import { canWalk, standHeight, TABLE_TOP, houseAt, houseOrigin, toLocal, toWorld, wellSpot, FURNITURE, HOUSE } from '../shared/world.js';
+import { canWalk, standHeight, TABLE_TOP, CHAIR_TOP, houseAt, houseOrigin, toLocal, toWorld, wellSpot, FURNITURE, HOUSE } from '../shared/world.js';
 import { chooseNight, chooseVote, chooseWhisper, heardWhisper, newBrain, sawOpenDoor, sawPlayerAtHouse } from '../server/botbrain.js';
 
 const roles = new Map([['m1', 'MAFIA'], ['m2', 'MAFIA'], ['doc', 'DOCTOR'], ['det', 'DETECTIVE'], ['bg', 'BODYGUARD'], ['c1', 'CIVILIAN'], ['c2', 'CIVILIAN'], ['jes', 'JESTER']]);
@@ -64,7 +64,7 @@ test('Geometry: local/world round trip, walls, doors, furniture, table', () => {
 test('Only a jump gets you onto the table or a bed, and nothing else', () => {
   const open = () => true, bed = FURNITURE[0], desk = FURNITURE[3];
   assert.ok(canWalk(6, open, { x: 0, z: 4 }, { x: 0, z: 3 }, true).ok); assert.ok(canWalk(6, open, { x: 0, z: 3 }, { x: 0, z: 4 }).ok, 'walking off is fine');
-  assert.equal(standHeight(6, 0, 3), TABLE_TOP); assert.equal(standHeight(6, 0, 3.8), 0);
+  assert.equal(standHeight(6, 0, 3), TABLE_TOP); assert.equal(standHeight(6, Math.sin(.26) * 3.8, Math.cos(.26) * 3.8), 0); assert.equal(standHeight(6, 0, 3.9), CHAIR_TOP);
   for (let i = 1; i <= 6; i++) {
     const beside = toWorld(i, 6, -.9, -1), on = toWorld(i, 6, bed.x, bed.z), at = toWorld(i, 6, desk.x, desk.z), from = toWorld(i, 6, 1, .9);
     assert.equal(canWalk(6, open, beside, on).reason, 'furniture'); assert.ok(canWalk(6, open, beside, on, true).ok); assert.equal(standHeight(6, on.x, on.z), bed.top); assert.equal(standHeight(6, beside.x, beside.z), 0);

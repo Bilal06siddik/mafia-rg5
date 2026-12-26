@@ -387,3 +387,14 @@ test('Agent finds: in the lobby a new house never lands on somebody', async () =
   a.s.emit('playerMove', { position: { x: at.x, y: 0, z: at.z }, yaw: 0, facing: 0, moving: true }); await wait(80); const r = await b.ask('joinRoom', { name: 'B', code: made.room.code, resumeToken: b.token }); assert.ok(r.ok); await a.until((c) => c.got('positionCorrection').some((x) => x.force)); const p = a.got('positionCorrection').at(-1).position; assert.ok(Math.hypot(p.x, p.z) < 9);
   a.s.close(); b.s.close(); assert.equal(srv.p.errors, ''); srv.p.kill();
 });
+test('Whoever jumped onto the table or a bed can walk around on it, from the very edge; walking in from the ground is refused', async () => {
+  const srv = await server(['MAFIA']), c = new Client(srv.port, 'Hop'), n = 5; await c.ready; const made = await c.ask('createRoom', { name: 'Hop', resumeToken: c.token }); c.id = made.selfId; c.room = made.room; c.pos = { ...c.me().position };
+  const send = async (x, z, jumping = false) => { c.pos = { x, z }; c.s.emit('playerMove', { position: { x, y: 0, z }, yaw: 0, facing: 0, moving: true, jumping }); await wait(65); };
+  const go = async (x, z) => { for (let i = 0; i < 200; i++) { const dx = x - c.pos.x, dz = z - c.pos.z, d = Math.hypot(dx, dz); if (d < .02) return; const k = Math.min(1, .24 / d); await send(c.pos.x + dx * k, c.pos.z + dz * k); } }, refused = () => c.got('positionCorrection').length;
+  const path = (at) => [Math.sin(.26) * at, Math.cos(.26) * at];
+  await go(...path(5)); await go(...path(3.8)); assert.equal(refused(), 0); await send(...path(3)); assert.equal(refused(), 1, 'from the ground');
+  await go(...path(3.8)); await send(...path(3.6), true); await send(...path(3.4)); await go(...path(2.5)); await go(-2, -1); await go(...path(3.45)); await go(...path(2.9)); assert.equal(refused(), 1, 'on the table');
+  await go(...path(4)); await send(...path(3)); assert.equal(refused(), 2, 'back on the ground');
+  const W = (x, z) => { const p = toWorld(1, n, x, z); return [p.x, p.z]; }; await go(...path(6)); await go(...W(0, 5)); await go(...W(0, 3.8)); c.s.emit('doorState', { house: 1, open: true }); await wait(100); await go(...W(0, 1)); await go(...W(-.9, -1)); assert.equal(refused(), 2);
+  await send(...W(-1.6, -1)); assert.equal(refused(), 3, 'into the bed from the floor'); await go(...W(-.95, -1)); await send(...W(-1.2, -1), true); await send(...W(-1.3, -1)); await go(...W(-2, -1.5)); await go(...W(-2.2, -.6)); await go(...W(-1.3, -1)); await go(...W(-1.8, -1)); assert.equal(refused(), 3, 'on the bed'); c.s.close();
+});

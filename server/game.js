@@ -1,4 +1,4 @@
-import { HOUSE, SEAT_R, WORLD_LIMIT, houseAt, houseOrigin as originOf, toWorld, toLocal, canWalk } from '../shared/world.js';
+import { HOUSE, SEAT_R, WORLD_LIMIT, houseAt, houseOrigin as originOf, toWorld, toLocal, canWalk, standHeight } from '../shared/world.js';
 import { DREAM_KINDS, believable } from '../shared/dreams.js';
 import { ALL_LOOKS, validLook } from '../shared/wardrobe.js';
 import { BET_PHASES, GHOST_TOP, WHISPER_MAX, WHISPER_PHASES } from '../shared/ghosts.js';
@@ -171,7 +171,7 @@ function moveSideEffects(room, player, payload, now){
   if(night&&trailsOn(g)&&payload.moving&&payload.sprinting&&!payload.crouched&&now-(player.lastFootprintAt||0)>700){
     player.lastFootprintAt=now; g.nightPrints=g.nightPrints||[]; if(g.nightPrints.length<160)g.nightPrints.push({x:Math.round(player.position.x*100)/100,z:Math.round(player.position.z*100)/100,yaw:player.facing??player.yaw??0});
   }
-  const movement={id,position:player.position,yaw:player.yaw,facing:player.facing,moving:Boolean(payload.moving),sprinting:Boolean(payload.sprinting),crouched:Boolean(payload.crouched),jumping:player.jumping};
+  const movement={id,position:player.position,yaw:player.yaw,facing:player.facing,moving:Boolean(payload.moving),sprinting:Boolean(payload.sprinting),crouched:Boolean(payload.crouched),jumping:player.jumping,raised:Boolean(player.raised)};
   relayMove(room,id,movement);
 }
 function canSeeDoor(room,v,house){const g=room.game;if(!['NIGHT_ACTIONS','NIGHT_RESOLUTION'].includes(g.phase))return true;if(!v.awake||v.isBot)return false;if(g.roles.get(v.id)==='MAFIA'||v.house===house)return true;const hc=houseCountOf(room),d=houseLocal(hc,house,0,HOUSE_DEPTH/2);return Math.hypot(v.position.x-d.x,v.position.z-d.z)<16;}
@@ -726,10 +726,11 @@ io.on('connection', socket => {
     player.moveTime = Math.max(-.6, player.moveTime - distance / maxSpeed);
     const hc = houseCountOf(room);
     // Walls, closed doors, furniture and the table are checked with the same geometry the browser uses.
-    const walk = env.QA_NO_SPEEDCHECK ? { ok: true } : canWalk(hc, (h) => room.doors[h] || now - (room.doorAt?.[h] || 0) < 700, player.position, payload.position, Boolean(player.jumping || payload.jumping));
+    const raised = Boolean(player.raised || player.jumping || payload.jumping); // it lasts for as long as they stay on top
+    const walk = env.QA_NO_SPEEDCHECK ? { ok: true } : canWalk(hc, (h) => room.doors[h] || now - (room.doorAt?.[h] || 0) < 700, player.position, payload.position, raised);
     if (!walk.ok) { player.lastPositionAt = now; socket.emit('positionCorrection', { position: player.position, force: true }); return; }
     player.creep = (player.creep || 0) + distance; payload.moving = Boolean(payload.moving) || player.creep > .04; if (payload.moving) player.creep = 0; if (payload.crouched) payload.sprinting = false;
-    player.position = { x: payload.position.x, y: 0, z: payload.position.z };
+    player.position = { x: payload.position.x, y: 0, z: payload.position.z }; player.raised = raised && standHeight(hc, player.position.x, player.position.z) > 0;
     player.yaw = Number.isFinite(payload.yaw) ? payload.yaw : 0; player.facing = Number.isFinite(payload.facing) ? Math.max(-12.6, Math.min(12.6, payload.facing)) : null; player.crouched = Boolean(payload.crouched); player.moving=Boolean(payload.moving); player.sprinting=Boolean(payload.sprinting);
     player.lastMoveAt = now;
     player.lastPositionAt = now;

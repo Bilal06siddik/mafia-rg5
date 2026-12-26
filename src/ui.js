@@ -227,7 +227,7 @@ export function showResults(r, { selfId, isHost, delay = 2600 }) {
 // ---- Tutorial ----------------------------------------------------------------------------------
 const STEPS = [
   ['Find the Mafia', 'Someone at the table is Mafia. The village wins by voting them out. The Mafia wins when they are no longer outnumbered. To talk, the host can switch on voice chat in the lobby rules. It goes silent for you when you sleep.'],
-  ['Moving around', 'WASD to walk, mouse to look, Shift to run, Space to jump (even onto the table or a bed), C to crouch. E uses whatever you look at. Press H at any time to see all the keys.'],
+  ['Moving around', 'WASD to walk, mouse to look, Shift to run, Space to jump (even onto the table, a chair or a bed), C to crouch. E uses whatever you look at. Press H at any time to see all the keys.'],
   ['Go home to sleep', 'In the evening, follow the marker to the house with your name on it. Tap E to open the door. Hold E to open it slowly and quietly. Then press E at your bed.'],
   ['The night', 'One role wakes at a time, in secret. If it is not you, your eyes are closed, but you can still hear doors and footsteps, and which side they come from. Press Space to dream: pick a mini-game with A and D and play for a high score.'],
   ['The morning', 'Walk to the table and sit down with E. On the way, press R near open doors and beds to find clues. Your journal is on N, where you can also share a clue with everyone.'],

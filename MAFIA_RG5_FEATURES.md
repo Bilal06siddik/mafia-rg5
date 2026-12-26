@@ -106,7 +106,7 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 | E | Interact (hold on doors = quiet) | Tab | Free the cursor |
 | V | First / third person | Esc | Menu |
 | F | Lantern | 1–4 | Quick hand signs |
-| Space | Jump, also onto the table and beds (sleepers hear you land) | | |
+| Space | Jump, also onto the table, free chairs and beds (sleepers hear you land) | | |
 
 Ghosts and spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 

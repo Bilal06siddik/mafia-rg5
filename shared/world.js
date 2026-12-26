@@ -9,7 +9,7 @@ export const FURNITURE = [                                                  // h
   { x: 1.55, z: -2.3, w: 1.57, d: .77, h: 1.4 },
   { x: 2.25, z: .1, w: .77, d: .77, h: .77 },
 ];
-export const TABLE_R = 3.4, TABLE_TOP = .785, SEAT_R = 3.9, SEAT_COUNT = 12, WORLD_LIMIT = 43;
+export const TABLE_R = 3.4, TABLE_TOP = .785, CHAIR_R = .3, CHAIR_TOP = .39, SEAT_R = 3.9, SEAT_COUNT = 12, WORLD_LIMIT = 43;
 
 export function houseOrigin(i, n) { const a = (i - 1) * Math.PI * 2 / n; return { x: Math.sin(a) * HOUSE.ring, z: Math.cos(a) * HOUSE.ring, angle: a + Math.PI }; }
 export function toWorld(i, n, lx, lz) { const h = houseOrigin(i, n), c = Math.cos(h.angle), s = Math.sin(h.angle); return { x: h.x + lx * c + lz * s, z: h.z - lx * s + lz * c }; }
@@ -23,17 +23,18 @@ export function houseAt(n, x, z) {
   for (let i = 1; i <= n; i++) { const p = toLocal(i, n, x, z); if (Math.abs(p.x) < WALL.c && Math.abs(p.z) < WALL.c) return i; }
   return 0;
 }
-/** How high the feet are for someone standing here: on the table, on a bed, or 0 on the ground. Walking people never get this close to either. */
+/** How high the feet are for someone standing here: on the table, a chair or a bed, or 0 on the ground. Someone on the ground may be as close as this to a chair they sit down on. */
 export function standHeight(n, x, z) {
   if (Math.hypot(x, z) < TABLE_R + .12) return TABLE_TOP;
+  const a = Math.round(Math.atan2(x, z) / (Math.PI * 2 / SEAT_COUNT)) * Math.PI * 2 / SEAT_COUNT; if (Math.hypot(x - Math.sin(a) * SEAT_R, z - Math.cos(a) * SEAT_R) < CHAIR_R + .12) return CHAIR_TOP;
   const i = houseAt(n, x, z); if (!i) return 0; const l = toLocal(i, n, x, z);
   return FURNITURE.find((f) => f.top && Math.abs(l.x - f.x) < f.w / 2 + .12 && Math.abs(l.z - f.z) < f.d / 2 + .12)?.top || 0;
 }
 /**
  * Can someone walk from a to b? Checks walls, the doorway, closed doors, furniture and the table.
- * `doorOpen(i)` says whether a door can be walked through right now. Someone `leaping` may land on the table or a bed.
+ * `doorOpen(i)` says whether a door can be walked through right now. Someone `raised` (jumping, or already standing on the table, a chair or a bed) may move onto the table and the beds.
  */
-export function canWalk(n, doorOpen, a, b, leaping = false) {
+export function canWalk(n, doorOpen, a, b, raised = false) {
   const d = Math.hypot(b.x - a.x, b.z - a.z), steps = Math.max(1, Math.ceil(d / .12));
   let was = houseAt(n, a.x, a.z), prev = a;
   for (let k = 1; k <= steps; k++) {
@@ -47,7 +48,7 @@ export function canWalk(n, doorOpen, a, b, leaping = false) {
   }
   if (was) {
     const l = toLocal(was, n, b.x, b.z), o = toLocal(was, n, a.x, a.z), hit = (q, f) => Math.abs(q.x - f.x) < f.w / 2 - .06 && Math.abs(q.z - f.z) < f.d / 2 - .06;
-    for (const f of FURNITURE) if (!(leaping && f.top) && hit(l, f) && !hit(o, f)) return { ok: false, reason: 'furniture' };
-  } else if (!leaping && Math.hypot(b.x, b.z) < TABLE_R - .3 && Math.hypot(a.x, a.z) >= TABLE_R - .3) return { ok: false, reason: 'table' };
+    for (const f of FURNITURE) if (!(raised && f.top) && hit(l, f) && !hit(o, f)) return { ok: false, reason: 'furniture' };
+  } else if (!raised && Math.hypot(b.x, b.z) < TABLE_R - .3 && Math.hypot(a.x, a.z) >= TABLE_R - .3) return { ok: false, reason: 'table' };
   return { ok: true };
 }
