@@ -14,7 +14,7 @@ import '@fontsource/nunito/latin-800.css';
 import './style.css';
 import { createMaterials, scaleBoxUV } from './art.js';
 import { createCharacter, wrapAngle, damp, detail } from './avatar.js';
-import { HOUSE, WALL, BED, FURNITURE, TABLE_R, SEAT_R, SEAT_COUNT, wellSpot, houseAt, toLocal } from '../shared/world.js';
+import { HOUSE, WALL, BED, FURNITURE, TABLE_R, SEAT_R, SEAT_COUNT, wellSpot, houseAt, toLocal, TABLE_TOP, standHeight } from '../shared/world.js';
 import { updateAmbience, thunder } from './ambience.js';
 import * as sfx from './sounds.js';
 import * as ui from './ui.js';
@@ -22,6 +22,7 @@ import * as voice from './voice.js';
 import { initGhosts, syncGhosts, ghostFrame, toggleGhostPanel } from './ghosts.js';
 import { isGhost } from '../shared/ghosts.js';
 import { initDreams, offerDream, forgetDreams, dreamKey, dreamFrame, dreamNow } from './dreams.js';
+import { initBoard, setBoard } from './dreamboard.js';
 
 const world = document.querySelector('#world');
 const menu = document.querySelector('#menu');
@@ -148,7 +149,7 @@ cylinder(table,0,.64,0,TABLE_R-.28,TABLE_R-.28,.12,mats.darkWood,72);
 cylinder(table,0,.33,0,.5,.62,.62,mats.darkWood,24);
 cylinder(table,0,.06,0,1.35,1.5,.12,mats.darkWood,32);
 for(let i=0;i<8;i++){const a=i*Math.PI/4+Math.PI/8;box(table,Math.sin(a)*2.75,.33,Math.cos(a)*2.75,.2,.66,.2,mats.darkWood);const r=box(table,Math.sin(a)*1.5,.6,Math.cos(a)*1.5,.12,.1,2.5,mats.darkWood);r.rotation.y=a;}
-addCircleCollider(0,0,TABLE_R,.85);
+addCircleCollider(0,0,TABLE_R,.85).top=TABLE_TOP; // top: you can land on it
 scenePropBatch.add('village/centrepiece',{y:.782,s:1});
 
 const chairSpots=[];
@@ -245,7 +246,7 @@ function createHouse(index,x,z,angle,parent=scene){
  interactables.push(doorObj);doors.push(doorObj);
  interactables.push({layout:true,kind:'bed',house:index,position:localHousePoint(x,z,BED.x+BED.w/2,BED.z,angle),label:'Lie down and sleep'});
  // ---- Collision: furniture + walls (doorway stays a real gap) -------------------------------
- for(const f of FURNITURE)addHouseCollider(x,z,f.x,f.z,f.w,f.d,angle,f.h);
+ for(const f of FURNITURE)addHouseCollider(x,z,f.x,f.z,f.w,f.d,angle,f.h).top=f.top;
  {const p=localHousePoint(x,z,1.5,.1,angle);addCircleCollider(p.x,p.z,.28,.95);}
  {const p=localHousePoint(x,z,-2.3,2.25,angle);addCircleCollider(p.x,p.z,.25,1.9);}
  const T=.36,wc=dz-.15;
@@ -323,7 +324,7 @@ player.position.set(0,0,9);player.rotation.y=Math.PI;
 let yaw=0,pitch=0,mouseSensitivity=(()=>{try{return Number(localStorage.getItem('rg5.sens'))||.0022;}catch{return .0022;}})();
 function ensureAudio(){if(!audioEnabled)return null;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;if(!audioContext)audioContext=new AC();sfx.loadSounds(audioContext);if(audioContext.state==='suspended')audioContext.resume();return audioContext;}catch{return null;}}
 function surfaceAt(x,z){if(Math.hypot(x,z)<7)return 'STONE';for(const h of houseInfos){if(Math.hypot(x-h.x,z-h.z)<4.2)return 'WOOD';const a=h.angle-Math.PI,along=x*Math.sin(a)+z*Math.cos(a),lat=Math.abs(x*Math.cos(a)-z*Math.sin(a));if(lat<1.2&&along>6.5&&along<21)return 'GRAVEL';}return 'GRASS';}
-function soundOccluded(from,to){const delta=to.clone().sub(from),distance=delta.length();if(distance<.1)return false;const ray=new THREE.Ray(from.clone(),delta.normalize()),hit=new THREE.Vector3();for(const collider of colliders){const point=intersectCollider(ray,collider,hit);if(point&&point.distanceTo(from)<distance-.7)return true;}return false;}
+function soundOccluded(from,to){const delta=to.clone().sub(from),distance=delta.length();if(distance<.1)return false;const ray=new THREE.Ray(from.clone(),delta.normalize()),hit=new THREE.Vector3();for(const collider of colliders){if(collider.top)continue;const point=intersectCollider(ray,collider,hit);if(point&&point.distanceTo(from)<distance-.7)return true;}return false;}
 // Sight at night: same room, or no wall, closed door or tree in between. Beds and other low furniture never hide anyone.
 function canSeeAtNight(at){const from=player.position,d=from.distanceTo(at);if(d>16)return false;const mine=houseAt(currentHouseCount,from.x,from.z);if(mine&&mine===houseAt(currentHouseCount,at.x,at.z))return true;
  const ray=new THREE.Ray(new THREE.Vector3(from.x,1,from.z),new THREE.Vector3(at.x-from.x,0,at.z-from.z).normalize()),hit=new THREE.Vector3();
@@ -522,14 +523,32 @@ function sameSide(b,p,q){
 function blocked(next,from=player.position){
  const radius=.38;
  for(const b of colliders){
-  if(b.enabled===false||(!b.circle&&!b.obb))continue;const to=edgeDistance(b,next.x,next.z);if(to>=radius)continue;
+  if(b.enabled===false||(!b.circle&&!b.obb)||(b.top&&myHop.y>=b.top-.1))continue;const to=edgeDistance(b,next.x,next.z);if(to>=radius)continue;
   const now=edgeDistance(b,from.x,from.z);if(now<radius&&to>=now-1e-4&&sameSide(b,from,next))continue; // already touching it, e.g. a door that just swung here: you can always step away, on your own side
   return true;
  }
  return Math.abs(next.x)>43||Math.abs(next.z)>43;
 }
 const staminaFill=document.querySelector('#staminaFill');
+// You can jump onto the table and the beds, and nothing else. Heights are never sent: everyone works them out from where somebody is (standHeight).
+const JUMP_SPEED=5.4,GRAVITY=15.5,JUMP_REST=150,HEADROOM=1.05; // about 94 cm high and 0.7 s long; the rest lets others see each jump on its own; indoors the ceiling stops you
+const hop=()=>({on:false,leapt:false,y:0,v:0,landedAt:0});
+function leap(h){h.on=h.leapt=true;h.v=JUMP_SPEED;}
+/** Moves a jump or a fall on. True in the frame in which the feet touch something. */
+function stepHop(h,dt,at){
+ const floor=standHeight(currentHouseCount,at.x,at.z);
+ if(!h.on){if(h.y<=floor+.02){h.y=damp(h.y,floor,18,dt);return false;}h.on=true;h.v=0;} // walked off the edge
+ h.y+=h.v*dt-GRAVITY*dt*dt/2;h.v-=GRAVITY*dt;if(h.y>HEADROOM&&insideHouse(at)){h.y=HEADROOM;h.v=Math.min(h.v,0);}
+ if(h.v>0||h.y>floor)return false;endHop(h,floor);h.landedAt=performance.now();return true;
+}
+function endHop(h,y){h.on=h.leapt=false;h.y=y;h.v=0;}
+const myHop=hop();
+function jump(){if(!started||paused||cine||tween||poseMode!=='stand'||isSleeping||crouched||!isLocalAlive())return;if(myHop.on||performance.now()-myHop.landedAt<JUMP_REST)return;leap(myHop);sfx.cloth(ensureAudio(),.2);}
 function move(dt){
+ if(tween)endHop(myHop,player.position.y);
+ else if(!started||cine||poseMode!=='stand'||isSleeping||!isLocalAlive())endHop(myHop,['sit','sleep'].includes(poseMode)||isSleeping?0:standHeight(currentHouseCount,player.position.x,player.position.z)); // sat down, fell asleep or died, perhaps in the air
+ else if(stepHop(myHop,dt,player.position))sfx.landing(ensureAudio(),{surface:surfaceAt(player.position.x,player.position.z)});
+ if(!tween)player.position.y=myHop.y;
  if(tween){if(stepTween(player,tween,dt))tween=null;playerVelocity.set(0,0,0);localSpeed=0;return;}
  if(!started||paused||cine||poseMode==='sit'||poseMode==='dead'||isSleeping||!isLocalAlive()){playerVelocity.set(0,0,0);localSpeed=0;return;}
  if(poseMode==='sleep'){playerVelocity.set(0,0,0);localSpeed=0;if(keys.KeyW||keys.KeyA||keys.KeyS||keys.KeyD)wakeUp();return;}
@@ -557,12 +576,15 @@ function move(dt){
  const now=performance.now();
  if(activeRoom&&socket.connected&&resumed&&now-lastNetworkSend>65){
   // Standing still sends one update a second instead of fifteen: free hosting counts every message.
-  const facing=Math.round(player.rotation.y*100)/100,pose=[player.position.x.toFixed(2),player.position.z.toFixed(2),yaw.toFixed(2),facing,movingNow,Boolean(sprint),crouched].join();
-  if(pose!==lastPoseSent||now-lastNetworkSend>1000){socket.volatile.emit('playerMove',{position:{x:player.position.x,y:0,z:player.position.z},yaw,facing,moving:movingNow,sprinting:Boolean(sprint),crouched});lastNetworkSend=now;lastPoseSent=pose;}
+  const facing=Math.round(player.rotation.y*100)/100,pose=[player.position.x.toFixed(2),player.position.z.toFixed(2),yaw.toFixed(2),facing,movingNow,Boolean(sprint),crouched,myHop.leapt].join();
+  if(pose!==lastPoseSent||now-lastNetworkSend>1000){socket.volatile.emit('playerMove',{position:{x:player.position.x,y:0,z:player.position.z},yaw,facing,moving:movingNow,sprinting:Boolean(sprint),crouched,jumping:myHop.leapt});lastNetworkSend=now;lastPoseSent=pose;}
  }
 }
 
 function updateRemote(r,dt){
+ if(r.tween)endHop(r.hop,r.root.position.y);
+ else if(r.mode!=='stand')endHop(r.hop,r.mode==='dead'?standHeight(currentHouseCount,r.root.position.x,r.root.position.z):0);
+ else if(stepHop(r.hop,dt,r.root.position)&&r.root.visible)sfx.landing(ensureAudio(),{distance:player.position.distanceTo(r.root.position),surface:surfaceAt(r.root.position.x,r.root.position.z),occluded:soundOccluded(player.position,r.root.position),pan:sideOf(r.root.position)});
  if(r.tween){if(stepTween(r.root,r.tween,dt))r.tween=null;r.speed+=(0-r.speed)*(1-Math.exp(-dt*9));}
  else{
   const p=r.root.position,dx=r.targetPosition.x-p.x,dz=r.targetPosition.z-p.z,dist=Math.hypot(dx,dz);
@@ -570,10 +592,10 @@ function updateRemote(r,dt){
   if(dist>6){p.set(r.targetPosition.x,0,r.targetPosition.z);}
   else{const k=1-Math.exp(-dt*12);p.x+=dx*k;p.z+=dz*k;raw=Math.hypot(dx*k,dz*k)/Math.max(dt,1e-3);if(raw<.25)raw=0;}
   r.speed+=(raw-r.speed)*(1-Math.exp(-dt*9));
-  r.root.rotation.y+=wrapAngle(r.targetYaw-r.root.rotation.y)*(1-Math.exp(-dt*10));
+  r.root.rotation.y+=wrapAngle(r.targetYaw-r.root.rotation.y)*(1-Math.exp(-dt*10));p.y=r.hop.y;
  }
  const look=r.mode==='stand'?wrapAngle(r.lookYaw-r.root.rotation.y):0;
- r.character.update(dt,{speed:r.speed,crouched:r.crouched,mode:r.mode,lookYaw:look,gesture:r.gesture&&performance.now()<r.gestureUntil?r.gesture:null});
+ r.character.update(dt,{speed:r.speed,crouched:r.crouched,air:r.hop.on,mode:r.mode,lookYaw:look,gesture:r.gesture&&performance.now()<r.gestureUntil?r.gesture:null});
  if(r.eliminated&&!r.gone&&r.mode!=='sleep'&&performance.now()-(r.deathAt||0)>3200){r.gone=true;}
 }
 
@@ -681,7 +703,7 @@ function animate(){requestAnimationFrame(animate);keepPace(performance.now());co
  const gestureActive=localGesture&&performance.now()<localGestureUntil;if(!gestureActive)localGesture=null;
  const nowMs=performance.now();
  // Pressed against a wall the camera sits at the head, so the body is hidden there.
- localCharacter.head.visible=(!firstPerson&&(camSafe>1.7||poseMode!=='stand'))||(deathAt!==null&&!cine);localCharacter.label.visible=false;localCharacter.update(dt,{speed:localSpeed,crouched,mode:poseMode,lookYaw:poseMode==='stand'?wrapAngle(yaw+Math.PI-player.rotation.y):0,gesture:gestureActive?localGesture:null,reach:nowMs<reachUntil?1:0});
+ localCharacter.head.visible=(!firstPerson&&(camSafe>1.7||poseMode!=='stand'))||(deathAt!==null&&!cine);localCharacter.label.visible=false;localCharacter.update(dt,{speed:localSpeed,crouched,air:myHop.on,mode:poseMode,lookYaw:poseMode==='stand'?wrapAngle(yaw+Math.PI-player.rotation.y):0,gesture:gestureActive?localGesture:null,reach:nowMs<reachUntil?1:0});
  if(localCharacter.footfalls!==lastLocalStep){lastLocalStep=localCharacter.footfalls;if(localSpeed>.6)sfx.footstep(ensureAudio(),{sprinting:localSpeed>4.8,crouched,surface:surfaceAt(player.position.x,player.position.z)});} // heard when the foot lands
  if(deathAt!==null&&nowMs-deathAt>3200&&poseMode!=='sleep')player.visible=false;
  {const show=homeHouse&&!isSleeping&&isLocalAlive()&&bedUsable();homeBeacon.visible=!!show;if(show){const h=houseInfo(homeHouse);homeBeacon.position.set(h.x,11,h.z);homeBeacon.material.opacity=.12+Math.sin(nowMs/300)*.05;}}
@@ -700,7 +722,7 @@ function animate(){requestAnimationFrame(animate);keepPace(performance.now());co
  updateCamera(dt);ghostFrame(dt,spec.on?camera:null,yaw);
  updateHud(dt);
  const blind=started&&isSleeping&&isLocalAlive()&&!cine;sleepVeil.classList.toggle('hidden',!blind);if(blind){let txt=latestGameState?.phase==='RETURN_HOME'?'Waiting for the village to fall asleep…':latestGameState?.phase==='NIGHT_ACTIONS'?latestGameState.calledRole?ROLE_TURN_TEXT[latestGameState.calledRole]:latestGameState.quietNight?'The first night is calm. The Mafia stays asleep.':'The village sleeps… listen closely to your neighbors.':'Eyes closed…';const heard=performance.now()<heardUntil?heardText:'',left=pbTimer.classList.contains('hidden')?'':pbTimer.textContent;if(sleepVeilText.textContent!==txt)sleepVeilText.textContent=txt;if(sleepHeard.textContent!==heard)sleepHeard.textContent=heard;if(sleepTimer.textContent!==left)sleepTimer.textContent=left;}
- dreamFrame(dt,blind&&latestGameState?.phase==='NIGHT_ACTIONS',paused||ui.panelOpen()?{}:keys);
+ dreamFrame(dt,blind&&latestGameState?.phase==='NIGHT_ACTIONS',paused||ui.panelOpen()?null:keys);
  if(started&&!paused&&!cine&&poseMode!=='sit'&&!isSleeping&&!tween&&isLocalAlive()){currentTarget=nearestInteractable();if(currentTarget){interactSub.textContent=currentTarget.kind==='door'?'Tap: fast and loud. Hold: slow and silent.':'';interactionText.textContent=currentTarget.kind==='kill'?`Kill ${currentTarget.name}`:currentTarget.kind==='protect'?`${myRole==='BODYGUARD'?'Guard':'Protect'} ${currentTarget.name}`:currentTarget.kind==='noticeboard'?'Read the noticeboard':currentTarget.kind==='door'?`${currentTarget.open?'Close':'Open'} House ${String(currentTarget.house).padStart(2,'0')}`:currentTarget.kind==='window'?`${currentTarget.open?'Close':'Open'} Window`:currentTarget.kind==='lamp'?`${currentTarget.open?'Switch off':'Switch on'} Light`:currentTarget.kind==='bed'?(latestGameState?.phase==='NIGHT_ACTIONS'?(myRole==='DETECTIVE'&&!actionWasSubmitted?'Sleep without checking anyone':'Get back into bed'):'Lie down and sleep'):'Sit at the table';interaction.classList.remove('hidden');}else interaction.classList.add('hidden');}else{currentTarget=null;const rise=started&&!paused&&!cine&&poseMode==='sit'&&!tween&&isLocalAlive()&&['LOBBY','MORNING'].includes(latestGameState?.phase);if(rise){interactionText.textContent='Stand up';interactSub.textContent='';}interaction.classList.toggle('hidden',!rise);}updateDoorHold();if(dreamNow())return; /* the eyes are shut: draw only the dream */if(frameNo++%(easier>1?4:2)===0)renderer.shadowMap.needsUpdate=true;if(usePost)post.render();else renderer.render(scene,camera);}
 
 function renderGameState(state){
@@ -853,7 +875,7 @@ async function killedCinematic(){
  speechSynthesis?.cancel?.();
  await deathCinematic({ac:ensureAudio(),step:d=>sfx.footstep(ensureAudio(),{distance:d,surface:'WOOD'}),roll:on=>document.body.classList.toggle('death-roll',on)});
  if(cine!==me)return;cine=null;isSleeping=false;deathAt??=performance.now()-3000;endCine();
- showToast('You are a ghost now. Fly with W A S D, Space and C. Press G to bet.',6000);
+ showToast('You are a ghost now. The village finds out at dawn. Fly with W A S D, Space and C. Press G to bet.',7000);
 }
 function setPrivateRole(data){myRole=data.role;mafiaTeammateIds=data.teammateIds||[];mafiaTargetHomes=data.targetHomes||[];homeHouse=data.homeHouse||homeHouse;myBedPosition=data.bedPosition||myBedPosition;actionWasSubmitted=false;if(activeRoom?.players?.some(p=>p.id===selfId&&p.sleeping))setLocalSleeping(true);privateRoleName.textContent=ui.roleName(data.role);privateRoleExtra.textContent=[data.role==='MAFIA'&&data.teammates?.length?`Mafia teammates: ${data.teammates.join(', ')}`:'',homeHouse?`Your home: House ${String(homeHouse).padStart(2,'0')}`:''].filter(Boolean).join(' · ');document.querySelector('#confirmRoleBtn').classList.toggle('hidden',!data.canConfirm);privateRoleCard.classList.remove('hidden');gamePanel.classList.remove('hidden');ui.fillRoleCard(data.role,latestGameState?.settings||activeRoom?.game?.settings);setRoleChip();refreshPlaques();if(data.canConfirm&&document.pointerLockElement)document.exitPointerLock();gameActionHint.textContent=data.canConfirm?'Your role is private. Confirm when you are ready.':'Your private role has been restored.';if(!started)enter();}
 
@@ -875,7 +897,7 @@ function addRemotePlayer(data){
  if(!data||data.id===selfId)return;
  if(data.spectator){const old=remotePlayers.get(data.id);if(old){disposeRemote(old);remotePlayers.delete(data.id);}return;}
  let r=remotePlayers.get(data.id);const isNew=!r||(!r.placed&&Boolean(data.position));
- if(!r){const character=createCharacter(data.name||'Guest',null,ui.characterOf(data));scene.add(character.root);r={character,root:character.root,targetPosition:new THREE.Vector3(),targetYaw:0,lookYaw:0,mode:'stand',speed:0,crouched:false,sprinting:false,positionKnown:false,lastMovementAt:0,seatIndex:null,tween:null,eliminated:false,gone:false};remotePlayers.set(data.id,r);}
+ if(!r){const character=createCharacter(data.name||'Guest',null,ui.characterOf(data));scene.add(character.root);r={character,root:character.root,targetPosition:new THREE.Vector3(),targetYaw:0,lookYaw:0,mode:'stand',speed:0,crouched:false,sprinting:false,jumping:false,hop:hop(),positionKnown:false,lastMovementAt:0,seatIndex:null,tween:null,eliminated:false,gone:false};remotePlayers.set(data.id,r);}
  r.character.setModel(ui.characterOf(data));
  const name=(data.name||'Guest')+(data.connected===false?' (away)':'');if(r.root.userData.playerName!==name){r.root.userData.playerName=name;r.character.setName(name);}
  if(data.position){
@@ -927,7 +949,8 @@ socket.on('disconnect',()=>{resumed=false;setNetworkStatus(false);showToast('Con
 socket.on('playerMoved',data=>{const r=remotePlayers.get(data.id);if(!r||!data.position)return;r.positionKnown=true;r.lastMovementAt=performance.now();
  const tx=data.position.x,tz=data.position.z;
  if(r.mode==='sleep'){r.mode='stand';r.tween=makeTween(r.root,new THREE.Vector3(tx,0,tz),r.root.rotation.y,.9);}
- r.targetPosition.set(tx,0,tz);r.lookYaw=(data.yaw||0)+Math.PI;r.targetYaw=Number.isFinite(data.facing)?data.facing:r.lookYaw;r.moving=Boolean(data.moving);r.crouched=Boolean(data.crouched);r.sprinting=Boolean(data.sprinting);});
+ r.targetPosition.set(tx,0,tz);r.lookYaw=(data.yaw||0)+Math.PI;r.targetYaw=Number.isFinite(data.facing)?data.facing:r.lookYaw;r.moving=Boolean(data.moving);r.crouched=Boolean(data.crouched);r.sprinting=Boolean(data.sprinting);
+ if(data.jumping&&!r.jumping&&r.mode==='stand'&&!r.tween)leap(r.hop);r.jumping=Boolean(data.jumping);});
 socket.on('doorState',data=>{const door=doors.find(d=>d.house===data.house);if(!door)return;const dd=player.position.distanceTo(door.position);if(!isSleeping&&dd<(data.quiet?3:16)&&['NIGHT_ACTIONS','LOBBY','MORNING','DISCUSSION','RETURN_HOME','ROUND_COMPLETE'].includes(latestGameState?.phase||'LOBBY'))sfx.door(ensureAudio(),{open:Boolean(data.open),quiet:Boolean(data.quiet),gain:.9*(1-dd/20),pan:sideOf(door.position)});setDoorOpen(door,Boolean(data.open),Boolean(data.quiet));door.localToggleAt=0;});
 socket.on('worldObjectState',data=>{if(data.kind==='WINDOW'){const w=windowObjects.find(x=>x.house===data.house&&x.side===data.side);if(w){w.open=data.open;setShutters(w,data.open);}}else if(data.kind==='LAMP'){const l=houseLamps.find(x=>x.house===data.house);if(l){l.open=data.open;l.light.intensity=data.open&&currentWeather!=='BLACKOUT'?l.light.userData.baseIntensity:0;updateLightPool(true);shineGround();}}});
 socket.on('playerReconnected',data=>showToast(`${data.name} reconnected.`));
@@ -991,7 +1014,7 @@ socket.on('nightSound',d=>{
  if(d.kind==='DOOR'){sfx.doorFromBed(ensureAudio(),{distance:d.distance||10,pan});heardText=near>.8?'A door creaks open… very close.':'A door creaks somewhere outside.';}
  else{sfx.stepFromBed(ensureAudio(),{distance:d.distance||10,running:d.kind==='RUN',pan});heardText=d.kind==='RUN'?'Someone is running outside!':near>.84?'Footsteps… very close.':'You hear footsteps outside.';}
  heardText+=from;heardUntil=performance.now()+3500;});
-initDreams(socket,ensureAudio);socket.on('dream',offerDream);
+initDreams(socket,ensureAudio);socket.on('dream',offerDream);initBoard(()=>selfId,()=>{if(started&&!paused)requestMouseLock();});socket.on('dreamBoard',setBoard);socket.on('matchDreams',d=>ui.drawMatchDreams(d,selfId));
 socket.on('privateEvidence',d=>{addEvidence(d);if(['dream','spirit'].includes(d?.source)&&latestGameState?.phase==='MORNING'&&Date.now()-d.at<5000)setTimeout(()=>showToast(`${d.clue} It is in your journal (N).`,6500),d.source==='dream'&&myRole==='MEDIUM'?9400:2600);});
 socket.on('weatherChanged',data=>{setWeather(data.weather);showToast(`Weather: ${String(data.weather).toLowerCase()}`);});
 socket.on('environmentEvent',data=>{showToast(data.message||data.type);});
@@ -1035,7 +1058,7 @@ voice.initVoice({closed:panelClosed,send:(event,data)=>socket.emit(event,data),t
 ui.initUi({share:id=>socket.emit('shareEvidence',{id}),chat:text=>socket.emit('chatMessage',{text}),character:m=>{if(activeRoom)socket.emit('setCharacter',m);},toLobby:()=>socket.emit('nextRound'),ready:()=>socket.emit('setReady',!activeRoom?.players?.find(p=>p.id===selfId)?.ready),closed:panelClosed});
 for(const id of ['graphicsQuality','shadowsToggle'])queueMicrotask(()=>document.getElementById(id).dispatchEvent(new Event('change')));
 let leftOffline=false; // left while the connection was down: tell the server once it is back
-function leaveRoom(tell=true){ui.closeCloset();ui.hideResults();ui.toggleJournal(false);ui.clearJournal();ui.toggleChat(false);ui.clearChat();ui.clearSeats();connectionHint.textContent=menuHint();gameNotice.textContent='';document.querySelector('#hostLog').innerHTML='';document.querySelector('#hostLog').classList.add('hidden');updateDeathBoard('VILLAGE NOTICE','No news yet.');matchDecided=false;if(tell)(socket.connected?socket.emit('leaveRoom'):leftOffline=true);voice.leave();paused=false;document.querySelector('#pausePanel').classList.add('hidden');clearNarration();if(document.pointerLockElement)document.exitPointerLock();activeRoom=null;myRole=null;latestGameState=null;homeHouse=null;lastPhaseKey='';narrState={phase:null,turn:null};started=false;document.body.classList.remove('in-game','cine');cine=null;clearDeath();if(isSleeping)setLocalSleeping(false);openEyes();hud.classList.add('hidden');poseMode='stand';tween=null;seated=false;seatedIndex=null;deathAt=null;player.visible=true;firstPerson=previousCameraMode;privateRoleCard.classList.add('hidden');gamePanel.classList.add('hidden');for(const r of remotePlayers.values())disposeRemote(r);remotePlayers.clear();lobbyPanel.classList.add('hidden');menu.classList.remove('hidden');isRoomHost=false;dockHostControls(false);document.querySelector('#roleChip').classList.add('hidden');showToast('You left the room.');}
+function leaveRoom(tell=true){forgetDreams();setBoard([]);ui.closeCloset();ui.hideResults();ui.toggleJournal(false);ui.clearJournal();ui.toggleChat(false);ui.clearChat();ui.clearSeats();connectionHint.textContent=menuHint();gameNotice.textContent='';document.querySelector('#hostLog').innerHTML='';document.querySelector('#hostLog').classList.add('hidden');updateDeathBoard('VILLAGE NOTICE','No news yet.');matchDecided=false;if(tell)(socket.connected?socket.emit('leaveRoom'):leftOffline=true);voice.leave();paused=false;document.querySelector('#pausePanel').classList.add('hidden');clearNarration();if(document.pointerLockElement)document.exitPointerLock();activeRoom=null;myRole=null;latestGameState=null;homeHouse=null;lastPhaseKey='';narrState={phase:null,turn:null};started=false;document.body.classList.remove('in-game','cine');cine=null;clearDeath();if(isSleeping)setLocalSleeping(false);openEyes();hud.classList.add('hidden');poseMode='stand';tween=null;seated=false;seatedIndex=null;deathAt=null;player.visible=true;firstPerson=previousCameraMode;privateRoleCard.classList.add('hidden');gamePanel.classList.add('hidden');for(const r of remotePlayers.values())disposeRemote(r);remotePlayers.clear();lobbyPanel.classList.add('hidden');menu.classList.remove('hidden');isRoomHost=false;dockHostControls(false);document.querySelector('#roleChip').classList.add('hidden');showToast('You left the room.');}
 document.querySelector('#leaveRoomBtn').addEventListener('click',()=>leaveRoom());
 // Show the lobby screen again without leaving the room.
 function showLobbyScreen(){paused=false;started=false;document.querySelector('#pausePanel').classList.add('hidden');document.body.classList.remove('in-game','show-help','show-notes');hud.classList.add('hidden');gamePanel.classList.add('hidden');menu.classList.add('hidden');dockHostControls(false);lobbyPanel.classList.remove('hidden');if(activeRoom)ui.drawLobby(activeRoom,selfId);if(document.pointerLockElement)document.exitPointerLock();}
@@ -1051,7 +1074,7 @@ document.querySelector('#pauseBtn').addEventListener('click',pause);
 let ownUnlock=false,pausedAt=0;{const free=document.exitPointerLock?.bind(document);document.exitPointerLock=()=>{if(document.pointerLockElement)ownUnlock=true;free?.();};}
 function pause(){if(!started)return;paused=!paused;pausedAt=performance.now();if(paused)dockHostControls(true);document.querySelector('#pausePanel').classList.toggle('hidden',!paused);if(paused&&document.pointerLockElement)document.exitPointerLock();else if(!paused)requestMouseLock();}
 renderer.domElement.addEventListener('click',()=>{if(started&&!paused&&!document.pointerLockElement)requestMouseLock();});
-window.addEventListener('keydown',e=>{if(/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName)&&e.code!=='Escape')return;if(['Tab','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ControlLeft','ControlRight','AltLeft','AltRight'].includes(e.code)&&started&&!paused&&!ui.panelOpen())e.preventDefault();if(e.repeat&&['KeyE','KeyV','KeyF','Escape'].includes(e.code))return;if(!paused&&!ui.panelOpen()&&dreamKey(e))return;keys[e.code]=true;if(e.code==='Escape'){if(voice.closePanel()||ui.closeTop()){pausedAt=performance.now();return;}if(document.body.classList.contains('show-help')){document.body.classList.remove('show-help');return;}if(started&&(!paused||performance.now()-pausedAt>400))pause();}if(e.code==='KeyE'&&started&&!paused&&!isSleeping)pressInteract();if(started&&e.code==='KeyH'&&!e.repeat)document.body.classList.toggle('show-help');if(started&&e.code==='KeyN'&&!e.repeat){toggleJournal();}if(started&&e.code==='KeyT'&&!paused&&!isSleeping&&!e.repeat){e.preventDefault();toggleChat();}if(started&&e.code==='KeyG'&&!paused&&!e.repeat&&isGhost(latestGameState,selfId)){if(!toggleGhostPanel())requestMouseLock();}if(e.code==='KeyB'&&!e.repeat)openWheel();if(e.code==='KeyV'&&started&&!isSleeping){firstPerson=!firstPerson;head.visible=!firstPerson;showToast(firstPerson?'First person':'Third person');}if(e.code==='KeyC'&&!isSleeping){crouched=true;}if(e.code==='KeyF'&&started&&!isSleeping){lanternOn=!lanternOn;lantern.visible=lanternOn;lanternGlow.visible=lanternOn;showToast(`Lantern ${lanternOn?'on':'off'}`);}if(e.code==='KeyR'&&started&&activeRoom&&isLocalAlive()&&!isSleeping)socket.emit('inspectNearbyEvidence');if(e.code==='Tab'&&started&&!paused&&!ui.panelOpen()){e.preventDefault();if(document.pointerLockElement)document.exitPointerLock();else if(!paused)requestMouseLock();}if(started&&(readyKey(e)||choiceKeys(e)))return;if(started&&activeRoom&&isLocalAlive()&&!isSleeping&&['Digit1','Digit2','Digit3','Digit4'].includes(e.code)){const gesture=({'Digit1':'WAVE','Digit2':'POINT','Digit3':'RAISE_HAND','Digit4':'SHRUG'})[e.code];socket.emit('playerGesture',{gesture});}});
+window.addEventListener('keydown',e=>{if(/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName)&&e.code!=='Escape')return;if(['Tab','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ControlLeft','ControlRight','AltLeft','AltRight'].includes(e.code)&&started&&!paused&&!ui.panelOpen())e.preventDefault();if(e.repeat&&['KeyE','KeyV','KeyF','Escape'].includes(e.code))return;if(!paused&&!ui.panelOpen()&&dreamKey(e))return;keys[e.code]=true;if(e.code==='Escape'){if(voice.closePanel()||ui.closeTop()){pausedAt=performance.now();return;}if(document.body.classList.contains('show-help')){document.body.classList.remove('show-help');return;}if(started&&(!paused||performance.now()-pausedAt>400))pause();}if(e.code==='KeyE'&&started&&!paused&&!isSleeping)pressInteract();if(started&&e.code==='KeyH'&&!e.repeat)document.body.classList.toggle('show-help');if(started&&e.code==='KeyN'&&!e.repeat){toggleJournal();}if(started&&e.code==='KeyT'&&!paused&&!isSleeping&&!e.repeat){e.preventDefault();toggleChat();}if(started&&e.code==='KeyG'&&!paused&&!e.repeat&&isGhost(latestGameState,selfId)){if(!toggleGhostPanel())requestMouseLock();}if(e.code==='KeyB'&&!e.repeat)openWheel();if(e.code==='KeyV'&&started&&!isSleeping){firstPerson=!firstPerson;head.visible=!firstPerson;showToast(firstPerson?'First person':'Third person');}if(e.code==='KeyC'&&!isSleeping){crouched=true;}if(e.code==='Space'&&!e.repeat&&!ui.panelOpen())jump();if(e.code==='KeyF'&&started&&!isSleeping){lanternOn=!lanternOn;lantern.visible=lanternOn;lanternGlow.visible=lanternOn;showToast(`Lantern ${lanternOn?'on':'off'}`);}if(e.code==='KeyR'&&started&&activeRoom&&isLocalAlive()&&!isSleeping)socket.emit('inspectNearbyEvidence');if(e.code==='Tab'&&started&&!paused&&!ui.panelOpen()){e.preventDefault();if(document.pointerLockElement)document.exitPointerLock();else if(!paused)requestMouseLock();}if(started&&(readyKey(e)||choiceKeys(e)))return;if(started&&activeRoom&&isLocalAlive()&&!isSleeping&&['Digit1','Digit2','Digit3','Digit4'].includes(e.code)){const gesture=({'Digit1':'WAVE','Digit2':'POINT','Digit3':'RAISE_HAND','Digit4':'SHRUG'})[e.code];socket.emit('playerGesture',{gesture});}});
 window.addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='KeyE')releaseInteract();if(e.code==='KeyB')closeWheel(true);if(e.code==='KeyC'){crouched=false;}});
 window.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;crouched=false;doorHold=null;closeWheel(false);});
 window.addEventListener('mousemove',e=>{if(wheelOpen){aimWheel(e);return;}if(document.pointerLockElement===renderer.domElement&&!paused&&!isSleeping&&!cine){yaw-=e.movementX*mouseSensitivity;pitch=Math.max(-1.25,Math.min(1.1,pitch-e.movementY*mouseSensitivity));}});

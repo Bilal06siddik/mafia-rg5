@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { adjacentHouses, assignRoles, buildRoles, soundSide, mafiaCount, nightChoiceError, resolveMafiaTarget, resolveNight, scoreBets, tallyVotes, visibleTo, winnerOf } from '../server/rules.js';
-import { canWalk, houseAt, houseOrigin, toLocal, toWorld, wellSpot, FURNITURE, HOUSE } from '../shared/world.js';
+import { canWalk, standHeight, TABLE_TOP, houseAt, houseOrigin, toLocal, toWorld, wellSpot, FURNITURE, HOUSE } from '../shared/world.js';
 import { chooseNight, chooseVote, chooseWhisper, heardWhisper, newBrain, sawOpenDoor, sawPlayerAtHouse } from '../server/botbrain.js';
 
 const roles = new Map([['m1', 'MAFIA'], ['m2', 'MAFIA'], ['doc', 'DOCTOR'], ['det', 'DETECTIVE'], ['bg', 'BODYGUARD'], ['c1', 'CIVILIAN'], ['c2', 'CIVILIAN'], ['jes', 'JESTER']]);
@@ -60,6 +60,16 @@ test('Geometry: local/world round trip, walls, doors, furniture, table', () => {
     const f = FURNITURE[3], at = toWorld(i, n, f.x, f.z), from = toWorld(i, n, 1, .9); assert.equal(canWalk(n, () => true, from, at).reason, 'furniture');
   }
   assert.equal(canWalk(6, () => true, { x: 0, z: 4 }, { x: 0, z: 1 }).reason, 'table');
+});
+test('Only a jump gets you onto the table or a bed, and nothing else', () => {
+  const open = () => true, bed = FURNITURE[0], desk = FURNITURE[3];
+  assert.ok(canWalk(6, open, { x: 0, z: 4 }, { x: 0, z: 3 }, true).ok); assert.ok(canWalk(6, open, { x: 0, z: 3 }, { x: 0, z: 4 }).ok, 'walking off is fine');
+  assert.equal(standHeight(6, 0, 3), TABLE_TOP); assert.equal(standHeight(6, 0, 3.8), 0);
+  for (let i = 1; i <= 6; i++) {
+    const beside = toWorld(i, 6, -.9, -1), on = toWorld(i, 6, bed.x, bed.z), at = toWorld(i, 6, desk.x, desk.z), from = toWorld(i, 6, 1, .9);
+    assert.equal(canWalk(6, open, beside, on).reason, 'furniture'); assert.ok(canWalk(6, open, beside, on, true).ok); assert.equal(standHeight(6, on.x, on.z), bed.top); assert.equal(standHeight(6, beside.x, beside.z), 0);
+    assert.equal(canWalk(6, open, from, at, true).reason, 'furniture'); assert.equal(canWalk(6, () => false, toWorld(i, 6, 0, 3.4), toWorld(i, 6, 0, 2.2), true).reason, 'door'); assert.equal(canWalk(6, open, toWorld(i, 6, 1.6, 3.4), toWorld(i, 6, 1.6, 2.2), true).reason, 'wall');
+  }
 });
 test('The well never stands on a path to a house', () => { for (let n = 4; n <= 12; n++) { const w = wellSpot(n); for (let i = 1; i <= n; i++) { const h = houseOrigin(i, n), t = (w.x * h.x + w.z * h.z) / HOUSE.ring ** 2; if (t < 0) continue; assert.ok(Math.hypot(w.x - h.x * t, w.z - h.z * t) > 2.8, `n=${n} house ${i}`); } } });
 test('Bots: Mafia never vote for or attack a teammate, Doctor respects the no-repeat rule, clues raise suspicion', () => {

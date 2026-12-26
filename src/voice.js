@@ -3,7 +3,7 @@
 import { RTC } from '../shared/ice.js';
 import { silentReason } from '../shared/voice.js';
 import { isGhost } from '../shared/ghosts.js';
-import { duck, volume } from './audio.js';
+import { air, duck, volume } from './audio.js';
 import { micHelp, whereAmI, whyNot } from './mic-help.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,7 +26,7 @@ function open(peer, n) {
   peer.pc?.close(); peer.n = n; peer.live = false; peer.work = Promise.resolve();
   const pc = peer.pc = new RTCPeerConnection(RTC); peer.sender = null; peer.sent = undefined; peer.receiver = null;
   pc.onicecandidate = ({ candidate }) => { if (candidate) signal(peer, { type: 'ice', candidate }); };
-  pc.ontrack = ({ track, receiver }) => { if (peer.pc !== pc) return; peer.receiver = receiver; peer.audio.srcObject = new MediaStream([track]); play(peer); };
+  pc.ontrack = ({ track, receiver }) => { if (peer.pc !== pc) return; peer.receiver = receiver; peer.audio.srcObject = new MediaStream([track]); play(peer); apply(); };
   pc.onconnectionstatechange = () => {
     if (peer.pc !== pc) return; const now = performance.now(); peer.live = pc.connectionState === 'connected';
     if (peer.live) { peer.tries = 0; peer.retryAt = Infinity; } else if (pc.connectionState === 'failed') peer.retryAt = now + 2000 * peer.tries; else if (pc.connectionState === 'disconnected') peer.retryAt = now + 10000;
@@ -64,7 +64,7 @@ function receive({ from, data }) {
   else if (m.type === 'answer' && peer.caller) step(peer, async (pc) => { await pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }); await limit(peer.sender); });
   else if (m.type === 'ice') step(peer, (pc) => pc.addIceCandidate(m.candidate));
 }
-function drop(id) { const peer = peers.get(id); if (!peer) return; peers.delete(id); const pc = peer.pc; peer.pc = null; pc?.close(); peer.audio.srcObject = null; }
+function drop(id) { const peer = peers.get(id); if (!peer) return; peers.delete(id); const pc = peer.pc; peer.pc = null; pc?.close(); peer.audio.srcObject = null; echo(peer, false); }
 
 // ---- Microphone ----------------------------------------------------------------------------------------------------------------
 const where = whereAmI(navigator.userAgent, Boolean(globalThis.__TAURI_INTERNALS__));
@@ -116,10 +116,30 @@ function toggle() {
   muted = !muted; announce(); apply(); hooks.toast(muted ? 'Microphone muted' : 'Microphone on');
 }
 
+// ---- How the living sound to a ghost: quieter, with a long soft echo, as if from another world. Ghosts hear each other clearly. ----
+const FAR = .4, ECHO = .7; // how loud the voice itself and its echo are
+let beyond = null; // { ac, input, wet }: the echo all far voices share
+/** Adds the echo to one player's voice, or takes it away. Without Web Audio the voice is only quieter. */
+function echo(peer, on) {
+  const stream = on ? peer.audio.srcObject : null; if ((peer.echoOf || null) === stream) return;
+  peer.echo?.disconnect(); peer.echo = null; peer.echoOf = stream; if (!stream) return;
+  try {
+    if (!beyond) {
+      const ac = new (window.AudioContext || window.webkitAudioContext)(), input = ac.createBiquadFilter(), hall = ac.createConvolver(), wet = ac.createGain(); wet.gain.value = Math.min(1, volume.voices * volume.master) * ECHO;
+      input.type = 'lowpass'; input.frequency.value = 2600; hall.buffer = air(ac, 2.4); input.connect(hall).connect(wet).connect(ac.destination); beyond = { ac, input, wet };
+    }
+    beyond.ac.resume(); peer.echo = beyond.ac.createMediaStreamSource(stream); peer.echo.connect(beyond.input);
+  } catch { /* only quieter, then */ }
+}
+
 // ---- What is heard, and what is shown --------------------------------------------------------------------------------------------
 function apply() {
   swapMic(); if (mic) mic.enabled = inVoice() && !muted && !routing && !silentReason(state, selfId);
-  for (const [id, p] of peers) { p.audio.muted = !soundOn || ignored.has(id) || Boolean(silentReason(state, id, selfId)); p.audio.volume = Math.min(1, volume.voices * volume.master); }
+  const loud = Math.min(1, volume.voices * volume.master), dead = isGhost(state, selfId); if (beyond) beyond.wet.gain.value = loud * ECHO;
+  for (const [id, p] of peers) {
+    p.audio.muted = !soundOn || ignored.has(id) || Boolean(silentReason(state, id, selfId)); const far = dead && !isGhost(state, id);
+    p.audio.volume = far ? loud * FAR : loud; echo(p, far && !p.audio.muted);
+  }
   draw();
 }
 const talkingUntil = new Map();

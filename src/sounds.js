@@ -32,6 +32,10 @@ export function footstep(ac, { distance = 0, sprinting = false, crouched = false
   const kind = GROUND[surface] || GROUND.GRASS, far = 1 / (1 + distance * .22);
   play(ac, pick(kind, 6), { gain: near(.4 * (crouched ? .3 : sprinting ? 1.35 : 1) * far * (occluded ? .35 : 1), .08), rate: near(1, .04), pan, cut: occluded ? 750 : distance > 1 ? Math.max(1800, 12000 * far) : 0, echo: distance > 1 ? .12 : 0 });
 }
+/** Both feet hitting the ground after a jump. */
+export function landing(ac, { distance = 0, ...where } = {}) {
+  footstep(ac, { ...where, distance, sprinting: true }); play(ac, 'thud', { gain: near(.22 / (1 + distance * .22) * (where.occluded ? .35 : 1), .08), rate: near(1.15, .05), pan: where.pan || 0, cut: 700 });
+}
 // What sleepers hear comes in three distances only (4, 10 and 24). Each one is clearly quieter and duller than the one before, even when it runs.
 export const fromBed = (distance) => (distance <= 4 ? [1, 5200, .12] : distance <= 10 ? [.42, 1900, .3] : [.17, 900, .45]);
 export const stepLevel = (distance, running) => fromBed(distance)[0] * (running ? .8 : .6);

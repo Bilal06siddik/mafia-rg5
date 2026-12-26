@@ -65,5 +65,9 @@ check('a door can be closed behind you (server does not require facing it)', B.e
 B.events.length = 0; await A.walkTo(A.pos.x-.3, A.pos.z, 0); 
 const mv = B.events.find(([e])=>e==='playerMoved')?.[1];
 check('remote movement includes facing and crouched fields', mv && 'facing' in mv && 'crouched' in mv);
+// A jump is relayed, and the server keeps everyone on the ground plan
+B.events.length = 0; A.s.emit('playerMove',{position:{x:A.pos.x,y:0,z:A.pos.z},yaw:A.yaw,facing:0,moving:false,sprinting:false,crouched:false,jumping:true}); await wait(120);
+A.s.emit('playerMove',{position:{x:A.pos.x,y:0,z:A.pos.z},yaw:A.yaw,facing:0,moving:false,sprinting:false,crouched:false,jumping:false}); await wait(120);
+check('others see a jump begin and end', B.events.filter(([e])=>e==='playerMoved').map(([,d])=>d.jumping).join()==='true,false');
 console.log(`\n${results.filter(Boolean).length}/${results.length} checks passed`);
 A.s.close(); B.s.close(); process.exit(results.every(Boolean)?0:1);

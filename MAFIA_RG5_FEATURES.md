@@ -18,7 +18,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 | 1 | Lobby | Join by code, choose a character, press ready, add bots, change settings | none |
 | 2 | Role reveal | Everyone is placed on a chair with a face-down card. Only you see your card. You cannot stand until everyone confirms | 30 s max |
 | 3 | Go home | Walk to your own house, get into bed. Late players are put to bed | 50 s |
-| 4 | Night | One role wakes at a time, in a random order each night. With 5 players, or when one kill would already win the match, the Mafia stays asleep on the first night, so nobody dies | 45 s per role |
+| 4 | Night | One role wakes at a time: first whoever protects (Doctor and Bodyguard, in a random order), then the Mafia, then the Detective. With 5 players, or when one kill would already win the match, the Mafia stays asleep on the first night, so nobody dies | 45 s per role |
 | 5 | Dawn | Everyone wakes at home, **walks to the table and sits down themselves**. Anyone still standing when time runs out is seated by force. If all are seated early, the meeting starts early | 40 s |
 | 6 | Meeting | Discussion. Starts the vote early when every living person presses Enter | 90 s |
 | 7 | Vote | Vote for a player or skip. A tie means nobody leaves. You pick, then confirm. A confirmed vote cannot be changed | 30 s |
@@ -48,11 +48,14 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 - During the Mafia, Doctor and Bodyguard turns, the name over each possible target's house also shows that player's number key from the list (only to the player whose turn it is). The list shows how far each house is
 - The Mafia picks a name (number keys or click) and that player's house lights up, only on their screen, with a marker and distance. Victims are visible asleep in bed
 - Sleeping players see closed eyelids and only hear the world. Each sound has a rough distance and a side: left, right, behind or in front
-- **Dreams:** Space starts a 20 second mini-game in bed: catch falling stars, outrun a shadow, fly through moon rings, count sheep (but not the wolves), bounce up the clouds, sneak home without trousers, or stack a pillow tower. A different one comes first each night. Every sleeper gets them, whatever their role, so talking about dreams gives no role away. Waking up for your turn ends the dream, and you can start it again afterwards
-- Winning the first finished dream of the night gives one vague, true clue in the morning, such as "someone crept past the well". It never tells a name, a house number or a time, and never shows your own steps. Later dreams that night are just for fun
+- **Dreams:** asleep, pick one of ten mini-games with A and D and start it with Space: catch falling stars, outrun a shadow, fly through moon rings, count sheep (but not the wolves), climb the clouds above the mist, sneak down the street without trousers, stack a pillow tower, repeat the order of the lanterns, fall through the gaps, or pass a surprise exam. Every sleeper gets them, whatever their role, so talking about dreams gives no role away
+- Dreams have no time or point limit. They get faster until three hearts are lost. Ten in a row without a mistake raises the combo (up to ×5), and every 25 give a heart back
+- A run waits when you are woken, when the night ends, or when you press Q. Go on with it later that night or on another night of the match
+- **Dream leaderboard** (lobby, menu and results): the best scores of everyone in the room, for each dream and all together. New scores appear only after the match, because earlier they would tell who was asleep. The records last as long as the room; your own bests are kept on your computer
+- Reaching the goal in the first dream that ends each night gives one vague, true clue in the morning, such as "someone crept past the well". It never tells a name, a house number or a time, and never shows your own steps. The dream goes on after the goal
 - They hear footsteps, running and doors depending on distance; rain, storm and wind make footsteps harder to hear
 - Waking up: eyelids flutter, you sit up, then stand. The Mafia also looks around the room
-- Being killed: you face the wall, hear steps, take the hit, and become a ghost at dawn
+- Being killed: you face the wall, hear steps, take the hit, and become a ghost as soon as the Mafia has chosen, while the night goes on. Only you and the other ghosts know; the living find out at dawn. A Detective killed this way no longer gets to check anyone that night. If you were protected, nothing tells you
 - The body stays in bed until the next dusk
 - Emotes are disabled at night so they cannot reveal who is awake
 
@@ -89,7 +92,7 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 - **Wardrobe in the lobby:** 25 ready-made characters (20 new, 5 original) on a preview you can turn, or your own mix of 22 heads, 27 hats, 24 outfits, 11 face, 9 back, 9 neck and 6 hand items
 - Colours for skin (8), hair (12) and three parts of the clothes (20 each)
 - Everyone sees your look. It is remembered, kept after a reconnect, locked during a match, and has no link to roles
-- Animations: idle, walk, run, crouch, sit, lie down, sleep, get up, die, interact
+- Animations: idle, walk, run, jump, crouch, sit, lie down, sleep, get up, die, interact
 - **Emote wheel (hold B):** Wave, Cheer, Point, Hand up, Shrug, No, and six dances with original music: Floss, Wiggle, Robot, Disco, Hype, Twist
 - Hand signs also work while walking and in your chair
 - Dance music gets quieter with distance; moving stops the dance
@@ -104,10 +107,11 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 | E | Interact (hold on doors = quiet) | Tab | Free the cursor |
 | V | First / third person | Esc | Menu |
 | F | Lantern | 1–4 | Quick hand signs |
+| Space | Jump, also onto the table and beds (sleepers hear you land) | | |
 
 Ghosts and spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 
-**Ghosts** (players who died in this match) see each other, and have their own text and voice chat, also at night. G opens the panel to bet on the Mafia (one bet a round, one point for each right one, shown with the results; dead Mafia members do not count, and there are no bets when roles stay secret) and to whisper to the Medium. The living see and hear none of it. People who joined late only watch and are not ghosts.
+**Ghosts** (players who died in this match) see each other, and have their own text and voice chat, also at night. To a ghost the voices of the living sound quieter and far away, with an echo; other ghosts sound clear. G opens the panel to bet on the Mafia (one bet a round, one point for each right one, shown with the results; dead Mafia members do not count, and there are no bets when roles stay secret) and to whisper to the Medium. The living see and hear none of it. People who joined late only watch and are not ghosts.
 
 **Points** are worked out by the server after the match, never shown or sent before, because a score would give roles away. The results name the best player. Click a player's points to see what earned them. With role reveal off there are no points. Everybody on the winning side gets 3.
 

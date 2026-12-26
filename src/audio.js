@@ -14,8 +14,8 @@ function graph(ac) {
   return buses;
 }
 /** The open air of the village: a short, soft echo. */
-function air(ac) {
-  const n = Math.floor(ac.sampleRate * 1.1), b = ac.createBuffer(2, n, ac.sampleRate);
+export function air(ac, seconds = 1.1) {
+  const n = Math.floor(ac.sampleRate * seconds), b = ac.createBuffer(2, n, ac.sampleRate);
   for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let l = 0; for (let i = 0; i < n; i++) { l += ((Math.random() * 2 - 1) - l) * (.45 - .35 * i / n); d[i] = l * Math.pow(1 - i / n, 4); } }
   return b;
 }

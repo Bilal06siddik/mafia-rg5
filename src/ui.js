@@ -8,6 +8,7 @@ import { volume, setVolume } from './audio.js';
 import { mafiaFor } from '../server/rules.js';
 import { POINTS_GUIDE } from '../server/points.js';
 import { isGhost } from '../shared/ghosts.js';
+import { boardOpen, closeBoard, dreamResults } from './dreamboard.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -45,11 +46,11 @@ let hooks = {}, tab = 'evidence', records = [], history = [], view = { room: nul
 let chatMessages = [], chatUnread = 0;
 export const journalOpen = () => document.body.classList.contains('show-notes');
 export const chatOpen = () => !$('#chatPanel')?.classList.contains('hidden');
-export const panelOpen = () => closetOpen() || journalOpen() || chatOpen() || ['#tutorialPanel', '#resultsPanel', '#settingsPanel', '#seatAsk', '#ghostPanel', '#micPanel'].some((id) => !$(id).classList.contains('hidden'));
+export const panelOpen = () => closetOpen() || boardOpen() || journalOpen() || chatOpen() || ['#tutorialPanel', '#resultsPanel', '#settingsPanel', '#seatAsk', '#ghostPanel', '#micPanel'].some((id) => !$(id).classList.contains('hidden'));
 export function toggleJournal(on = !journalOpen()) { document.body.classList.toggle('show-notes', on); if (on) { unread = 0; badge(); draw(); } else records.forEach((r) => { r.seen = true; }); return on; }
 /** Esc closes what is on top first. Returns false when nothing was open. */
 export function closeTop() {
-  if (closetOpen()) { closeCloset(); return true; }
+  if (closetOpen()) { closeCloset(); return true; } if (boardOpen()) { closeBoard(); return true; }
   const open = (id) => !$(id).classList.contains('hidden');
   if (chatOpen()) { toggleChat(false); hooks.closed?.(); } else if (open('#ghostPanel')) { $('#ghostPanel').classList.add('hidden'); hooks.closed?.(); } else if (open('#settingsPanel')) closeSettings(); else if (open('#tutorialPanel')) endTutorial(); else if (open('#resultsPanel')) { hideResults(); hooks.closed?.(); } else if (journalOpen()) { toggleJournal(false); hooks.closed?.(); } else return false;
   return true;
@@ -205,6 +206,8 @@ function addPoints(tr, p) {
   box.colSpan = 5; box.append(ul); why.append(box); td.append(b); tr.append(td); tr.after(why); tr.classList.add('open-why');
   tr.onclick = () => { const open = !why.classList.toggle('hidden'); b.setAttribute('aria-expanded', String(open)); if (open) why.scrollIntoView({ block: 'nearest' }); };
 }
+/** Drawn again when the last points of a dream arrive after the match. */
+export function drawMatchDreams(list, selfId) { const box = dreamResults(list, selfId); $('.r-dreams-slot')?.replaceChildren(...(box ? [box] : [])); }
 export function showResults(r, { selfId, isHost, delay = 2600 }) {
   const card = $('#resultsBody'); card.innerHTML = ''; const title = { TOWN: 'The Village Wins', MAFIA: 'The Mafia Wins', JESTER: 'The Jester Wins' }[r.winner], me = r.players.find((p) => p.id === selfId);
   const head = el('div', 'r-head ' + r.winner); head.append(el('h2', '', title), el('p', '', r.winner === 'JESTER' ? `${r.jester} tricked the village into voting them out.` : r.winner === 'MAFIA' ? 'They were never outnumbered again.' : 'Every Mafia member is gone.')); if (me?.role) head.append(el('strong', me.won ? 'won' : 'lost', me.won ? 'You won' : 'You lost')); card.append(head);
@@ -214,6 +217,7 @@ export function showResults(r, { selfId, isHost, delay = 2600 }) {
   stat('Match length', `${m}:${String(r.seconds % 60).padStart(2, '0')}`); stat('Rounds', r.rounds); stat('Night kills', r.kills.length); stat('Votes cast', r.votes); stat('Votes skipped', r.skips); if (r.roleReveal) { stat('Doctor saves', r.doctorSaves); if (r.players.some((p) => p.role === 'BODYGUARD')) stat('Bodyguard saves', r.guardSaves); stat('Investigations', r.investigations.length); } card.append(stats);
   if (r.bets?.length) { const b = el('div', 'r-bets'), top = r.bets[0].right; b.append(el('h3', '', '👻 Ghost bets')); for (const x of r.bets) b.append(el('p', top && x.right === top ? 'top' : '', `${top && x.right === top ? '🏆 ' : ''}${x.name}: ${x.right} of ${x.total} right`)); card.append(b); }
   const t = el('table', 'r-table'); for (const p of ranked) { const tr = el('tr', p.id === selfId ? 'me' : ''), a = el('td'); a.append(portrait(p)); tr.append(a, el('td', '', p.name + (p.bot ? ' (bot)' : ''))); if (r.roleReveal || p.role) { const c = el('td', 'role', p.role ? NAME[p.role] : ''); c.style.color = ROLE_COLOR[p.role] || ''; tr.append(c); } tr.append(el('td', 'dim', p.fate)); t.append(tr); if (r.roleReveal) addPoints(tr, p); } if (r.roleReveal) { const h = el('tr', 'cap'); h.append(el('td'), el('td', '', 'Player'), el('td', '', 'Role'), el('td', '', 'Fate'), el('td', 'pts', 'Points')); t.prepend(h); } card.append(t);
+  const dreams = el('div', 'r-dreams-slot'); card.append(dreams); drawMatchDreams(r.dreams, selfId);
   if (!r.roleReveal) card.append(el('p', 'dim', 'The host turned role reveal off, so roles stay secret. Points would give them away, so they are hidden too.'));
   if (r.story?.length) { const d = el('details', 'r-story'); d.append(el('summary', '', 'What really happened')); for (const s of r.story) d.append(el('p', '', s.kind === 'night' ? `Night ${s.round}: ${s.target ? (s.killed ? `the Mafia killed ${s.killed}.` : `the Mafia attacked ${s.target}, saved by the ${s.savedBy.map((x) => NAME[x]).join(' and the ')}.`) : 'the Mafia did not attack.'}` : s.kind === 'vote' ? `Vote ${s.round}: ${s.out ? `${s.out} was voted out.` : s.tie ? 'a tie.' : 'nobody was voted out.'}` : `${s.name} left the game.`)); for (const i of r.investigations) d.append(el('p', '', `Night ${i.round}: the Detective checked ${i.target} (${i.result === 'MAFIA' ? 'Mafia' : 'not Mafia'}).`)); card.append(d); }
   $('#resultsLobbyBtn').classList.toggle('hidden', !isHost); $('#resultsWait').classList.toggle('hidden', isHost); clearTimeout(resultTimer);
@@ -223,9 +227,9 @@ export function showResults(r, { selfId, isHost, delay = 2600 }) {
 // ---- Tutorial ----------------------------------------------------------------------------------
 const STEPS = [
   ['Find the Mafia', 'Someone at the table is Mafia. The village wins by voting them out. The Mafia wins when they are no longer outnumbered. To talk, the host can switch on voice chat in the lobby rules. It goes silent for you when you sleep.'],
-  ['Moving around', 'WASD to walk, mouse to look, Shift to run, C to crouch. E uses whatever you look at. Press H at any time to see all the keys.'],
+  ['Moving around', 'WASD to walk, mouse to look, Shift to run, Space to jump (even onto the table or a bed), C to crouch. E uses whatever you look at. Press H at any time to see all the keys.'],
   ['Go home to sleep', 'In the evening, follow the marker to the house with your name on it. Tap E to open the door. Hold E to open it slowly and quietly. Then press E at your bed.'],
-  ['The night', 'One role wakes at a time, in secret. If it is not you, your eyes are closed, but you can still hear doors and footsteps, and which side they come from. Press Space to play a short dream. Do well and you remember a vague clue in the morning.'],
+  ['The night', 'One role wakes at a time, in secret. If it is not you, your eyes are closed, but you can still hear doors and footsteps, and which side they come from. Press Space to dream: pick a mini-game with A and D and play for a high score. Do well and you remember a vague clue in the morning.'],
   ['The morning', 'Walk to the table and sit down with E. On the way, press R near open doors and beds to find clues. Your journal is on N, where you can also share a clue with everyone.'],
   ['The vote', 'Discuss. When everyone presses Enter, the vote starts early. Then pick a name and confirm it, or skip. A confirmed vote cannot be changed. A tie means nobody goes. After the vote, everyone sees who voted for whom.'],
   ['If you die', 'You become a ghost. Fly around, talk with the other ghosts, and press G to bet on who the Mafia is. The living cannot see or hear you.'],

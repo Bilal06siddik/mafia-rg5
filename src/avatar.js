@@ -73,7 +73,7 @@ export const modelFor = lookFor;
 // Where in half a cycle a foot touches the ground (0 to 1), measured from the clips. Steps are heard at that moment.
 const FOOTFALL = { walk: .95, sneak: .95, run: .26 };
 const LOOPS = {
-  idle: 'Idle', walk: 'Walking_A', sneak: 'Walking_C', run: 'Running_A', back: 'Walking_Backwards',
+  idle: 'Idle', walk: 'Walking_A', sneak: 'Walking_C', run: 'Running_A', air: 'Jump_Idle', back: 'Walking_Backwards',
   sit: 'Sit_Chair_Idle', lie: 'Lie_Idle', dead: 'Death_A_Pose',
 };
 const INTROS = { sit: 'Sit_Chair_Down', lie: 'Lie_Down', dead: 'Death_A' };
@@ -110,7 +110,7 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
       a.fadeIn(fade).play(); if (ch.current && ch.current !== a) ch.current.fadeOut(fade);
       ch.current = a; return a;
     },
-    /** @param s { speed, crouched, mode:'stand'|'sit'|'sleep'|'dead', gesture, reach } */
+    /** @param s { speed, crouched, air, mode:'stand'|'sit'|'sleep'|'dead', gesture, reach } */
     update(dt, s) {
       if (!ch.mixer) return;
       body.visible = head.visible;
@@ -123,7 +123,7 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
         if (clip && ch.actions[clip]) { ch.play(clip, { loop: false, fade: .18 }); st.oneShot = clip; st.oneShotUntil = now + ch.actions[clip].getClip().duration * 1000 - 120; }
         else st.oneShot = null;
       }
-      if (s.gesture && GESTURE_CLIPS[s.gesture] && key === 'stand' && (s.speed || 0) < .3 && st.oneShot !== GESTURE_CLIPS[s.gesture]) {
+      if (s.gesture && GESTURE_CLIPS[s.gesture] && key === 'stand' && !s.air && (s.speed || 0) < .3 && st.oneShot !== GESTURE_CLIPS[s.gesture]) {
         const clip = GESTURE_CLIPS[s.gesture], dance = DANCE_GESTURES.includes(s.gesture);
         if (ch.actions[clip]) { ch.play(clip, { loop: dance, fade: dance ? .3 : .15 }); st.oneShot = clip; st.oneShotUntil = now + (dance ? 6000 : ch.actions[clip].getClip().duration * 1000 - 100); }
       }
@@ -139,18 +139,19 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
       if (ch.sign) { ch.signW += ((sign ? 1 : 0) - ch.signW) * (1 - Math.exp(-dt * 12)); if (!sign && ch.signW < .02) { ch.sign.stop(); ch.sign = ch.signName = null; } else ch.sign.setEffectiveWeight(ch.signW / (1.02 - ch.signW)); }
       if (ch.wear) ch.wear.userData.inBed = key === 'lie';
       if (ch.hold) ch.hold.visible = key === 'stand' && !st.oneShot && !ch.sign && ch.crouchW < .3;
-      if (st.oneShot?.startsWith('DANCE_') && (!s.gesture || (s.speed || 0) > .4)) st.oneShot = null;
+      if (st.oneShot?.startsWith('DANCE_') && (!s.gesture || s.air || (s.speed || 0) > .4)) st.oneShot = null;
       if (st.oneShot && now < st.oneShotUntil) { ch.mixer.update(dt); placeBody(key, dt); return; }
       st.oneShot = null;
       let loop, gait = null, action = null;
       if (key === 'stand') {
         const sp = s.speed || 0;
-        if (sp < .25) loop = 'idle';
+        if (s.air) loop = 'air';
+        else if (sp < .25) loop = 'idle';
         else if (s.crouched) loop = 'sneak';
         else if (sp > 4.8) loop = 'run';
         else loop = 'walk';
         const ts = loop === 'walk' ? THREE.MathUtils.clamp(sp / 3.4, .6, 1.4) : loop === 'run' ? THREE.MathUtils.clamp(sp / 6.2, .8, 1.3) : loop === 'sneak' ? THREE.MathUtils.clamp(sp / 1.7, .6, 1.3) : 1;
-        const a = ch.play(LOOPS[loop], { timeScale: ts }); if (FOOTFALL[loop] && a) { gait = loop; action = a; }
+        const a = ch.play(LOOPS[loop], { timeScale: ts, fade: s.air ? .1 : .22 }); if (FOOTFALL[loop] && a) { gait = loop; action = a; }
       } else ch.play(LOOPS[key], { fade: .3 });
       ch.mixer.update(dt); placeBody(key, dt); if (ch.hold?.visible && body.visible) holdUpright(ch.hold);
       const half = gait ? Math.floor(action.time / action.getClip().duration * 2 + 1 - FOOTFALL[gait]) % 2 : -1; // changes each time a foot lands
