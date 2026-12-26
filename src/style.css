@@ -194,8 +194,9 @@ body[data-phase=NIGHT_ACTIONS] .confirm-choice { --edge: var(--go-dark); backgro
 #hostSkipBtn { min-height: 34px; margin-top: 14px; padding: 4px; background: none; box-shadow: none; font-size: 14px; color: var(--muted); text-decoration: underline; }
 .game-notice { margin-top: 10px; } .host-log { margin-top: 10px; font-size: 13px; color: var(--muted); }
 .vote-outcome { display: grid; gap: 6px; } .vote-outcome > strong { font-size: 18px; font-weight: 800; }
-.vote-outcome div { display: grid; grid-template-columns: 1fr auto; padding: 6px 12px; border-radius: 10px; background: var(--raised); } .vote-outcome i { font-style: normal; font-weight: 800; } .vote-outcome span { grid-column: 1/-1; font-size: 14px; color: var(--muted); }
-.vote-outcome .top { background: var(--red-dark); } .vote-outcome .top span { color: #fff; }
+.vo-row { display: grid; grid-template-columns: 190px 1fr; align-items: center; gap: 8px 14px; padding: 10px 14px; border-radius: 12px; background: var(--raised); } .vo-who { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 10px; min-width: 0; font-weight: 800; } .vo-who .face { grid-row: span 2; width: 54px; height: 54px; } .vo-who b { font-size: 19px; line-height: 1.15; overflow-wrap: anywhere; } .vo-who i { font-style: normal; font-size: 15px; font-weight: 800; color: var(--pick); }
+.vo-by { display: flex; flex-wrap: wrap; gap: 6px; } .vo-chip { display: flex; align-items: center; gap: 7px; padding: 3px 11px 3px 4px; border-radius: 10px; background: var(--raised-2); font-size: 15px; } .vo-chip.me { outline: 2px solid var(--pick); } .vo-chip .face { width: 32px; height: 32px; }
+.vo-row.top { background: var(--red-dark); } .vo-row.top .vo-chip { background: #0005; } .vo-row.top .vo-who .face { outline: 3px solid #ff6a5e; } .vo-row.none { padding-block: 6px; color: var(--muted); }
 .game-panel:has(.vote-outcome:not(.hidden)) :is(#gameActionHint, .game-notice) { display: none; }
 
 /* The vote is the main moment of the match: a large window in the middle. The result uses the same place. */
@@ -207,9 +208,13 @@ body[data-phase=VOTING] .game-target { min-height: 68px; padding: 6px 12px; gap:
 body[data-phase=VOTING] .game-target .face { width: 48px; height: 48px; }
 body[data-phase=VOTING] .game-target.wide { min-height: 48px; }
 body[data-phase=VOTING] .confirm-choice { min-height: 58px; font-size: 21px; box-shadow: 0 3px 0 var(--edge), 0 30px 0 var(--panel); }
-body:is([data-phase=VOTING], [data-phase=ROUND_COMPLETE]) #subtitle { bottom: 8px; }
+body[data-phase=VOTING] #subtitle { bottom: 8px; } body[data-phase=ROUND_COMPLETE] #subtitle { display: none; }
 body[data-phase=VOTING] #hostSkipBtn { margin-top: 10px; }
-body[data-phase=ROUND_COMPLETE] .vote-outcome { gap: 8px; font-size: 17px; } body[data-phase=ROUND_COMPLETE] .vote-outcome > strong { font-size: 22px; } body[data-phase=ROUND_COMPLETE] .vote-outcome span { font-size: 15px; }
+body[data-phase=ROUND_COMPLETE] .vote-outcome { gap: 8px; font-size: 17px; } body[data-phase=ROUND_COMPLETE] .vote-outcome > strong { margin-bottom: 4px; font: 400 30px var(--title); } body[data-phase=ROUND_COMPLETE] .game-panel-head { display: none; }
+/* When the voted-out player falls, the result moves aside so that everyone sees it. */
+body[data-phase=ROUND_COMPLETE] .game-panel { transition: left .35s, transform .35s, width .35s; } body[data-phase=ROUND_COMPLETE].vote-fall .game-panel { left: 14px; transform: none; width: min(330px, 94vw); padding: 14px 16px 16px; } body[data-phase=ROUND_COMPLETE].vote-fall.fall-right .game-panel { left: calc(100% - min(330px, 94vw) - 14px); } body.vote-fall .roster { display: none; }
+body.vote-fall .vo-row { grid-template-columns: 1fr; padding: 8px 10px; } body.vote-fall .vo-who .face { width: 38px; height: 38px; } body.vote-fall .vo-who b { font-size: 16px; } body.vote-fall .vo-chip { font-size: 14px; } body.vote-fall .vo-chip .face { width: 24px; height: 24px; } body[data-phase=ROUND_COMPLETE].vote-fall .vote-outcome > strong { font-size: 21px; }
+.r-awards-title { margin: 18px 0 8px; font: 400 20px var(--title); } .r-awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 8px; } .r-awards > div { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: var(--raised); } .r-awards .face { width: 44px; height: 44px; } .r-awards > div > div { display: grid; min-width: 0; } .r-awards b { font-size: 14px; color: var(--pick); } .r-awards strong { font-size: 17px; line-height: 1.2; overflow-wrap: anywhere; } .r-awards span { font-size: 14px; color: var(--muted); }
 
 .roster { position: absolute; z-index: 4; left: 20px; top: 16px; width: 190px; padding: 10px 12px; border-radius: 14px; background: #1d2233e6; }
 .roster > strong { font: 400 19px var(--title); } .roster div { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: 14px; font-weight: 700; } .roster .face { width: 24px; height: 24px; border-radius: 7px; font-size: 12px; }
@@ -323,3 +328,4 @@ body:has(#roster:not(.hidden)) #talking { display: none; }
 .ghost-body .chat-form { padding: 0 0 8px; border: 0; } body .ghost-body .game-target-list { grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 0; } body .ghost-body .game-target { min-height: 46px; padding: 4px 8px; gap: 7px; font-size: 14px; } body .ghost-body .game-target .face { width: 30px; height: 30px; }
 .ghost-body .game-target:disabled { opacity: .55; cursor: default; }
 .chat-msg.ghost { background: #34406a; } .r-bets { margin: 12px 0; text-align: center; } .r-bets h3 { margin: 0 0 4px; font: 400 18px var(--title); } .r-bets p { margin: 2px 0; } .r-bets .top { color: var(--pick); font-weight: 800; }
+@media (max-width: 760px) { .vo-row { grid-template-columns: 1fr; } body[data-phase=ROUND_COMPLETE].vote-fall .game-panel, body[data-phase=ROUND_COMPLETE].vote-fall.fall-right .game-panel { left: 50%; top: auto; bottom: 8px; transform: translateX(-50%); width: 94vw; max-height: 42vh; } }

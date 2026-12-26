@@ -5,6 +5,7 @@ import { ALL_LOOKS, validLook } from '../shared/wardrobe.js';
 import { BET_PHASES, GHOST_TOP, WHISPER_MAX, WHISPER_PHASES } from '../shared/ghosts.js';
 import { scoreBets, buildRoles, assignRoles, adjacentHouses, resolveNight as resolveNightActions, winnerOf, tallyVotes, nightChoiceError, teamOf, visibleTo, shuffle, turnFloor, soundSide } from './rules.js';
 import { scoreMatch, bestPlayers } from './points.js';
+import { silliest } from './awards.js';
 import { newBrain, sawPlayerAtHouse, sawOpenDoor, sawVotes, sawNightDeath, chooseVote, chooseNight, chooseWhisper, heardWhisper } from './botbrain.js';
 
 // The whole match: rooms, phases, timers and bots. `io` is the Socket.IO server from
@@ -615,7 +616,7 @@ function buildResults(room,winner){
   return {winner,roleReveal:open,seconds:Math.round((Date.now()-g.startedAt)/1000),rounds:g.round,players,roles:open?players.map(({id,name,role,alive})=>({id,name,role,alive})):[],votes:g.stats.votes,skips:g.stats.skips,kills:g.stats.kills,
     jester:winner==='JESTER'?jester?.name:null,
     // Details that would point to roles are only sent when roles are revealed.
-    ...(open?{replay:g.tape.map(n=>n.round),best:bestPlayers(scores,{roles:g.roles,winner,alive:g.alive,left:new Set(g.roster.filter(r=>r.left).map(r=>r.id))}),bets:scoreBets(g.bets,g.roles).map(b=>({...b,name:g.roster.find(r=>r.id===b.id)?.name||'Player'})),doctorSaves:g.stats.doctorSaves,guardSaves:g.stats.guardSaves,investigations:g.stats.investigations,story:g.log.filter(e=>['NIGHT_RESOLVED','VOTE','LEFT'].includes(e.type)).map(e=>e.type==='NIGHT_RESOLVED'?{round:e.round,kind:'night',...e.data}:e.type==='VOTE'?{round:e.round,kind:'vote',out:e.data.out,tie:e.data.tie}:{round:e.round,kind:'left',name:e.data.name})}:{})};
+    ...(open?{replay:g.tape.map(n=>n.round),awards:silliest({rounds:g.plays,roles:g.roles,tape:g.tape,alive:g.alive}),best:bestPlayers(scores,{roles:g.roles,winner,alive:g.alive,left:new Set(g.roster.filter(r=>r.left).map(r=>r.id))}),bets:scoreBets(g.bets,g.roles).map(b=>({...b,name:g.roster.find(r=>r.id===b.id)?.name||'Player'})),doctorSaves:g.stats.doctorSaves,guardSaves:g.stats.guardSaves,investigations:g.stats.investigations,story:g.log.filter(e=>['NIGHT_RESOLVED','VOTE','LEFT'].includes(e.type)).map(e=>e.type==='NIGHT_RESOLVED'?{round:e.round,kind:'night',...e.data}:e.type==='VOTE'?{round:e.round,kind:'vote',out:e.data.out,tie:e.data.tie}:{round:e.round,kind:'left',name:e.data.name})}:{})};
 }
 function returnToLobby(room){const g=room.game;publishDreams(room);g.pendingVictim=null;g.bodyInBed=null;stopGameTimer(g);room.chat=[];room.ghostChat=[];g.bets=new Map();g.whispers=new Map();for(const pl of room.players.values()){pl.ghost=null;if(pl.sitting)releaseSeat(room,pl.id);pl.sleeping=false;pl.awake=false;pl.house=null;pl.touched=null;pl.homeSeat=null;pl.evidence=[];pl.gesture=null;pl.spectator=false;pl.ready=Boolean(pl.isBot);if(pl.isBot){pl.brain=newBrain();pl.route=[];pl.plan=null;pl.wait=0;}}[...room.players.values()].forEach((pl,i)=>{const a=i*Math.PI*2/room.players.size;pl.position={x:Math.sin(a)*6.3,y:0,z:Math.cos(a)*6.3};pl.yaw=a;pl.lastPositionAt=Date.now();});room.doors={};room.windows={};room.lamps={};g.gathered=false;g.weather='CLEAR';g.events=[];g.nightPrints=[];g.traces=[];g.history=[];g.tape=[];g.log=[];g.roster=[];g.left=[];g.results=null;g.pendingWinner=null;g.dawnDoors=null;g.phase='LOBBY';g.round=0;g.roles=new Map();g.alive=new Set();g.confirmations.clear();g.sleeping=new Set();g.votes.clear();g.winner=null;g.deadline=null;g.turnRole=null;g.houseCount=null;emitGame(room);for(const pl of room.players.values())if(!pl.isBot)io.to(pl.id).emit('returnedToLobby',{position:pl.position,yaw:pl.yaw});}
 
@@ -913,7 +914,7 @@ io.on('connection', socket => {
     const room=rooms.get(socketRoom.get(socket.data.pid)),pl=room?.players.get(socket.data.pid),to=room?.players.get(payload.to); if(!pl?.voice||!to?.voice||to===pl||typeof payload.data!=='string'||payload.data.length>20000)return;
     io.to(to.id).emit('voiceSignal',{from:pl.id,data:payload.data});
   });
-  socket.on('setCharacter',(name)=>{const room=rooms.get(socketRoom.get(socket.data.pid)),pl=room?.players.get(socket.data.pid);if(!pl||room.game.phase!=='LOBBY'||!validLook(name)||pl.character===name)return;pl.character=name;emitRoom(room);});
+  socket.on('setCharacter',(look)=>{const name=validLook(look);const room=rooms.get(socketRoom.get(socket.data.pid)),pl=room?.players.get(socket.data.pid);if(!pl||room.game.phase!=='LOBBY'||!name||pl.character===name)return;pl.character=name;emitRoom(room);});
 
   socket.on('submitNightAction',(payload={})=>{
     const code=socketRoom.get(socket.data.pid),room=rooms.get(code); if(!room?.game)return; const me=room.players.get(socket.data.pid); if(me)submitNight(room,me,payload.targetId);

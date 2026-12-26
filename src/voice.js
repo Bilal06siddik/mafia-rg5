@@ -142,13 +142,15 @@ function apply() {
   }
   draw();
 }
-const talkingUntil = new Map();
+const talkingUntil = new Map(), levels = new Map();
 function hear(now) {
-  const loud = (id, level) => { if (level > LOUD) talkingUntil.set(id, now + 300); };
+  const loud = (id, level) => { levels.set(id, level); if (level > LOUD) talkingUntil.set(id, now + 300); };
   loud(selfId, ownLevel()); for (const [id, p] of peers) if (p.live && !p.audio.muted) loud(id, p.receiver?.getSynchronizationSources?.()[0]?.audioLevel || 0);
   duck([...peers.keys()].some(isTalking));
 }
 const isTalking = (id) => (talkingUntil.get(id) || 0) > performance.now() && !silentReason(state, id, selfId);
+/** How far somebody's mouth is open: 0 while silent, up to 1 when loud. Only for people you can hear yourself. */
+export const mouthOf = (id) => (inVoice() && isTalking(id) ? Math.min(1, .4 + (levels.get(id) || 0) * 4) : 0);
 function markOf(id) {
   const v = voiceOf(id), p = peers.get(id);
   if (!v) return ['', '']; if (id !== selfId && ignored.has(id)) return ['🔕', 'You do not hear this player. Click to hear them again.'];
@@ -192,7 +194,7 @@ export function sync(r, s, id) {
 }
 /** The connection to the game is gone, so nobody can tell who is asleep: be silent until it is back. */
 export function pause() { key = null; for (const id of [...peers.keys()]) drop(id); apply(); }
-export function leave() { pause(); stopMic(); muted = false; closePanel(); room = state = null; ignored.clear(); talkingUntil.clear(); draw(); }
+export function leave() { pause(); stopMic(); muted = false; closePanel(); room = state = null; ignored.clear(); talkingUntil.clear(); levels.clear(); draw(); }
 export function setSound(on) { soundOn = on; apply(); }
 
 async function fillMics() {

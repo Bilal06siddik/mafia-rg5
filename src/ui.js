@@ -188,13 +188,15 @@ export function drawRoster(room, state, selfId) {
   box.innerHTML = ''; box.append(el('strong', '', `${living} alive`));
   for (const p of [...list].sort((a, b) => alive.get(b.id) - alive.get(a.id))) { const row = el('div', alive.get(p.id) ? '' : 'out'); row.append(portrait(p), el('span', '', p.name + (p.id === selfId ? ' (you)' : ''))); if (p.voice && alive.get(p.id)) row.append(voiceMark(p)); if (!alive.get(p.id)) row.append(el('em', '', 'out')); else if (p.connected === false) row.append(el('em', '', 'away')); else if (state.readyToVote?.includes(p.id)) row.append(el('em', '', 'ready')); box.append(row); }
 }
-/** The verdict: every name that got votes, and who gave them. */
-export function drawVoteOutcome(v) {
-  const box = $('#voteOutcome'); box.innerHTML = ''; box.classList.toggle('hidden', !v); if (!v) return;
+/** The verdict: the face of everyone who got votes, most votes first, and beside it the faces of who gave them. */
+let verdict = null;
+export function drawVoteOutcome(v, players = [], selfId = null) {
+  const box = $('#voteOutcome'); if (v === verdict) return; verdict = v; box.innerHTML = ''; box.classList.toggle('hidden', !v); if (!v) return;
   box.append(el('strong', '', v.out ? `${v.out} was voted out` : v.tie ? 'A tie. Nobody leaves.' : 'Nobody was voted out'));
-  const line = (name, voters, cls = '') => { if (!voters.length) return; const row = el('div', cls); row.append(el('b', '', name), el('i', '', String(voters.length)), el('span', '', voters.join(', '))); box.append(row); };
-  for (const t of v.totals) line(t.name, v.votes.filter((x) => x.target === t.name).map((x) => x.voter), t.name === v.out ? 'top' : '');
-  line('Skipped', v.votes.filter((x) => !x.target).map((x) => x.voter), 'none'); line('Did not vote', v.missing || [], 'none');
+  const who = (cls, name) => { const p = players.find((x) => x.name === name), w = el('div', cls + (p && p.id === selfId ? ' me' : '')); w.append(portrait(p || { name }), el('b', '', name + (p && p.id === selfId ? ' (you)' : ''))); return w; };
+  const line = (head, voters, cls = '') => { if (!voters.length) return; const row = el('div', `vo-row ${cls}`), by = el('div', 'vo-by'); for (const n of voters) by.append(who('vo-chip', n)); row.append(head, by); box.append(row); };
+  for (const t of v.totals) { const head = who('vo-who', t.name); head.append(el('i', '', `${t.n} ${t.n === 1 ? 'vote' : 'votes'}`)); line(head, v.votes.filter((x) => x.target === t.name).map((x) => x.voter), t.name === v.out ? 'top' : ''); }
+  line(el('div', 'vo-who', 'Skipped'), v.votes.filter((x) => !x.target).map((x) => x.voter), 'none'); line(el('div', 'vo-who', 'Did not vote'), v.missing || [], 'none');
 }
 
 // ---- Results -----------------------------------------------------------------------------------
@@ -219,6 +221,7 @@ export function showResults(r, { selfId, isHost, delay = 2600 }) {
   stat('Match length', `${m}:${String(r.seconds % 60).padStart(2, '0')}`); stat('Rounds', r.rounds); stat('Night kills', r.kills.length); stat('Votes cast', r.votes); stat('Votes skipped', r.skips); if (r.roleReveal) { stat('Doctor saves', r.doctorSaves); if (r.players.some((p) => p.role === 'BODYGUARD')) stat('Bodyguard saves', r.guardSaves); stat('Investigations', r.investigations.length); } card.append(stats);
   if (r.bets?.length) { const b = el('div', 'r-bets'), top = r.bets[0].right; b.append(el('h3', '', '👻 Ghost bets')); for (const x of r.bets) b.append(el('p', top && x.right === top ? 'top' : '', `${top && x.right === top ? '🏆 ' : ''}${x.name}: ${x.right} of ${x.total} right`)); card.append(b); }
   const t = el('table', 'r-table'); for (const p of ranked) { const tr = el('tr', p.id === selfId ? 'me' : ''), a = el('td'); a.append(portrait(p)); tr.append(a, el('td', '', p.name + (p.bot ? ' (bot)' : ''))); if (r.roleReveal || p.role) { const c = el('td', 'role', p.role ? NAME[p.role] : ''); c.style.color = ROLE_COLOR[p.role] || ''; tr.append(c); } tr.append(el('td', 'dim', p.fate)); t.append(tr); if (r.roleReveal) addPoints(tr, p); } if (r.roleReveal) { const h = el('tr', 'cap'); h.append(el('td'), el('td', '', 'Player'), el('td', '', 'Role'), el('td', '', 'Fate'), el('td', 'pts', 'Points')); t.prepend(h); } card.append(t);
+  if (r.awards?.length) { const box = el('div', 'r-awards'); for (const a of r.awards) { const d = el('div'), who = a.ids.map((id) => r.players.find((p) => p.id === id)).filter(Boolean), t = el('div'); who.forEach((p) => d.append(portrait(p))); t.append(el('b', '', `${a.icon} ${a.title}`), el('strong', '', who.map((p) => p.name + (p.id === selfId ? ' (you)' : '')).join(' and ')), el('span', '', a.text)); d.append(t); box.append(d); } card.append(el('h3', 'r-awards-title', 'Silly awards'), box); }
   const dreams = el('div', 'r-dreams-slot'); card.append(dreams); drawMatchDreams(r.dreams, selfId);
   if (!r.roleReveal) card.append(el('p', 'dim', 'The host turned role reveal off, so roles stay secret. Points and the night replay would give them away, so they are hidden too.'));
   if (r.story?.length) { const d = el('details', 'r-story'); d.append(el('summary', '', 'What really happened')); for (const s of r.story) d.append(el('p', '', s.kind === 'night' ? `Night ${s.round}: ${s.target ? (s.killed ? `the Mafia killed ${s.killed}.` : `the Mafia attacked ${s.target}, saved by the ${s.savedBy.map((x) => NAME[x]).join(' and the ')}.`) : 'the Mafia did not attack.'}` : s.kind === 'vote' ? `Vote ${s.round}: ${s.out ? `${s.out} was voted out.` : s.tie ? 'a tie.' : 'nobody was voted out.'}` : `${s.name} left the game.`)); for (const i of r.investigations) d.append(el('p', '', `Night ${i.round}: the Detective checked ${i.target} (${i.result === 'MAFIA' ? 'Mafia' : 'not Mafia'}).`)); card.append(d); }

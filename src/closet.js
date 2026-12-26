@@ -1,5 +1,5 @@
 // The wardrobe: a large turning preview, one tab for every kind of piece, and colours.
-import { CLASSICS, CLASSIC_NAMES, CLASSIC_PARTS, COLORS, COLOR_SLOTS, ITEMS, PRESETS, SLOTS, SLOT_NAMES, nameOfLook, readLook, validLook, writeLook } from '../shared/wardrobe.js';
+import { COLORS, COLOR_SLOTS, ITEMS, PRESETS, SLOTS, SLOT_NAMES, nameOfLook, readLook, validLook, writeLook } from '../shared/wardrobe.js';
 import { drawModel, pictureOf, poseModel, VIEWS } from './avatar.js';
 import { prefetch } from './wear.js';
 
@@ -8,7 +8,7 @@ const el = (tag, cls = '', text = '') => { const n = document.createElement(tag)
 const SHOTS = { head: ['head'], hat: ['head'], outfit: ['body'], face: ['face'], back: ['torso', 2.75], neck: ['torso'], hand: ['body'] };
 let draft = '', start = '', tab = 'looks', done = null, ui = null, posed = null, turn = -.35, drag = null, ticket = 0, thumbs = 0, raf = 0, last = 0;
 export const closetOpen = () => !box.classList.contains('hidden');
-const parts = () => readLook(CLASSIC_PARTS[draft] || draft);
+const parts = () => readLook(draft);
 
 export function openCloset(look, onWear) {
   draft = start = validLook(look) || PRESETS[0].look; done = onWear; turn = -.35; tab = 'looks'; build(); box.classList.remove('hidden'); show(); raf = requestAnimationFrame(frame); ui.wear.focus();
@@ -50,7 +50,7 @@ function drawTab(keep = false) {
     g.scrollTop = at;
     return;
   }
-  const list = tab === 'looks' ? [...PRESETS.map((p) => [p.look, p.name, p.look]), ...CLASSICS.map((c) => [c, CLASSIC_NAMES[c], c])] : Object.entries(ITEMS[tab]).map(([id, name]) => [id, name, writeLook({ ...now, [tab]: id, ...(tab === 'face' || tab === 'hat' ? {} : tab === 'head' ? { hat: 'none', face: 'none' } : {}) })]);
+  const list = tab === 'looks' ? PRESETS.map((p) => [p.look, p.name, p.look]) : Object.entries(ITEMS[tab]).map(([id, name]) => [id, name, writeLook({ ...now, [tab]: id, ...(tab === 'face' || tab === 'hat' ? {} : tab === 'head' ? { hat: 'none', face: 'none' } : {}) })]);
   const jobs = []; for (const [id, name, look] of list) {
     const b = el('button', 'piece' + ((tab === 'looks' ? draft : now[tab]) === id ? ' on' : '')); b.dataset.id = id; b.append(el('span', '', name)); b.onclick = () => set(tab === 'looks' ? id : writeLook({ ...parts(), [tab]: id })); g.append(b); jobs.push([b, look]);
   }

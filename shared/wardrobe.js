@@ -1,6 +1,5 @@
 // Everything a player may wear. Used by the browser (menus, drawing) and the server (validation), so an unknown item never gets in.
 // A look travels as one short text: "w:head.hat.outfit.face.back.neck.hand:skin.hair.main.second.trim" (colours are palette numbers).
-export const CLASSICS = ['Knight', 'Barbarian', 'Mage', 'Rogue', 'Rogue_Hooded'];
 export const SLOTS = ['head', 'hat', 'outfit', 'face', 'back', 'neck', 'hand'];
 export const ITEMS = {
   head: { hero: 'Side swept', elder: 'Grey beard', bun: 'Low bun', long: 'Long hair', hooded: 'Hood', slick: 'Slicked back', curls: 'Curls', gent: 'Moustache', sage: 'Long beard', braids: 'Braids', bob: 'Bob cut', spikes: 'Spiky', topknot: 'Topknot', ponytail: 'Ponytail', bald: 'Bald', waves: 'Long waves', keffiyeh: 'Desert wrap', veil: 'Headscarf', ninja: 'Face wrap', royalbeard: 'Royal beard', mohawk: 'Mohawk', deephood: 'Deep hood' },
@@ -41,18 +40,19 @@ export const PRESETS = [
   P('Ghostly Noble', 'waves', 'none', 'phantom', 'porcelain', 'tattered', 'none', 'none', 7, 7, 17, 9, 14),
   P('Guard Captain', 'hero', 'officer', 'captain', 'none', 'halfcape', 'none', 'none', 2, 1, 8, 0, 0),
   P('Traveller', 'deephood', 'none', 'traveler', 'none', 'backpack', 'scarf', 'lantern', 3, 1, 12, 13, 0),
+  P('Guard', 'hero', 'knighthelm', 'knight', 'none', 'cape', 'none', 'none', 0, 3, 16, 0, 12),
+  P('Woodsman', 'elder', 'bear', 'barbarian', 'none', 'none', 'none', 'none', 1, 7, 12, 13, 0),
+  P('Scholar', 'bun', 'witch', 'mage', 'none', 'none', 'none', 'none', 0, 2, 9, 8, 2),
+  P('Wanderer', 'long', 'none', 'rogue', 'none', 'none', 'none', 'none', 1, 3, 5, 12, 13),
+  P('Stranger', 'hooded', 'none', 'rogue', 'none', 'none', 'none', 'none', 0, 1, 5, 12, 4),
 ];
-/** The five original characters, rebuilt from pieces so they can be changed like the rest. */
-export const CLASSIC_PARTS = {
-  Knight: 'w:hero.knighthelm.knight.none.cape.none.none:0.3.16.0.12', Barbarian: 'w:elder.bear.barbarian.none.none.none.none:1.7.12.13.0', Mage: 'w:bun.witch.mage.none.none.none.none:0.2.9.8.2',
-  Rogue: 'w:long.none.rogue.none.none.none.none:1.3.5.12.13', Rogue_Hooded: 'w:hooded.none.rogue.none.none.none.none:0.1.5.12.4',
-};
-export const CLASSIC_NAMES = { Knight: 'Guard', Barbarian: 'Woodsman', Mage: 'Scholar', Rogue: 'Wanderer', Rogue_Hooded: 'Stranger' };
-export const nameOfLook = (look) => CLASSIC_NAMES[look] || PRESETS.find((p) => p.look === look)?.name || 'Your own look';
-/** Returns the same look when every part is known, otherwise null. */
+/** Up to 0.23 these five were models of their own, saved by name. Whoever still has one saved gets the same character made of pieces. */
+const BEFORE = new Map([['Knight', 'Guard'], ['Barbarian', 'Woodsman'], ['Mage', 'Scholar'], ['Rogue', 'Wanderer'], ['Rogue_Hooded', 'Stranger']].map(([was, now]) => [was, PRESETS.find((p) => p.name === now).look]));
+export const nameOfLook = (look) => PRESETS.find((p) => p.look === look)?.name || 'Your own look';
+/** Returns the look to use when every part is known, otherwise null. It is the same text, except for the five old names. */
 export function validLook(value) {
   if (typeof value !== 'string' || value.length > 160) return null;
-  if (CLASSICS.includes(value)) return value;
+  if (BEFORE.has(value)) return BEFORE.get(value);
   const m = /^w:([a-z_.]+):([\d.]+)$/.exec(value); if (!m) return null;
   const parts = m[1].split('.'), colors = m[2].split('.');
   if (parts.length !== SLOTS.length || colors.length !== COLOR_SLOTS.length) return null;
@@ -61,10 +61,10 @@ export function validLook(value) {
   return value;
 }
 export function readLook(value) {
-  if (!validLook(value) || CLASSICS.includes(value)) return null;
+  value = validLook(value); if (!value) return null;
   const [, a, b] = value.split(':'), c = b.split('.').map(Number); return { ...Object.fromEntries(a.split('.').map((id, i) => [SLOTS[i], id])), ...Object.fromEntries(c.map((n, i) => [COLOR_SLOTS[i][0], n])) };
 }
 export const writeLook = (o) => `w:${SLOTS.map((s) => o[s]).join('.')}:${COLOR_SLOTS.map(([k]) => o[k]).join('.')}`;
 /** Everybody who has not chosen gets a stable look from their name. */
-export const ALL_LOOKS = [...PRESETS.map((p) => p.look), ...CLASSICS];
+export const ALL_LOOKS = PRESETS.map((p) => p.look);
 export function lookFor(name = '') { let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return ALL_LOOKS[h % ALL_LOOKS.length]; }

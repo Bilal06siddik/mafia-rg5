@@ -51,6 +51,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 - **Dreams:** asleep, pick one of ten mini-games with A and D (each shows a small live picture and its keys) and start it with Space: catch falling stars, outrun a shadow, fly through moon rings, count sheep (but not the wolves), climb the clouds above the mist, sneak down the street without trousers, stack a pillow tower, repeat the order of the lanterns, fall through the gaps, or pass a surprise exam. Every sleeper gets them, whatever their role, so talking about dreams gives no role away
 - Dreams have no time or point limit. They get faster until three hearts are lost. Ten in a row without a mistake raises the combo (up to ×5), and every 25 give a heart back
 - A run waits when you are woken, when the night ends, or when you press Q. Go on with it later that night or on another night of the match
+- **Silly awards** (results, only with role reveal on, no points): up to five, such as "Wrong every time", "Walked the furthest" and "Slept through everything"
 - **Night replay** (results): the village from above, sped up, with everyone's real steps in the colour of their role, open doors, and every pick, save and kill. Click a line in the list to jump to that moment. It tells every role, so it only exists after the match and only with role reveal on
 - **Dream leaderboard** (lobby, menu and results): the best scores of everyone in the room, for each dream and all together. It opens when you die, and ghosts reopen it with L: they see new scores after every night. The living see them only after the match, because earlier they would tell who was asleep. The records last as long as the room; your own bests are kept on your computer
 - They hear footsteps, running and doors depending on distance; rain, storm and wind make footsteps harder to hear
@@ -89,7 +90,8 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 - Your own house also has your name on the plaque by the door (only you see that), and a marker with distance leads you home and to the table
 
 ## 8. Characters and emotes
-- **Wardrobe in the lobby:** 25 ready-made characters (20 new, 5 original) on a preview you can turn, or your own mix of 22 heads, 27 hats, 24 outfits, 11 face, 9 back, 9 neck and 6 hand items
+- **Moving mouths:** with voice chat on, everybody who is speaking opens and closes their mouth with their voice, several people at once. Characters whose mouth is covered nod instead
+- **Wardrobe in the lobby:** 25 ready-made characters, all made of the same pieces so each can be changed, on a preview you can turn, or your own mix of 22 heads, 27 hats, 24 outfits, 11 face, 9 back, 9 neck and 6 hand items
 - Colours for skin (8), hair (12) and three parts of the clothes (20 each)
 - Everyone sees your look. It is remembered, kept after a reconnect, locked during a match, and has no link to roles
 - Animations: idle, walk, run, jump, crouch, sit, lie down, sleep, get up, die, interact
@@ -156,7 +158,7 @@ Equal points: the winning side goes first, then whoever survived, then they shar
 - Host controls: start match, skip timer, bots, settings
 - Settings, also on the title screen and in the lobby: graphics low / medium / high, shadows, narrator voice, mouse speed, field of view, six volume sliders, microphone, subtitles off / normal / large, reduce motion. All are remembered
 
-**In-game screen:** phase title with countdown, role badge, location, interaction prompt, house/table marker, action panel only when you must choose something, list of living players during the meeting, and who voted for whom after each vote.
+**In-game screen:** phase title with countdown, role badge, location, interaction prompt, house/table marker, action panel only when you must choose something, list of living players during the meeting, and after each vote the faces of everyone who got votes with the faces of who voted for them. Whoever is voted out then dies at the table in front of everyone.
 
 ## 11. Multiplayer and fairness
 - Private rooms with 6-character codes, up to 12 players

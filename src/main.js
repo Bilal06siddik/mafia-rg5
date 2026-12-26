@@ -13,7 +13,7 @@ import '@fontsource/nunito/latin-700.css';
 import '@fontsource/nunito/latin-800.css';
 import './style.css';
 import { createMaterials, scaleBoxUV } from './art.js';
-import { createCharacter, wrapAngle, damp, detail } from './avatar.js';
+import { createCharacter, wrapAngle, damp } from './avatar.js';
 import { HOUSE, WALL, BED, FURNITURE, TABLE_R, SEAT_R, SEAT_COUNT, wellSpot, houseAt, toLocal, TABLE_TOP, CHAIR_R, CHAIR_TOP, standHeight } from '../shared/world.js';
 import { updateAmbience, thunder } from './ambience.js';
 import * as sfx from './sounds.js';
@@ -597,7 +597,7 @@ function updateRemote(r,dt){
   r.root.rotation.y+=wrapAngle(r.targetYaw-r.root.rotation.y)*(1-Math.exp(-dt*10));p.y=r.hop.y;
  }
  const look=r.mode==='stand'?wrapAngle(r.lookYaw-r.root.rotation.y):0;
- r.character.update(dt,{speed:r.speed,crouched:r.crouched,air:r.hop.on,mode:r.mode,lookYaw:look,gesture:r.gesture&&performance.now()<r.gestureUntil?r.gesture:null});
+ r.character.update(dt,{speed:r.speed,crouched:r.crouched,air:r.hop.on,mode:r.mode,lookYaw:look,gesture:r.gesture&&performance.now()<r.gestureUntil?r.gesture:null,talk:voice.mouthOf(r.id)});
  if(r.eliminated&&!r.gone&&r.mode!=='sleep'&&performance.now()-(r.deathAt||0)>3200){r.gone=true;}
 }
 
@@ -698,15 +698,15 @@ const interactSub=document.querySelector('#interactSub');let frameNo=0;renderer.
 // less grass and calmer shadows. The next start begins one step below the last one, so a slow computer settles quickly and a passing hiccup is forgotten.
 let easier=(()=>{try{return Math.max(0,Math.min(3,Number(localStorage.getItem('rg5.easier'))||0)-1);}catch{return 0;}})(),paceTime=0,paceFrames=0,paceLast=0,slowSpells=0;
 const pixelRatioFor=q=>Math.min(devicePixelRatio,q==='low'?1:q==='medium'?1.25:1.5)*[1,1,.8,.65][easier];
-function applyPicture(){renderer.setPixelRatio(pixelRatioFor(document.querySelector('#graphicsQuality').value));renderer.setSize(innerWidth,innerHeight);post.smoothing=easier?0:4;grass.share=document.querySelector('#graphicsQuality').value==='low'?.35:[1,1,.6,.35][easier];detail.distance=easier?4:7.5;fitPost();}
+function applyPicture(){renderer.setPixelRatio(pixelRatioFor(document.querySelector('#graphicsQuality').value));renderer.setSize(innerWidth,innerHeight);post.smoothing=easier?0:4;grass.share=document.querySelector('#graphicsQuality').value==='low'?.35:[1,1,.6,.35][easier];fitPost();}
 function keepPace(now){const gap=now-paceLast;paceLast=now;if(easier>2||gap>400||document.hidden){paceTime=paceFrames=0;return;}paceTime+=gap;paceFrames++;if(paceTime<3000)return;
  slowSpells=paceFrames/paceTime*1000<42?slowSpells+1:0;paceTime=paceFrames=0;if(slowSpells>1){slowSpells=0;easier++;try{localStorage.setItem('rg5.easier',easier);}catch{/* private mode */}applyPicture();}}
-function animate(){requestAnimationFrame(animate);keepPace(performance.now());const dt=Math.min(clock.getDelta(),.04);move(dt);
+function animate(){requestAnimationFrame(animate);keepPace(performance.now());const dt=Math.min(clock.getDelta(),.04);stepDoomed();move(dt);
  for(const d of doors){if(Math.abs(d.target-d.angle)>.0005){d.angle+=(d.target-d.angle)*(1-Math.exp(-dt*(d.speed||6.5)));if(Math.abs(d.target-d.angle)<.002)d.angle=d.target;d.object.rotation.y=d.angle;}}
  const gestureActive=localGesture&&performance.now()<localGestureUntil;if(!gestureActive)localGesture=null;
  const nowMs=performance.now();
  // Pressed against a wall the camera sits at the head, so the body is hidden there.
- localCharacter.head.visible=(!firstPerson&&(camSafe>1.7||poseMode!=='stand'))||(deathAt!==null&&!cine);localCharacter.label.visible=false;localCharacter.update(dt,{speed:localSpeed,crouched,air:myHop.on,mode:poseMode,lookYaw:poseMode==='stand'?wrapAngle(yaw+Math.PI-player.rotation.y):0,gesture:gestureActive?localGesture:null,reach:nowMs<reachUntil?1:0});
+ localCharacter.head.visible=(!firstPerson&&(camSafe>1.7||poseMode!=='stand'))||(deathAt!==null&&!cine);localCharacter.label.visible=false;localCharacter.update(dt,{speed:localSpeed,crouched,air:myHop.on,mode:poseMode,lookYaw:poseMode==='stand'?wrapAngle(yaw+Math.PI-player.rotation.y):0,gesture:gestureActive?localGesture:null,reach:nowMs<reachUntil?1:0,talk:voice.mouthOf(selfId)});
  if(localCharacter.footfalls!==lastLocalStep){lastLocalStep=localCharacter.footfalls;if(localSpeed>.6)sfx.footstep(ensureAudio(),{sprinting:localSpeed>4.8,crouched,surface:surfaceAt(player.position.x,player.position.z)});} // heard when the foot lands
  if(deathAt!==null&&nowMs-deathAt>3200&&poseMode!=='sleep')player.visible=false;
  {const show=homeHouse&&!isSleeping&&isLocalAlive()&&bedUsable();homeBeacon.visible=!!show;if(show){const h=houseInfo(homeHouse);homeBeacon.position.set(h.x,11,h.z);homeBeacon.material.opacity=.12+Math.sin(nowMs/300)*.05;}}
@@ -721,7 +721,7 @@ function animate(){requestAnimationFrame(animate);keepPace(performance.now());co
   const landed=r.character.footfalls!==r.lastStep;r.lastStep=r.character.footfalls;if(isMoving&&landed){sfx.footstep(ensureAudio(),{distance:player.position.distanceTo(r.root.position),sprinting:r.speed>5,crouched:r.crouched,surface:surfaceAt(r.root.position.x,r.root.position.z),occluded:soundOccluded(player.position,r.root.position),pan:sideOf(r.root.position)});}
  }
  updateShadow(dt);
- {const dead=started&&Boolean(myRole)&&!isLocalAlive()&&!cine&&!['LOBBY','RESULTS'].includes(latestGameState?.phase||'LOBBY');deadBadge.classList.toggle('hidden',!dead);document.body.classList.toggle('is-dead',dead);if(!dead)boardShown=false;else if(!boardShown&&!matchDecided&&!paused&&!ui.panelOpen()&&!boardEmpty()&&deathAt!==null&&performance.now()-deathAt>5000){boardShown=true;openBoard();}if(dead){const t=shadowOn()?'Someone is hunting. You cannot tell who.':'Press G to bet on who the Mafia is.';if(deadHint.textContent!==t)deadHint.textContent=t;}}
+ {const dead=started&&Boolean(myRole)&&!isLocalAlive()&&deathAt!==null&&!cine&&!['LOBBY','RESULTS'].includes(latestGameState?.phase||'LOBBY');deadBadge.classList.toggle('hidden',!dead);document.body.classList.toggle('is-dead',dead);if(!dead)boardShown=false;else if(!boardShown&&!matchDecided&&!paused&&!ui.panelOpen()&&!boardEmpty()&&deathAt!==null&&performance.now()-deathAt>5000){boardShown=true;openBoard();}if(dead){const t=shadowOn()?'Someone is hunting. You cannot tell who.':'Press G to bet on who the Mafia is.';if(deadHint.textContent!==t)deadHint.textContent=t;}}
  updateCamera(dt);ghostFrame(dt,spec.on?camera:null,yaw);
  updateHud(dt);
  const blind=started&&isSleeping&&isLocalAlive()&&!cine;sleepVeil.classList.toggle('hidden',!blind);if(blind){let txt=latestGameState?.phase==='RETURN_HOME'?'Waiting for the village to fall asleep…':latestGameState?.phase==='NIGHT_ACTIONS'?latestGameState.calledRole?ROLE_TURN_TEXT[latestGameState.calledRole]:latestGameState.quietNight?'The first night is calm. The Mafia stays asleep.':'The village sleeps… listen closely to your neighbors.':'Eyes closed…';const heard=performance.now()<heardUntil?heardText:'',left=pbTimer.classList.contains('hidden')?'':pbTimer.textContent;if(sleepVeilText.textContent!==txt)sleepVeilText.textContent=txt;if(sleepHeard.textContent!==heard)sleepHeard.textContent=heard;if(sleepTimer.textContent!==left)sleepTimer.textContent=left;}
@@ -734,12 +734,12 @@ function renderGameState(state){
  if(state.phase!=='NIGHT_ACTIONS')clearDetectiveTrails();
  narratePhase(state);updateBanner(state);
  if(state.phase==='LOBBY'){ui.hideResults();myRole=null;privateRoleCard.classList.add('hidden');homeHouse=null;if(isSleeping){setLocalSleeping(false);openEyes();}if(poseMode==='sleep')poseMode='stand';refreshPlaques();document.querySelector('#roleChip').classList.add('hidden');}
- const phase=state.phase||'LOBBY';const localState=state.players?.find(p=>p.id===selfId);const aliveNow=localState?.alive!==false;if(!aliveNow&&deathAt===null){deathAt=performance.now();if(poseMode==='sleep'||isSleeping||cine){/* killed in bed: the body stays there */}else{poseMode='dead';tween=null;seated=false;}}else if(aliveNow&&deathAt!==null){deathAt=null;clearDeath();cine=null;isSleeping=false;openEyes();firstPerson=previousCameraMode;if(poseMode!=='sit')poseMode='stand';player.visible=true;}for(const [id,r] of remotePlayers){const statePlayer=state.players?.find(p=>p.id===id);markRemoteEliminated(r,statePlayer?.alive===false);}
+ const phase=state.phase||'LOBBY';const localState=state.players?.find(p=>p.id===selfId);const aliveNow=localState?.alive!==false;if(phase!=='ROUND_COMPLETE'){doomed=null;document.body.classList.remove('vote-fall');}if(!aliveNow&&deathAt===null){if(doomed?.id!==selfId)dieHere();}else if(aliveNow&&deathAt!==null){deathAt=null;clearDeath();cine=null;isSleeping=false;openEyes();firstPerson=previousCameraMode;if(poseMode!=='sit')poseMode='stand';player.visible=true;}for(const [id,r] of remotePlayers){const statePlayer=state.players?.find(p=>p.id===id);markRemoteEliminated(r,statePlayer?.alive===false);}
  document.body.dataset.phase=phase;if(phase!=='LOBBY'&&latestGameState?.phase!=='LOBBY'){const l=document.querySelector('#hostLog');l.innerHTML='';l.classList.add('hidden');}
  startMatchWorldBtn.classList.toggle('hidden',!(isRoomHost&&phase==='LOBBY'));
  startMatchWorldBtn.disabled=(activeRoom?.players?.filter(p=>p.connected!==false).length||0)<(activeRoom?.minPlayers||5);
  gamePhaseLabel.textContent='';gamePhaseTitle.textContent=({ROLE_CONFIRMATION:'Your role',NIGHT_ACTIONS:'Your turn',VOTING:'Who is the Mafia?',ROUND_COMPLETE:'Vote result',RESULTS:'Game over'}[phase]||'Waiting to start');
- roundLabel.textContent=state.round?`Round ${state.round}`:'';if(!['VOTING','ROUND_COMPLETE'].includes(phase))lastVote=null;ui.drawVoteOutcome(phase==='ROUND_COMPLETE'?lastVote:null);
+ roundLabel.textContent=state.round?`Round ${state.round}`:'';if(!['VOTING','ROUND_COMPLETE'].includes(phase))lastVote=null;ui.drawVoteOutcome(phase==='ROUND_COMPLETE'?lastVote:null,activeRoom?.players,selfId);
  startMatchBtn.style.display=isRoomHost&&phase==='LOBBY'?'inline-block':'none';
  nextRoundBtn.classList.toggle('hidden',!(isRoomHost&&['ROUND_COMPLETE','RESULTS'].includes(phase)));document.querySelector('#hostSkipBtn').classList.toggle('hidden',!(isRoomHost&&['ROLE_CONFIRMATION','RETURN_HOME','DISCUSSION','VOTING','MORNING'].includes(phase)));nextRoundBtn.textContent=phase==='RESULTS'?'Back to lobby':matchDecided?'Show results':'Next night';
  gameTargetList.innerHTML='';clearHuntLabels();
@@ -891,7 +891,21 @@ if(invite)roomCodeInput.value=invite;setInvite(invite);if(server.waiting)connect
 try{usernameInput.value=localStorage.getItem('rg5.name')||'';}catch{/* private mode */}
 function setNetworkStatus(online){networkDot.classList.toggle('offline',!online);networkDot.classList.toggle('online',online);networkStatus.textContent=online?server.label||'Online':'Offline';createRoomBtn.disabled=joinRoomBtn.disabled=!online&&!server.app;connectionHint.textContent=online?menuHint():server.offline;}
 function setLocalName(name){playerName=(name||'Guest').trim().slice(0,18)||'Guest';localCharacter.setName(playerName);}
+function dieHere(){deathAt=performance.now();if(poseMode==='sleep'||isSleeping||cine)return;poseMode='dead';tween=null;seated=false;} // killed in bed: the body stays there
+// Whoever is voted out dies in front of everyone, once there was time to read who voted for whom. The result moves aside just before, and nobody's view is turned for them.
+const READ_VOTES=3200,ASIDE=700;let doomed=null; // {id, at}
+function stepDoomed(){
+ if(!doomed)return;const now=performance.now(),r=remotePlayers.get(doomed.id);if(now<doomed.at-ASIDE)return;
+ if(!document.body.classList.contains('vote-fall')){ // the board makes room on the side where the victim is not
+  let right=false;if(r){const at=r.root.position.clone().applyMatrix4(camera.matrixWorldInverse);right=at.x<0;}
+  document.body.classList.toggle('fall-right',right);document.body.classList.add('vote-fall');
+ }
+ if(now<doomed.at)return;const id=doomed.id;doomed=null;
+ if(id===selfId){if(!isLocalAlive()&&deathAt===null)dieHere();}else if(r)markRemoteEliminated(r,true);
+ sfx.landing(ensureAudio(),{distance:r?player.position.distanceTo(r.root.position):0,surface:'STONE'});
+}
 function markRemoteEliminated(r,flag){
+ if(flag&&doomed&&remotePlayers.get(doomed.id)===r)return;
  if(flag&&!r.eliminated){r.eliminated=true;r.deathAt=performance.now();r.gone=false;r.tween=null;if(r.mode==='sleep'){r.tween=null;}else{r.mode='dead';r.seatIndex=null;}}
  else if(!flag&&r.eliminated){r.eliminated=false;r.gone=false;r.mode='stand';}
 }
@@ -900,7 +914,7 @@ function addRemotePlayer(data){
  if(!data||data.id===selfId)return;
  if(data.spectator){const old=remotePlayers.get(data.id);if(old){disposeRemote(old);remotePlayers.delete(data.id);}return;}
  let r=remotePlayers.get(data.id);const isNew=!r||(!r.placed&&Boolean(data.position));
- if(!r){const character=createCharacter(data.name||'Guest',null,ui.characterOf(data));scene.add(character.root);r={character,root:character.root,targetPosition:new THREE.Vector3(),targetYaw:0,lookYaw:0,mode:'stand',speed:0,crouched:false,sprinting:false,jumping:false,raised:false,hop:hop(),positionKnown:false,lastMovementAt:0,seatIndex:null,tween:null,eliminated:false,gone:false};remotePlayers.set(data.id,r);}
+ if(!r){const character=createCharacter(data.name||'Guest',null,ui.characterOf(data));scene.add(character.root);r={id:data.id,character,root:character.root,targetPosition:new THREE.Vector3(),targetYaw:0,lookYaw:0,mode:'stand',speed:0,crouched:false,sprinting:false,jumping:false,raised:false,hop:hop(),positionKnown:false,lastMovementAt:0,seatIndex:null,tween:null,eliminated:false,gone:false};remotePlayers.set(data.id,r);}
  r.character.setModel(ui.characterOf(data));
  const name=(data.name||'Guest')+(data.connected===false?' (away)':'');if(r.root.userData.playerName!==name){r.root.userData.playerName=name;r.character.setName(name);}
  if(data.position){
@@ -1034,7 +1048,7 @@ socket.on('morningResult',data=>{const line=data.nobodyDied?'Nobody died last ni
 // Results must be readable even with subtitles switched off.
 function announce(text,options){narrate(text,options);if(ui.comfort.subs==='off')showToast(text,6000);}
 let matchDecided=false;
-socket.on('voteResult',data=>{sfx.voteEnds(ensureAudio(),Boolean(data.eliminated));lastVote=data;matchDecided=Boolean(data.final);gameNotice.textContent=data.eliminated?`${data.eliminated.name} was voted out.`:'Nobody was voted out.';updateDeathBoard(data.eliminated?'VOTED OUT':'NO ELIMINATION',data.eliminated?`${data.eliminated.name} was eliminated by the village vote.`:'The vote ended in a tie or was skipped.');announce(data.eliminated?`${data.eliminated.name} was voted out.`:'Nobody was voted out.',{speak:false});});
+socket.on('voteResult',data=>{sfx.voteEnds(ensureAudio(),Boolean(data.eliminated));lastVote=data;doomed=data.eliminated?{id:data.eliminated.id,at:performance.now()+READ_VOTES}:null;matchDecided=Boolean(data.final);gameNotice.textContent=data.eliminated?`${data.eliminated.name} was voted out.`:'Nobody was voted out.';updateDeathBoard(data.eliminated?'VOTED OUT':'NO ELIMINATION',data.eliminated?`${data.eliminated.name} was eliminated by the village vote.`:'The vote ended in a tie or was skipped.');announce(data.eliminated?`${data.eliminated.name} was voted out.`:'Nobody was voted out.',{speak:false});});
 socket.on('matchResults',data=>{sfx.matchEnds(ensureAudio(),data.winner);gameNotice.textContent='';ui.toggleJournal(false);ui.showResults(data,{selfId,isHost:isRoomHost});updateDeathBoard('MATCH COMPLETE',`${data.winner} wins. ${data.roleReveal?'Roles revealed in the match report.':'Role reveal was disabled by the host.'}`);narrate(data.winner==='MAFIA'?'The Mafia wins.':data.winner==='JESTER'?'The Jester fooled you all.':'The village wins.',{speak:false});});
 document.querySelector('#fillBotsBtn').addEventListener('click',()=>{const n=(activeRoom?.minPlayers||5)-(activeRoom?.players?.filter(p=>p.connected!==false).length||0);for(let i=0;i<n;i++)socket.emit('addBot');});document.querySelector('#addBotBtn').addEventListener('click',()=>socket.emit('addBot'));document.querySelector('#hostSkipBtn').addEventListener('click',()=>socket.emit('hostSkip'));document.querySelector('#removeBotBtn').addEventListener('click',()=>socket.emit('removeBot'));
 startMatchBtn.addEventListener('click',()=>{socket.emit('startMatch');showToast('Starting the match…');});
@@ -1061,7 +1075,7 @@ voice.initVoice({closed:panelClosed,send:(event,data)=>socket.emit(event,data),t
 ui.initUi({share:id=>socket.emit('shareEvidence',{id}),chat:text=>socket.emit('chatMessage',{text}),character:m=>{if(activeRoom)socket.emit('setCharacter',m);},toLobby:()=>socket.emit('nextRound'),ready:()=>socket.emit('setReady',!activeRoom?.players?.find(p=>p.id===selfId)?.ready),closed:panelClosed});
 for(const id of ['graphicsQuality','shadowsToggle'])queueMicrotask(()=>document.getElementById(id).dispatchEvent(new Event('change')));
 let leftOffline=false; // left while the connection was down: tell the server once it is back
-function leaveRoom(tell=true){closeReplay();forgetDreams();setBoard([]);ui.closeCloset();ui.hideResults();ui.toggleJournal(false);ui.clearJournal();ui.toggleChat(false);ui.clearChat();ui.clearSeats();connectionHint.textContent=menuHint();gameNotice.textContent='';document.querySelector('#hostLog').innerHTML='';document.querySelector('#hostLog').classList.add('hidden');updateDeathBoard('VILLAGE NOTICE','No news yet.');matchDecided=false;if(tell)(socket.connected?socket.emit('leaveRoom'):leftOffline=true);voice.leave();paused=false;document.querySelector('#pausePanel').classList.add('hidden');clearNarration();if(document.pointerLockElement)document.exitPointerLock();activeRoom=null;myRole=null;latestGameState=null;homeHouse=null;lastPhaseKey='';narrState={phase:null,turn:null};started=false;document.body.classList.remove('in-game','cine');cine=null;clearDeath();if(isSleeping)setLocalSleeping(false);openEyes();hud.classList.add('hidden');poseMode='stand';tween=null;seated=false;seatedIndex=null;deathAt=null;player.visible=true;firstPerson=previousCameraMode;privateRoleCard.classList.add('hidden');gamePanel.classList.add('hidden');for(const r of remotePlayers.values())disposeRemote(r);remotePlayers.clear();lobbyPanel.classList.add('hidden');menu.classList.remove('hidden');isRoomHost=false;dockHostControls(false);document.querySelector('#roleChip').classList.add('hidden');showToast('You left the room.');}
+function leaveRoom(tell=true){doomed=null;closeReplay();forgetDreams();setBoard([]);ui.closeCloset();ui.hideResults();ui.toggleJournal(false);ui.clearJournal();ui.toggleChat(false);ui.clearChat();ui.clearSeats();connectionHint.textContent=menuHint();gameNotice.textContent='';document.querySelector('#hostLog').innerHTML='';document.querySelector('#hostLog').classList.add('hidden');updateDeathBoard('VILLAGE NOTICE','No news yet.');matchDecided=false;if(tell)(socket.connected?socket.emit('leaveRoom'):leftOffline=true);voice.leave();paused=false;document.querySelector('#pausePanel').classList.add('hidden');clearNarration();if(document.pointerLockElement)document.exitPointerLock();activeRoom=null;myRole=null;latestGameState=null;homeHouse=null;lastPhaseKey='';narrState={phase:null,turn:null};started=false;document.body.classList.remove('in-game','cine');cine=null;clearDeath();if(isSleeping)setLocalSleeping(false);openEyes();hud.classList.add('hidden');poseMode='stand';tween=null;seated=false;seatedIndex=null;deathAt=null;player.visible=true;firstPerson=previousCameraMode;privateRoleCard.classList.add('hidden');gamePanel.classList.add('hidden');for(const r of remotePlayers.values())disposeRemote(r);remotePlayers.clear();lobbyPanel.classList.add('hidden');menu.classList.remove('hidden');isRoomHost=false;dockHostControls(false);document.querySelector('#roleChip').classList.add('hidden');showToast('You left the room.');}
 document.querySelector('#leaveRoomBtn').addEventListener('click',()=>leaveRoom());
 // Show the lobby screen again without leaving the room.
 function showLobbyScreen(){paused=false;started=false;document.querySelector('#pausePanel').classList.add('hidden');document.body.classList.remove('in-game','show-help','show-notes');hud.classList.add('hidden');gamePanel.classList.add('hidden');menu.classList.add('hidden');dockHostControls(false);lobbyPanel.classList.remove('hidden');if(activeRoom)ui.drawLobby(activeRoom,selfId);if(document.pointerLockElement)document.exitPointerLock();}

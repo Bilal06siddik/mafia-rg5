@@ -1,44 +1,19 @@
-// MAFIA RG5 characters: original models (tools/characters) on the CC0 KayKit rig and clips, driven by an AnimationMixer.
+// MAFIA RG5 characters: one dressed model per look (wear.js) on the CC0 KayKit rig and clips, driven by an AnimationMixer.
 // Same interface as the old procedural character (root, label, head, setName, update) so game code is unchanged.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { buildDanceClips } from './dances.js';
 import { buildLook, handItem, wearMaterial } from './wear.js';
-import { CLASSICS, lookFor, readLook } from '../shared/wardrobe.js';
+import { lookFor, readLook, validLook } from '../shared/wardrobe.js';
 
-export const MODELS = CLASSICS;
 export const WORLD_K = 0.77;           // KayKit units -> metres (characters and furniture share it so sit/lie line up)
 export const BED_TOP = 0.3;          // height of the mattress the sleeper lies on
 const SIT_SHIFT = 0.36;               // the sit clip keeps the hips behind the root; move them onto the seat
 const LIE_SHIFT = 0.42;               // lying pose's body sits this far toward the foot of the bed
 const loader = new GLTFLoader();
-const cache = new Map();
 // Characters out of view are skipped. The sphere is wide enough for every pose, dance and bed.
 const REACH = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 2.6);
-let lighterPromise = null;
-/** Shorter triangle lists for characters far away and for their shadows (tools/characters/lod.mjs). Up close the full model is drawn. */
-function loadLighter() {
-  if (!lighterPromise) lighterPromise = new THREE.FileLoader().setResponseType('arraybuffer').loadAsync('/models/chars/lighter.bin').then((buf) => {
-    const len = new DataView(buf).getUint32(0, true); return { about: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))), lists: new Uint16Array(buf, 4 + len) };
-  }).catch((e) => { console.warn('lighter characters unavailable', e); return null; });
-  return lighterPromise;
-}
-export const detail = { distance: 7.5 }; // metres up to which a character is drawn in full
-/** Puts the three triangle lists behind each other in one buffer, so switching costs nothing. */
-function addLighter(mesh, about, lists) {
-  const g = mesh.geometry, parts = about?.[`${mesh.material.name}|${g.attributes.position.count}`]; if (!parts || !g.index) return;
-  const full = g.index.array, all = new (g.attributes.position.count > 65535 ? Uint32Array : Uint16Array)(full.length + parts[0][1] + parts[1][1]); all.set(full);
-  let at = full.length; g.userData.lists = [[0, full.length]]; for (const [from, count] of parts) { all.set(lists.subarray(from, from + count), at); g.userData.lists.push([at, count]); at += count; }
-  g.setIndex(new THREE.BufferAttribute(all, 1)); g.setDrawRange(0, full.length);
-}
-function useLighter(model) {
-  model.traverse((o) => {
-    const lists = o.geometry?.userData.lists; if (!lists) return; const pick = (geometry, i) => geometry.setDrawRange(lists[i][0], lists[i][1]);
-    o.onBeforeRender = (_r, _s, camera, geometry) => { const e = o.matrixWorld.elements, c = camera.matrixWorld.elements; pick(geometry, Math.hypot(e[12] - c[12], e[13] - c[13], e[14] - c[14]) > detail.distance ? 1 : 0); };
-    o.onBeforeShadow = (_r, _o, _c, _sc, geometry) => pick(geometry, 2);
-  });
-}
 // One skeleton and one set of movements for everybody (public/models/chars/rig.glb).
 let rigJob = null;
 export function loadRig() {
@@ -49,17 +24,9 @@ export function loadRig() {
   });
   return rigJob;
 }
-/** A new scene graph for one character: an original model by name, or a dressed one from a look. */
-export async function loadModel(name) {
-  const rig = await loadRig(); if (!CLASSICS.includes(name)) return dressed(name, rig);
-  if (!cache.has(name)) { const job = Promise.all([loader.loadAsync(`/models/chars/${name}.glb`), loadLighter()]).then(([gltf, lighter]) => {
-    gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.isSkinnedMesh) o.boundingSphere = REACH.clone(); else o.frustumCulled = false; if (lighter) addLighter(o, lighter.about[name], lighter.lists); } });
-    return gltf;
-  }); job.catch(() => cache.delete(name)); cache.set(name, job); }
-  const scene = cloneSkinned((await cache.get(name)).scene); useLighter(scene); return { scene, scale: rig.scale, clips: rig.clips };
-}
-async function dressed(value, rig) {
-  const { geometry, bed, partial } = await buildLook(value, rig.bones), scene = cloneSkinned(rig.gltf.scene); let seed = null; scene.traverse((o) => { if (o.isSkinnedMesh) seed ||= o; });
+/** A new scene graph for one character, dressed in a look. */
+export async function loadModel(value) {
+  const rig = await loadRig(), { geometry, bed, partial } = await buildLook(value, rig.bones), scene = cloneSkinned(rig.gltf.scene); let seed = null; scene.traverse((o) => { if (o.isSkinnedMesh) seed ||= o; });
   const mesh = new THREE.SkinnedMesh(geometry, wearMaterial); mesh.name = 'wear'; mesh.castShadow = mesh.receiveShadow = true; mesh.boundingSphere = REACH.clone();
   mesh.bind(seed.skeleton, seed.bindMatrix); seed.parent.add(mesh); seed.removeFromParent();
   mesh.onBeforeRender = mesh.onBeforeShadow = () => { geometry.drawRange.count = mesh.userData.inBed ? bed : Infinity; }; // the geometry is shared, so this is set for each drawing
@@ -84,6 +51,32 @@ const GESTURE_CLIPS = { CHEER: 'Cheer',
   FLOSS: 'DANCE_FLOSS', WIGGLE: 'DANCE_WIGGLE', ROBOT: 'DANCE_ROBOT', DISCO: 'DANCE_DISCO', HYPE: 'DANCE_HYPE', TWIST: 'DANCE_TWIST' };
 export const DANCE_GESTURES = ['FLOSS', 'WIGGLE', 'ROBOT', 'DISCO', 'HYPE', 'TWIST'];
 
+// ---- Talking ---------------------------------------------------------------------------------------
+// The models have no mouth to move, but every face has its mouth in the same place. An open one is laid over it while that person speaks.
+const MOUTH = { y: 1.395, w: .14, h: .085, bend: .045 };                // place, half size and how far the corners lie back, in model units
+const COVERED = new Set(['beak', 'bandit', 'porcelain', 'ninja', 'keffiyeh', 'greathelm', 'knighthelm']); // the mouth cannot be seen: only the head moves
+const mouthMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+let mouthShape = null;
+function openMouth() {
+  if (mouthShape) return mouthShape; const pos = [], col = [], idx = [];
+  for (const [r, sx, y, z, color] of [[1, 1, 0, 0, '#3d0f16'], [.62, 1, -.42, .012, '#c9545f']]) { // the opening, and a tongue low in it
+    const c = new THREE.Color(color), at = pos.length / 3, N = 20; pos.push(0, y, z); col.push(c.r, c.g, c.b);
+    for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2; const x = Math.cos(a) * r * sx; pos.push(x, y + Math.sin(a) * r * (z ? .72 : 1), z - x * x * MOUTH.bend); col.push(c.r, c.g, c.b); idx.push(at, at + 1 + i, at + 1 + (i + 1) % N); }
+  }
+  mouthShape = new THREE.BufferGeometry(); mouthShape.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); mouthShape.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); mouthShape.setIndex(idx); mouthShape.computeVertexNormals(); return mouthShape;
+}
+/** Finds the front of the face and fixes a closed mouth to the head bone. Returns { bone, mesh }; mesh is null when something covers the mouth. */
+function giveMouth(model, look) {
+  const skins = []; model.traverse((o) => { if (o.isSkinnedMesh && o.visible) skins.push(o); }); const skin = skins[0], n = skin?.skeleton.bones.findIndex((b) => b.name === 'head') ?? -1; if (n < 0) return null;
+  const bone = skin.skeleton.bones[n], on = readLook(look); if (on && [on.face, on.head, on.hat].some((x) => COVERED.has(x))) return { bone, mesh: null };
+  const ray = new THREE.Raycaster(), still = skins.map((s) => { const m = new THREE.Mesh(s.geometry, s.material); m.matrixAutoUpdate = false; m.matrixWorld.copy(s.bindMatrix); return m; }); // the pose the model was made in
+  const depth = (x, y) => { ray.set(new THREE.Vector3(x, MOUTH.y + y, 3), new THREE.Vector3(0, 0, -1)); return ray.intersectObjects(still, false)[0]?.point.z; }, spots = []; // it leans with the face, and lies on its highest spot
+  for (const y of [-.07, -.035, 0, .035]) for (const x of [-.1, -.05, 0, .05, .1]) { const z = depth(x, y); if (z !== undefined) spots.push([y, z + (x / MOUTH.w) ** 2 * MOUTH.bend]); } if (spots.length < 20) return { bone, mesh: null };
+  const mid = -.0175, lean = THREE.MathUtils.clamp(spots.reduce((a, [y, z]) => a + (y - mid) * z, 0) / spots.reduce((a, [y]) => a + (y - mid) ** 2, 0), -.35, .35), z = Math.max(...spots.map(([y, d]) => d - y * lean));
+  const mesh = new THREE.Mesh(openMouth(), mouthMaterial); mesh.name = 'mouth'; mesh.visible = false; mesh.position.set(0, MOUTH.y, z + .008).applyMatrix4(skin.skeleton.boneInverses[n]); mesh.quaternion.setFromRotationMatrix(skin.skeleton.boneInverses[n]).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.atan(lean))); bone.add(mesh);
+  return { bone, mesh };
+}
+
 export function createCharacter(name = 'Guest', _color, modelName = null) {
   const root = new THREE.Group();
   const body = new THREE.Group(); root.add(body);
@@ -92,7 +85,7 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
   label.position.y = 2.15; label.scale.set(.82, .154, 1); label.renderOrder = 10; root.add(label);
   const head = { visible: true }; // first-person hides the whole model
   const ch = {
-    root, body, label, head, labelCanvas, model: null, mixer: null, actions: {}, current: null, modelName: modelName || modelFor(name),
+    root, body, label, head, labelCanvas, model: null, mixer: null, actions: {}, current: null, face: null, open: 0, talk: 0, modelName: validLook(modelName) || modelFor(name),
     state: { mode: 'stand', loop: 'idle', oneShot: null, oneShotUntil: 0 }, crouchW: 0, footfalls: 0,
     setName(n) {
       const ctx = labelCanvas.getContext('2d'); const W = 512, H = 96, text = String(n).slice(0, 30);
@@ -110,11 +103,11 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
       a.fadeIn(fade).play(); if (ch.current && ch.current !== a) ch.current.fadeOut(fade);
       ch.current = a; return a;
     },
-    /** @param s { speed, crouched, air, mode:'stand'|'sit'|'sleep'|'dead', gesture, reach } */
+    /** @param s { speed, crouched, air, mode:'stand'|'sit'|'sleep'|'dead', gesture, reach, talk } `talk`: how loud they speak, 0 to 1 */
     update(dt, s) {
       if (!ch.mixer) return;
       body.visible = head.visible;
-      const st = ch.state, now = performance.now(), mode = s.mode || 'stand';
+      const st = ch.state, now = performance.now(), mode = s.mode || 'stand'; ch.talk = mode === 'dead' ? 0 : s.talk || 0;
       // Pose transitions play their intro/outro clip once, then settle into the loop.
       const key = mode === 'sleep' ? 'lie' : mode === 'sit' ? 'sit' : mode === 'dead' ? 'dead' : 'stand';
       if (key !== st.mode) {
@@ -140,7 +133,7 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
       if (ch.wear) ch.wear.userData.inBed = key === 'lie';
       if (ch.hold) ch.hold.visible = key === 'stand' && !st.oneShot && !ch.sign && ch.crouchW < .3;
       if (st.oneShot?.startsWith('DANCE_') && (!s.gesture || s.air || (s.speed || 0) > .4)) st.oneShot = null;
-      if (st.oneShot && now < st.oneShotUntil) { ch.mixer.update(dt); placeBody(key, dt); return; }
+      if (st.oneShot && now < st.oneShotUntil) { pose(dt); placeBody(key, dt); return; }
       st.oneShot = null;
       let loop, gait = null, action = null;
       if (key === 'stand') {
@@ -153,7 +146,7 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
         const ts = loop === 'walk' ? THREE.MathUtils.clamp(sp / 3.4, .6, 1.4) : loop === 'run' ? THREE.MathUtils.clamp(sp / 6.2, .8, 1.3) : loop === 'sneak' ? THREE.MathUtils.clamp(sp / 1.7, .6, 1.3) : 1;
         const a = ch.play(LOOPS[loop], { timeScale: ts, fade: s.air ? .1 : .22 }); if (FOOTFALL[loop] && a) { gait = loop; action = a; }
       } else ch.play(LOOPS[key], { fade: .3 });
-      ch.mixer.update(dt); placeBody(key, dt); if (ch.hold?.visible && body.visible) holdUpright(ch.hold);
+      pose(dt); placeBody(key, dt); if (ch.hold?.visible && body.visible) holdUpright(ch.hold);
       const half = gait ? Math.floor(action.time / action.getClip().duration * 2 + 1 - FOOTFALL[gait]) % 2 : -1; // changes each time a foot lands
       if (gait && ch.gait === gait && half !== ch.half) ch.footfalls++; ch.gait = gait; ch.half = half;
     },
@@ -162,20 +155,29 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
       label.material.map?.dispose(); label.material.dispose();
     },
   };
+  let said = 0; const still = new THREE.Quaternion();
+  function pose(dt) {
+    const f = ch.face; if (f?.nodding) { f.bone.quaternion.copy(still); f.nodding = false; } // the clips only write what changes, so take back the last nod first
+    ch.mixer.update(dt); if (!f) return;
+    ch.open += ((ch.talk ? ch.talk : 0) - ch.open) * (1 - Math.exp(-dt * 18)); if (ch.open < .03) { if (f.mesh) f.mesh.visible = false; return; }
+    said += dt; const beat = Math.abs(Math.sin(said * 10.5) * .7 + Math.sin(said * 17.3) * .3), wide = ch.open * (.3 + .7 * beat); // syllables, because the loudness is only known ten times a second
+    if (f.mesh) { f.mesh.visible = true; f.mesh.scale.set(MOUTH.w * (.8 + .2 * (1 - beat)), Math.max(.006, MOUTH.h * wide), 1); }
+    still.copy(f.bone.quaternion); f.nodding = true; f.bone.rotateX((f.mesh ? .035 : .1) * ch.open * Math.sin(said * 7));
+  }
   function placeBody(key, dt = 1 / 60) {
     // Lying happens on top of the mattress; everything else on the floor.
     const ty = key === 'lie' ? BED_TOP : 0, tz = key === 'lie' ? LIE_SHIFT : key === 'sit' ? SIT_SHIFT : 0, k = 1 - Math.exp(-Math.min(dt, .1) * 12);
     body.position.y += (ty - body.position.y) * k; body.position.z += (tz - body.position.z) * k;
   }
   ch.setName(name);
-  ch.setModel = (next) => { ch.modelName = next; if (ch.model && ch.loaded === next) return; loadModel(next).then(({ scene, scale, clips, hold, mesh }) => {
+  ch.setModel = (next, tries = 0) => { ch.modelName = next; if (ch.model && ch.loaded === next) return; loadModel(next).then(({ scene, scale, clips, hold, mesh }) => {
     if (ch.modelName !== next || ch.loaded === next) return;
     if (ch.model) { ch.mixer.stopAllAction(); body.remove(ch.model); ch.mixer.uncacheRoot(ch.model); ch.actions = {}; ch.current = ch.sign = ch.signName = null; ch.crouchW = 0; ch.state.mode = 'stand'; ch.state.oneShot = null; } ch.loaded = next;
-    const model = scene; ch.hold = hold || null; ch.wear = mesh || null; label.position.y = Math.max(2.15, mesh ? mesh.geometry.boundingBox.max.y * scale + .14 : 0); /* names float above tall hats */ model.scale.setScalar(scale); body.add(model); ch.model = model;
+    const model = scene; ch.hold = hold || null; ch.wear = mesh || null; label.position.y = Math.max(2.15, mesh ? mesh.geometry.boundingBox.max.y * scale + .14 : 0); /* names float above tall hats */ model.scale.setScalar(scale); body.add(model); ch.model = model; ch.face = giveMouth(model, next);
     ch.mixer = new THREE.AnimationMixer(model);
     for (const [n, c] of Object.entries(clips)) ch.actions[n] = ch.mixer.clipAction(c);
     const idle = ch.play('Idle', { fade: 0 }); if (idle) idle.time = Math.random() * idle.getClip().duration; // a crowd does not breathe in step
-  }).catch((e) => { console.warn('character model failed', e); if (ch.modelName === next && !CLASSICS.includes(next)) setTimeout(() => { if (ch.modelName === next && ch.loaded !== next) ch.setModel('Rogue'); }, 300); }); };
+  }).catch((e) => { console.warn('character model failed', e); if (tries < 5) setTimeout(() => { if (ch.modelName === next && ch.loaded !== next) ch.setModel(next, tries + 1); }, 600 * 2 ** tries); }); }; // a piece did not arrive: ask again
   ch.setModel(ch.modelName);
   return ch;
 }

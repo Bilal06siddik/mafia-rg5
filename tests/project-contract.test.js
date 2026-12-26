@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { CLASSICS } from '../shared/wardrobe.js';
 
 const root = resolve(import.meta.dirname, '..');
 const server = ['server.js', 'server/game.js'].map((f) => readFileSync(resolve(root, f), 'utf8')).join('\n');
@@ -106,18 +105,10 @@ test('No code is switched off by a comment in the middle of a line', () => {
     readFileSync(resolve(root, f), 'utf8').split('\n').forEach((line, i) => { const m = /[;{}]\s*\/\/ (.*)$/.exec(line); if (m) assert.ok(!/[\w)\]]\s*=[^=>]|\w\(.*\);|;\s*\w+[.(]/.test(m[1]), `${f}:${i + 1} has code after a comment`); });
   assert.match(readFileSync(resolve(root, 'src/main.js'), 'utf8'), /^ localCharacter\.head\.visible=[^\n/]*localCharacter\.update\(dt,/m);
 });
-test('every character model has the full skeleton and valid weights, and the shared file has all the clips the game plays', () => {
-  const avatar = readFileSync(new URL('../src/avatar.js', import.meta.url), 'utf8'), names = CLASSICS;
-  const clips = new Set([...avatar.matchAll(/'((?:Idle|Walking|Running|Sit|Lie|Death|Cheer|Throw|Interact|Hit|Use)\w*)'/g)].map((m) => m[1])); assert.equal(names.length, 5); assert.ok(clips.size > 10);
-  const ab = readFileSync(new URL('../public/models/chars/rig.glb', import.meta.url)), have = new Set(JSON.parse(ab.subarray(20, 20 + ab.readUInt32LE(12))).animations.map((a) => a.name)); for (const c of clips) assert.ok(have.has(c), `rig.glb is missing ${c}`);
-  for (const n of names) {
-    const b = readFileSync(new URL(`../public/models/chars/${n}.glb`, import.meta.url)), len = b.readUInt32LE(12), g = JSON.parse(b.subarray(20, 20 + len)), bin = b.subarray(28 + len);
-    assert.ok(!g.animations, `${n} should use the clips in rig.glb`);
-    const bones = g.skins[0].joints.map((j) => g.nodes[j].name); for (const x of ['hips', 'spine', 'chest', 'head', 'upperarm.l', 'hand.r', 'upperleg.l', 'foot.r']) assert.ok(bones.includes(x), `${n} is missing bone ${x}`);
-    for (const p of g.meshes.flatMap((m) => m.primitives)) {
-      const a = g.accessors[p.attributes.WEIGHTS_0], o = g.bufferViews[a.bufferView].byteOffset; for (let i = 0; i < a.count; i++) assert.equal(bin[o + i * 4] + bin[o + i * 4 + 1] + bin[o + i * 4 + 2] + bin[o + i * 4 + 3], 255, `${n} has a loose vertex`);
-    }
-  }
+test('The shared skeleton has every bone and all the clips the game plays', () => {
+  const avatar = readFileSync(new URL('../src/avatar.js', import.meta.url), 'utf8'), clips = new Set([...avatar.matchAll(/'((?:Idle|Walking|Running|Sit|Lie|Death|Cheer|Throw|Interact|Hit|Use)\w*)'/g)].map((m) => m[1])); assert.ok(clips.size > 10);
+  const b = readFileSync(new URL('../public/models/chars/rig.glb', import.meta.url)), g = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))), have = new Set(g.animations.map((a) => a.name)); for (const c of clips) assert.ok(have.has(c), `rig.glb is missing ${c}`);
+  const bones = g.skins[0].joints.map((j) => g.nodes[j].name); for (const x of ['hips', 'spine', 'chest', 'head', 'upperarm.l', 'hand.r', 'upperleg.l', 'foot.r']) assert.ok(bones.includes(x), `missing bone ${x}`);
 });
 
 test('Every house always shows its owner; targets on a night walk get the same key as the list', () => {
@@ -131,18 +122,6 @@ test('Updates: the app version is a game version that is not ahead, and both loo
   const read = (f) => readFileSync(resolve(root, f), 'utf8'), app = JSON.parse(read('src-tauri/tauri.conf.json')), num = (v) => { const [a, b, c] = v.split('.').map(Number); return a * 1e6 + b * 1e3 + c; };
   assert.match(app.version, /^\d+\.\d+\.\d+$/); assert.ok(num(app.version) <= num(JSON.parse(read('package.json')).version), 'src-tauri/tauri.conf.json is ahead of package.json');
   const releases = app.plugins.updater.endpoints[0].replace('latest.json', ''); assert.ok(read('src-tauri/src/game.rs').includes(`"${releases}game.json"`));
-});
-
-test('Every character has lighter triangle lists that fit its model', () => {
-  const b = readFileSync(resolve(root, 'public/models/chars/lighter.bin')), len = b.readUInt32LE(0), about = JSON.parse(b.subarray(4, 4 + len)), total = (b.length - 4 - len) / 2;
-  for (const n of ['Knight', 'Barbarian', 'Mage', 'Rogue', 'Rogue_Hooded']) {
-    const m = readFileSync(resolve(root, `public/models/chars/${n}.glb`)), g = JSON.parse(m.subarray(20, 20 + m.readUInt32LE(12)));
-    for (const p of g.meshes.flatMap((x) => x.primitives)) {
-      const points = g.accessors[p.attributes.POSITION].count, parts = about[n][`${g.materials[p.material].name}|${points}`];
-      assert.ok(parts, `${n}: run node tools/characters/lod.mjs after changing the models`);
-      for (const [from, count] of parts) { assert.ok(count % 3 === 0 && count > 0 && from + count <= total); for (let i = from; i < from + count; i++) assert.ok(b.readUInt16LE(4 + len + i * 2) < points, `${n}: a triangle points outside the model`); }
-    }
-  }
 });
 
 test('Every room setting on the page is shown, saved, and saves itself when it changes', () => {

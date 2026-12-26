@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ALL_LOOKS, CLASSICS, CLASSIC_PARTS, COLORS, ITEMS, PRESETS, SLOTS, lookFor, readLook, validLook, writeLook } from '../shared/wardrobe.js';
+import { ALL_LOOKS, COLORS, ITEMS, PRESETS, SLOTS, lookFor, readLook, validLook, writeLook } from '../shared/wardrobe.js';
 
 const root = resolve(import.meta.dirname, '..'), models = (f) => resolve(root, 'public/models', f);
 function glb(file) { const b = readFileSync(file), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)); return { j, bin: b.subarray(28 + n) }; }
@@ -12,9 +12,9 @@ function points(file) { // every vertex of a model without node transforms
 }
 
 test('Every ready-made look is valid, and every look survives reading and writing', () => {
-  assert.equal(PRESETS.length, 20); assert.equal(new Set(ALL_LOOKS).size, 25);
+  assert.equal(PRESETS.length, 25); assert.equal(new Set(ALL_LOOKS).size, 25);
   for (const l of ALL_LOOKS) assert.equal(validLook(l), l); for (const p of PRESETS) assert.equal(writeLook(readLook(p.look)), p.look);
-  for (const c of CLASSICS) assert.equal(validLook(CLASSIC_PARTS[c]), CLASSIC_PARTS[c]);
+  for (const old of ['Knight', 'Barbarian', 'Mage', 'Rogue', 'Rogue_Hooded']) { const now = validLook(old); assert.ok(ALL_LOOKS.includes(now), `${old} was saved by older versions`); assert.ok(readLook(old)); }
   for (const p of PRESETS) assert.doesNotMatch(p.name, /mafia|doctor|detective|bodyguard|jester|civilian/i);
   for (const n of ['', 'Bilal', 'أحمد', undefined]) assert.ok(validLook(lookFor(n)));
 });
