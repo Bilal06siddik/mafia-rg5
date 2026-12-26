@@ -398,3 +398,15 @@ test('Whoever jumped onto the table or a bed can walk around on it, from the ver
   const W = (x, z) => { const p = toWorld(1, n, x, z); return [p.x, p.z]; }; await go(...path(6)); await go(...W(0, 5)); await go(...W(0, 3.8)); c.s.emit('doorState', { house: 1, open: true }); await wait(100); await go(...W(0, 1)); await go(...W(-.9, -1)); assert.equal(refused(), 2);
   await send(...W(-1.6, -1)); assert.equal(refused(), 3, 'into the bed from the floor'); await go(...W(-.95, -1)); await send(...W(-1.2, -1), true); await send(...W(-1.3, -1)); await go(...W(-2, -1.5)); await go(...W(-2.2, -.6)); await go(...W(-1.3, -1)); await go(...W(-1.8, -1)); assert.equal(refused(), 3, 'on the bed'); c.s.close();
 });
+test('Night replay: secret during the match, complete after it, and never there with role reveal off', async () => {
+  const ask = (c, round) => new Promise((r) => c.s.emit('nightReplay', { round }, r));
+  for (const roleReveal of [true, false]) {
+    const m = await match(['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN'], { roleReveal, infiltration: true, nightSeconds: 4 }, { QA_NO_SPEEDCHECK: '1' }), maf = m.cs[0], victim = m.cs[3];
+    await m.night({ DOCTOR: 1 }, async (role) => { if (role !== 'MAFIA') return; const h = victim.home.house, p = toWorld(h, 4, -.9, -1); for (const at of [{ x: 0, z: 8 }, p]) { maf.s.emit('playerMove', { position: { x: at.x, y: 0, z: at.z }, yaw: 0, facing: 0, moving: true }); await wait(70); } maf.s.emit('submitNightAction', { targetId: victim.id }); await wait(60); });
+    assert.equal(isAlive(m, 3), false); assert.equal(await ask(maf, 1), null, 'not during the match');
+    await m.vote({ 0: 1, 1: 0, 2: 0 }); await maf.until((c) => c.results); const n = await ask(m.cs[2], 1);
+    if (!roleReveal) { assert.equal(maf.results.replay, undefined); assert.equal(n, null); m.close(); continue; }
+    assert.deepEqual(maf.results.replay, [1]); assert.equal(n.homes[victim.id], victim.home.house); assert.ok(n.paths[maf.id].length >= 9); assert.equal(n.paths[victim.id], undefined, 'slept');
+    assert.ok(n.marks.some((x) => x.k === 'PICK' && x.role === 'MAFIA' && x.to === victim.id)); assert.ok(n.marks.some((x) => x.k === 'KILL' && x.to === victim.id)); assert.equal(await ask(maf, 9), null); m.close();
+  }
+});

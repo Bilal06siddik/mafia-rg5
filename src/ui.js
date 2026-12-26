@@ -9,6 +9,7 @@ import { mafiaFor } from '../server/rules.js';
 import { POINTS_GUIDE } from '../server/points.js';
 import { isGhost } from '../shared/ghosts.js';
 import { boardOpen, closeBoard, dreamResults } from './dreamboard.js';
+import { closeReplay, openReplay, replayOpen } from './replay.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -46,11 +47,11 @@ let hooks = {}, tab = 'evidence', records = [], history = [], view = { room: nul
 let chatMessages = [], chatUnread = 0;
 export const journalOpen = () => document.body.classList.contains('show-notes');
 export const chatOpen = () => !$('#chatPanel')?.classList.contains('hidden');
-export const panelOpen = () => closetOpen() || boardOpen() || journalOpen() || chatOpen() || ['#tutorialPanel', '#resultsPanel', '#settingsPanel', '#seatAsk', '#ghostPanel', '#micPanel'].some((id) => !$(id).classList.contains('hidden'));
+export const panelOpen = () => closetOpen() || replayOpen() || boardOpen() || journalOpen() || chatOpen() || ['#tutorialPanel', '#resultsPanel', '#settingsPanel', '#seatAsk', '#ghostPanel', '#micPanel'].some((id) => !$(id).classList.contains('hidden'));
 export function toggleJournal(on = !journalOpen()) { document.body.classList.toggle('show-notes', on); if (on) { unread = 0; badge(); draw(); } else records.forEach((r) => { r.seen = true; }); return on; }
 /** Esc closes what is on top first. Returns false when nothing was open. */
 export function closeTop() {
-  if (closetOpen()) { closeCloset(); return true; } if (boardOpen()) { closeBoard(); return true; }
+  if (closetOpen()) { closeCloset(); return true; } if (replayOpen()) { closeReplay(); hooks.closed?.(); return true; } if (boardOpen()) { closeBoard(); return true; }
   const open = (id) => !$(id).classList.contains('hidden');
   if (chatOpen()) { toggleChat(false); hooks.closed?.(); } else if (open('#ghostPanel')) { $('#ghostPanel').classList.add('hidden'); hooks.closed?.(); } else if (open('#settingsPanel')) closeSettings(); else if (open('#tutorialPanel')) endTutorial(); else if (open('#resultsPanel')) { hideResults(); hooks.closed?.(); } else if (journalOpen()) { toggleJournal(false); hooks.closed?.(); } else return false;
   return true;
@@ -213,12 +214,13 @@ export function showResults(r, { selfId, isHost, delay = 2600 }) {
   const head = el('div', 'r-head ' + r.winner); head.append(el('h2', '', title), el('p', '', r.winner === 'JESTER' ? `${r.jester} tricked the village into voting them out.` : r.winner === 'MAFIA' ? 'They were never outnumbered again.' : 'Every Mafia member is gone.')); if (me?.role) head.append(el('strong', me.won ? 'won' : 'lost', me.won ? 'You won' : 'You lost')); card.append(head);
   const best = r.players.filter((p) => r.best?.includes(p.id)), ranked = r.roleReveal ? [...r.players].sort((a, b) => b.points - a.points) : r.players;
   if (best.length) { const b = el('div', 'r-best'), who = el('div'); best.forEach((p) => b.append(portrait(p))); who.append(el('small', '', best.length > 1 ? '🏆 Best players' : '🏆 Best player'), el('strong', '', best.map((p) => p.name + (p.id === selfId ? ' (you)' : '')).join(' and ')), el('span', '', best.length > 1 ? `${best[0].points} points each` : `${NAME[best[0].role]}, ${best[0].points} ${best[0].points === 1 ? 'point' : 'points'}`)); b.append(who); card.append(b); }
+  if (r.replay?.length) { const b = el('button', 'primary-btn r-replay', '🌙 Watch the night replay'); b.type = 'button'; b.onclick = () => openReplay(r); card.append(b); }
   const m = Math.floor(r.seconds / 60), stats = el('dl', 'r-stats'), stat = (k, v) => { const d = el('div'); d.append(el('dt', '', k), el('dd', '', String(v))); stats.append(d); };
   stat('Match length', `${m}:${String(r.seconds % 60).padStart(2, '0')}`); stat('Rounds', r.rounds); stat('Night kills', r.kills.length); stat('Votes cast', r.votes); stat('Votes skipped', r.skips); if (r.roleReveal) { stat('Doctor saves', r.doctorSaves); if (r.players.some((p) => p.role === 'BODYGUARD')) stat('Bodyguard saves', r.guardSaves); stat('Investigations', r.investigations.length); } card.append(stats);
   if (r.bets?.length) { const b = el('div', 'r-bets'), top = r.bets[0].right; b.append(el('h3', '', '👻 Ghost bets')); for (const x of r.bets) b.append(el('p', top && x.right === top ? 'top' : '', `${top && x.right === top ? '🏆 ' : ''}${x.name}: ${x.right} of ${x.total} right`)); card.append(b); }
   const t = el('table', 'r-table'); for (const p of ranked) { const tr = el('tr', p.id === selfId ? 'me' : ''), a = el('td'); a.append(portrait(p)); tr.append(a, el('td', '', p.name + (p.bot ? ' (bot)' : ''))); if (r.roleReveal || p.role) { const c = el('td', 'role', p.role ? NAME[p.role] : ''); c.style.color = ROLE_COLOR[p.role] || ''; tr.append(c); } tr.append(el('td', 'dim', p.fate)); t.append(tr); if (r.roleReveal) addPoints(tr, p); } if (r.roleReveal) { const h = el('tr', 'cap'); h.append(el('td'), el('td', '', 'Player'), el('td', '', 'Role'), el('td', '', 'Fate'), el('td', 'pts', 'Points')); t.prepend(h); } card.append(t);
   const dreams = el('div', 'r-dreams-slot'); card.append(dreams); drawMatchDreams(r.dreams, selfId);
-  if (!r.roleReveal) card.append(el('p', 'dim', 'The host turned role reveal off, so roles stay secret. Points would give them away, so they are hidden too.'));
+  if (!r.roleReveal) card.append(el('p', 'dim', 'The host turned role reveal off, so roles stay secret. Points and the night replay would give them away, so they are hidden too.'));
   if (r.story?.length) { const d = el('details', 'r-story'); d.append(el('summary', '', 'What really happened')); for (const s of r.story) d.append(el('p', '', s.kind === 'night' ? `Night ${s.round}: ${s.target ? (s.killed ? `the Mafia killed ${s.killed}.` : `the Mafia attacked ${s.target}, saved by the ${s.savedBy.map((x) => NAME[x]).join(' and the ')}.`) : 'the Mafia did not attack.'}` : s.kind === 'vote' ? `Vote ${s.round}: ${s.out ? `${s.out} was voted out.` : s.tie ? 'a tie.' : 'nobody was voted out.'}` : `${s.name} left the game.`)); for (const i of r.investigations) d.append(el('p', '', `Night ${i.round}: the Detective checked ${i.target} (${i.result === 'MAFIA' ? 'Mafia' : 'not Mafia'}).`)); card.append(d); }
   $('#resultsLobbyBtn').classList.toggle('hidden', !isHost); $('#resultsWait').classList.toggle('hidden', isHost); clearTimeout(resultTimer);
   resultTimer = setTimeout(() => { $('#resultsPanel').classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock(); }, delay);
