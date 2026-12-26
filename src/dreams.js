@@ -4,17 +4,23 @@ import { chime } from './sounds.js';
 import { myBest, keepBest, points } from './dreamboard.js';
 
 const HOW = {
-  STARS: 'Move with A and D. Catch every star, avoid the red thorns.',
-  SHADOW: 'Jump over the logs with Space. Hold it to jump higher.',
-  MOON: 'Hold Space to rise, let go to sink. Fly through every ring.',
-  SHEEP: 'Press Space as each sheep leaps the fence. Do not count the wolves.',
-  CLOUDS: 'Steer with A and D. Climb before the mist reaches you.',
-  TROUSERS: 'Hold D to sneak. Let go when they turn around. Steps under a “?” count double.',
-  PILLOWS: 'Press Space to drop the pillow. Dead centre counts double.',
-  LANTERNS: 'Watch the lanterns, then repeat: A left, Space middle, D right.',
-  FALL: 'Steer with A and D. Fall through the gaps.',
-  EXAM: 'Is the sum right? D for right, A for wrong. Mind the clock.',
+  STARS: 'Catch every star. Avoid the red thorns.',
+  SHADOW: 'Jump over the logs before the shadow gets you.',
+  MOON: 'Fly through every ring.',
+  SHEEP: 'Count each sheep as it leaps the fence, but never a wolf.',
+  CLOUDS: 'Climb before the mist reaches you.',
+  TROUSERS: 'Stop when they turn around. Steps under a “?” count double.',
+  PILLOWS: 'Stack the pillows. Dead centre counts double.',
+  LANTERNS: 'Watch the lanterns, then repeat their order.',
+  FALL: 'Fall through the gaps.',
+  EXAM: 'Is the sum right or wrong? Mind the clock.',
 };
+/** The keys of each dream, shown as buttons in the list and while it runs: [key, what it does]. */
+const KEYS = {
+  STARS: [['A', 'Left'], ['D', 'Right']], SHADOW: [['Space', 'Jump (hold: higher)']], MOON: [['Hold Space', 'Rise'], ['Let go', 'Sink']], SHEEP: [['Space', 'Count the sheep']], CLOUDS: [['A', 'Left'], ['D', 'Right']],
+  TROUSERS: [['Hold D', 'Sneak'], ['Let go', 'Stop and hide']], PILLOWS: [['Space', 'Drop the pillow']], LANTERNS: [['A', 'Left'], ['Space', 'Middle'], ['D', 'Right']], FALL: [['A', 'Left'], ['D', 'Right']], EXAM: [['A', 'Wrong'], ['D', 'Right']],
+};
+function showKeys(box, kind) { if (box.dataset.kind === kind) return; box.dataset.kind = kind; box.replaceChildren(...KEYS[kind].map(([key, does]) => { const s = document.createElement('span'), k = document.createElement('kbd'); k.textContent = key; s.append(k, does); return s; })); }
 const SKY = { STARS: ['#120c33', '#43307c', '#a5668f'], SHADOW: ['#0a0f22', '#1d2b50', '#4a5f8a'], MOON: ['#07152e', '#14466b', '#5fa3a8'], SHEEP: ['#0d1638', '#2c4a7c', '#7fa0b8'], CLOUDS: ['#1a1446', '#5a4a9c', '#e09ab0'], TROUSERS: ['#1b1238', '#5c3a6e', '#d98a6a'], PILLOWS: ['#1c0f2e', '#54305f', '#b0708a'], LANTERNS: ['#0b1030', '#2a2a5e', '#8a5a78'], FALL: ['#0a0a24', '#2b2260', '#6a4a9a'], EXAM: ['#0e1a24', '#1f4040', '#4a7a68'] };
 const $ = (s) => document.querySelector(s), put = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 const dot = (i, n) => { const x = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return x - Math.floor(x); }; // the same "random" number every time
@@ -75,7 +81,7 @@ export function dreamFrame(dt, night, keys) {
   shown = can; veil.classList.toggle('dreaming', Boolean(dream)); $('#dreamAsk').classList.toggle('hidden', !can || Boolean(dream)); if (!can || dream) put($('#dreamNote'), '');
   if (!can) return;
   if (!dream) {
-    const kind = kindNow(), old = paused.get(kind), best = myBest(kind); put($('#dreamPick'), DREAM_NAME[kind]); put($('#dreamAskText'), old ? `Go on from ${points(old.score)}` : 'Dream');
+    const kind = kindNow(), old = paused.get(kind), best = myBest(kind); put($('#dreamPick'), DREAM_NAME[kind]); showKeys($('#dreamKeys'), kind); put($('#dreamAskText'), old ? `Go on from ${points(old.score)}` : 'Start this dream');
     put($('#dreamBests'), `${best ? `Your best: ${points(best)}` : 'You have no score here yet'} · ${recordOf(kind)}`); put($('#dreamNote'), note || (offer.won && offer.clue ? 'You will remember a dream in the morning.' : HOW[kind])); return;
   }
   const d = dream;
@@ -83,7 +89,7 @@ export function dreamFrame(dt, night, keys) {
   for (const e of d.events) happened(d, e); d.events.length = 0;
   const night0 = d.count - d.base, goal = DREAM_GOAL[d.kind], hunting = offer.clue && !offer.done, record = offer.records[d.kind]?.score || 0, combo = comboOf(d);
   if (!d.over && (d.t - d.sentAt > REPORT && d.count > d.sent || hunting && night0 >= goal && d.sent - d.base < goal)) report(d);
-  put($('#dreamName'), DREAM_NAME[d.kind]); put($('#dreamHow'), HOW[d.kind]); put($('#dreamScore'), points(d.score)); put($('#dreamCombo'), combo > 1 ? `×${combo}` : ''); put($('#dreamLives'), '♥'.repeat(d.lives) + '♡'.repeat(LIVES - d.lives));
+  put($('#dreamName'), DREAM_NAME[d.kind]); put($('#dreamHow'), HOW[d.kind]); showKeys($('#dreamKeysNow'), d.kind); put($('#dreamScore'), points(d.score)); put($('#dreamCombo'), combo > 1 ? `×${combo}` : ''); put($('#dreamLives'), '♥'.repeat(d.lives) + '♡'.repeat(LIVES - d.lives));
   put($('#dreamTarget'), record && d.score > record ? 'You are above the record!' : d.beat && d.score > d.beat ? `Your new best! ${recordOf(d.kind)}` : `${d.beat ? `Your best: ${points(d.beat)} · ` : ''}${recordOf(d.kind)}`);
   $('#dreamClue').classList.toggle('hidden', !offer.clue || offer.done && !offer.won); put($('#dreamClueText'), offer.won ? 'You will remember this night in the morning' : `Clue for the morning: ${Math.min(night0, goal)} of ${goal}`); $('#dreamTime').style.transform = `scaleX(${offer.won ? 1 : Math.min(1, night0 / goal)})`;
   draw(d, dt); if (d.over) finish();
