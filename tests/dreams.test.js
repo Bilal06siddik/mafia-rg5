@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DREAM_KINDS, DREAM_GOAL, DREAM_RATE, DREAM_NAME, FALLER_Y, RUNNER_X, FLYER_X, FENCE_X, MAX_GAIN, comboOf, newDream, stepDream, believable, rankDreamers } from '../shared/dreams.js';
-import { dreamClue, noteStir } from '../server/rules.js';
+import { DREAM_KINDS, DREAM_RATE, DREAM_NAME, FALLER_Y, RUNNER_X, FLYER_X, FENCE_X, MAX_GAIN, comboOf, newDream, stepDream, believable, rankDreamers } from '../shared/dreams.js';
 
 const seeded = (s) => () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
 const beat = (d) => Math.floor(d.t * 10) % 3 === 0; // press and let go again
@@ -20,9 +19,11 @@ const PLAYER = {
 };
 /** Plays until the dream is over, `stop` says so, or `limit` seconds have passed. */
 const play = (kind, seed, keys, limit, stop = () => false) => { const d = newDream(kind, seeded(seed)); while (!d.over && d.t < limit && !stop(d)) stepDream(d, 1 / 30, keys(d)); return d; };
-const reached = (d) => d.count >= DREAM_GOAL[d.kind];
+// What a calm beginner should manage in half a minute.
+const START_COUNT = { STARS: 14, SHADOW: 11, MOON: 8, SHEEP: 9, CLOUDS: 10, TROUSERS: 14, PILLOWS: 7, LANTERNS: 14, FALL: 10, EXAM: 10 };
+const reached = (d) => d.count >= START_COUNT[d.kind];
 
-test('A calm player earns the clue in every dream within half a minute, and doing nothing loses all hearts', () => {
+test('A calm player gets a good start in every dream within half a minute, and doing nothing loses all hearts', () => {
   for (const kind of DREAM_KINDS) {
     let won = 0; for (let s = 1; s <= 200; s++) won += reached(play(kind, s, PLAYER[kind], 30, reached));
     assert.ok(won >= 180, `${kind}: a calm player won ${won} of 200`);
@@ -38,35 +39,26 @@ test('Hammering or holding every key does not win', () => {
   }
 });
 
-test('Dreams go on far past the goal, and never count faster than the server believes', () => {
+test('Good runs go on far past the start, and never count faster than the server believes', () => {
   for (const kind of DREAM_KINDS) {
     let best = 0; for (let s = 1; s <= 40; s++) {
       const d = newDream(kind, seeded(s)); let sent = { score: 0, count: 0 }, next = 3;
-      while (!d.over && d.t < 240) { stepDream(d, 1 / 30, PLAYER[kind](d)); if (d.t > next || d.over) { next += 3; const now = { score: d.score, count: d.count }; assert.ok(believable(kind, sent, now, 0, d.t * 1000), `${kind}: an honest run was turned down at ${d.t} s, count ${d.count}`); sent = now; } }
+      while (!d.over && d.t < 240) { stepDream(d, 1 / 30, PLAYER[kind](d)); if (d.t > next || d.over) { next += 3; const now = { score: d.score, count: d.count }; assert.ok(believable(kind, sent, now, d.t * 1000), `${kind}: an honest run was turned down at ${d.t} s, count ${d.count}`); sent = now; } }
       best = Math.max(best, d.count);
     }
-    assert.ok(best >= DREAM_GOAL[kind] * 3, `${kind}: the best of 40 runs stopped at ${best}`);
+    assert.ok(best >= START_COUNT[kind] * 3, `${kind}: the best of 40 runs stopped at ${best}`);
   }
 });
 
 test('Combos, hearts and what the server believes', () => {
   const d = play('EXAM', 5, PLAYER.EXAM, 60, (x) => x.streak === 10); assert.equal(d.score, 100); assert.equal(comboOf(d), 2);
   const e = Object.assign(newDream('SHADOW', seeded(1)), { lives: 1, count: 24, logs: [{ x: RUNNER_X - 60, w: 60, h: 60 }] }); stepDream(e, 1 / 30); assert.equal(e.count, 25); assert.equal(e.lives, 2, 'every 25 give a heart back');
-  const zero = { score: 0, count: 0 }; assert.ok(believable('STARS', zero, { score: 140, count: 14 }, 0, 12000));
-  for (const bad of [{ score: 1e9, count: 14 }, { score: 14 * MAX_GAIN + 1, count: 14 }, { score: 9000, count: 900 }, { score: NaN, count: 1 }, { score: '10', count: 1 }, { score: 10 }, { score: -5, count: 0 }, undefined]) assert.ok(!believable('STARS', zero, bad, 0, 12000), JSON.stringify(bad));
-  for (const k of DREAM_KINDS) assert.ok(DREAM_GOAL[k] && DREAM_RATE[k] && DREAM_NAME[k], k);
+  const zero = { score: 0, count: 0 }; assert.ok(believable('STARS', zero, { score: 140, count: 14 }, 12000));
+  for (const bad of [{ score: 1e9, count: 14 }, { score: 14 * MAX_GAIN + 1, count: 14 }, { score: 9000, count: 900 }, { score: NaN, count: 1 }, { score: '10', count: 1 }, { score: 10 }, { score: -5, count: 0 }, undefined]) assert.ok(!believable('STARS', zero, bad, 12000), JSON.stringify(bad));
+  for (const k of DREAM_KINDS) assert.ok(START_COUNT[k] && DREAM_RATE[k] && DREAM_NAME[k], k);
 });
 
 test('The leaderboard adds up the best run of every dream and counts records', () => {
   const list = rankDreamers([{ id: 'a', name: 'A', best: { STARS: 100, MOON: 50 } }, { id: 'b', name: 'B', best: { STARS: 300 } }, { id: 'c', name: 'C', best: {} }]);
   assert.deepEqual(list.map((p) => [p.id, p.total, p.crowns]), [['b', 300, 1], ['a', 150, 1]]);
-});
-
-test('Dream clues are vague, true, and never about the dreamer', () => {
-  const stirs = new Map();
-  noteStir(stirs, 'mafia', 'STEP', { x: 0, z: 7 }, { x: 15, z: 0 }); noteStir(stirs, 'mafia', 'CREEP', { x: 15, z: 1 }, { x: 15, z: 0 }); noteStir(stirs, 'doctor', 'QUIET_DOOR');
-  const seen = (id) => new Set(Array.from({ length: 200 }, () => dreamClue(stirs, id)));
-  assert.equal(seen('sleeper').size, 3); assert.deepEqual([...seen('mafia')], ['In your dream, someone opened a door very softly.']);
-  for (const c of seen('sleeper')) assert.doesNotMatch(c, /\d|mafia|doctor|house \d/i);
-  assert.match(dreamClue(new Map(), 'x'), /nothing stirred/);
 });

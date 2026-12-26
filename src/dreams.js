@@ -1,5 +1,5 @@
 // The dreams a sleeper plays with closed eyes: drawing, sounds and the text around them. The games themselves are in shared/dreams.js.
-import { DREAM_GOAL, DREAM_NAME, LIVES, DREAM_W as W, DREAM_H as H, GROUND, BASKET_Y, RUNNER_X, FLYER_X, FALLER_Y, FENCE_X, comboOf, newDream, stepDream } from '../shared/dreams.js';
+import { DREAM_NAME, LIVES, DREAM_W as W, DREAM_H as H, GROUND, BASKET_Y, RUNNER_X, FLYER_X, FALLER_Y, FENCE_X, comboOf, newDream, stepDream } from '../shared/dreams.js';
 import { chime } from './sounds.js';
 import { myBest, keepBest, points } from './dreamboard.js';
 
@@ -29,7 +29,7 @@ const REPORT = 3; // seconds between two reports of a running score
 let offer = null, dream = null, pick = 0, note = '', readyAt = 0, shown = false, socket = null, audio = () => null;
 const paused = new Map(); // kind -> the run that waits to be continued
 export function initDreams(io, ensureAudio) { socket = io; audio = ensureAudio; }
-/** The server offers tonight's dreams: { kinds, done, won, clue, round, match, records }. After a lost connection the same night is offered again. */
+/** The server offers tonight's dreams: { kinds, round, match, records }. After a lost connection the same night is offered again. */
 export function offerDream(d) {
   const same = offer && offer.match === d.match && offer.round === d.round; if (offer?.match !== d.match) { paused.clear(); dream = null; }
   offer = { ...d, records: d.records || {}, kinds: d.kinds.filter((k) => HOW[k]) }; // the host may run a newer version with dreams this one cannot draw
@@ -39,15 +39,14 @@ export const dreamNow = () => dream; // for the QA hook in main.js
 export function forgetDreams() { offer = null; dream = null; note = ''; paused.clear(); }
 
 const kindNow = () => offer.kinds[pick % offer.kinds.length];
-/** A run counts for tonight's clue from the count it had when it was first dreamt tonight. */
 function begin() {
   const kind = kindNow(), old = paused.get(kind); paused.delete(kind); dream = old || Object.assign(newDream(kind), { sparks: [] }); note = '';
-  if (dream.round !== offer.round) { dream.round = offer.round; dream.base = dream.count; } dream.ready = old ? 1.6 : .7; dream.beat = myBest(kind); dream.sentAt = dream.t; dream.sent = dream.count; dream.shownAt = performance.now();
+  dream.ready = old ? 1.6 : .7; dream.beat = myBest(kind); dream.sentAt = dream.t; dream.sent = dream.count; dream.shownAt = performance.now();
   socket.emit('dreamStart', { kind, resume: Boolean(old) });
 }
 function report(d, extra = {}) {
-  const mine = offer; d.sentAt = d.t; d.sent = d.count; keepBest(d.kind, d.score);
-  socket.timeout(5000).emit('dreamScore', { kind: d.kind, score: d.score, count: d.count, ...extra }, (err, r) => { if (err || !r?.counted || mine !== offer) return; if (r.won && !offer.won && offer.clue) tune([659, 880, 1047]); offer.done = r.done; offer.won = r.won; });
+  d.sentAt = d.t; d.sent = d.count; keepBest(d.kind, d.score);
+  socket.emit('dreamScore', { kind: d.kind, score: d.score, count: d.count, ...extra });
 }
 /** Woken up, dawn, or Q: the run waits exactly as it is. */
 function pauseDream() { const d = dream; dream = null; paused.set(d.kind, d); d.held = {}; report(d, { pause: true }); note = `${DREAM_NAME[d.kind]} waits for you at ${points(d.score)} points.`; }
@@ -81,18 +80,33 @@ export function dreamFrame(dt, night, keys) {
   shown = can; veil.classList.toggle('dreaming', Boolean(dream)); $('#dreamAsk').classList.toggle('hidden', !can || Boolean(dream)); if (!can || dream) put($('#dreamNote'), '');
   if (!can) return;
   if (!dream) {
-    const kind = kindNow(), old = paused.get(kind), best = myBest(kind); put($('#dreamPick'), DREAM_NAME[kind]); showKeys($('#dreamKeys'), kind); put($('#dreamAskText'), old ? `Go on from ${points(old.score)}` : 'Start this dream');
-    put($('#dreamBests'), `${best ? `Your best: ${points(best)}` : 'You have no score here yet'} · ${recordOf(kind)}`); put($('#dreamNote'), note || (offer.won && offer.clue ? 'You will remember a dream in the morning.' : HOW[kind])); return;
+    const kind = kindNow(), old = paused.get(kind), best = myBest(kind); put($('#dreamPick'), DREAM_NAME[kind]); showKeys($('#dreamKeys'), kind); drawPicture(kind, dt); put($('#dreamAskText'), old ? `Go on from ${points(old.score)}` : 'Start this dream');
+    put($('#dreamBests'), `${best ? `Your best: ${points(best)}` : 'You have no score here yet'} · ${recordOf(kind)}`); put($('#dreamNote'), note || HOW[kind]); return;
   }
   const d = dream;
   if (keys) { if (d.ready > 0) d.ready -= dt; else stepDream(d, dt, { left: keys.KeyA || keys.ArrowLeft, right: keys.KeyD || keys.ArrowRight, up: keys.Space || keys.KeyW || keys.ArrowUp }); }
   for (const e of d.events) happened(d, e); d.events.length = 0;
-  const night0 = d.count - d.base, goal = DREAM_GOAL[d.kind], hunting = offer.clue && !offer.done, record = offer.records[d.kind]?.score || 0, combo = comboOf(d);
-  if (!d.over && (d.t - d.sentAt > REPORT && d.count > d.sent || hunting && night0 >= goal && d.sent - d.base < goal)) report(d);
+  const record = offer.records[d.kind]?.score || 0, combo = comboOf(d);
+  if (!d.over && d.t - d.sentAt > REPORT && d.count > d.sent) report(d);
   put($('#dreamName'), DREAM_NAME[d.kind]); put($('#dreamHow'), HOW[d.kind]); showKeys($('#dreamKeysNow'), d.kind); put($('#dreamScore'), points(d.score)); put($('#dreamCombo'), combo > 1 ? `×${combo}` : ''); put($('#dreamLives'), '♥'.repeat(d.lives) + '♡'.repeat(LIVES - d.lives));
   put($('#dreamTarget'), record && d.score > record ? 'You are above the record!' : d.beat && d.score > d.beat ? `Your new best! ${recordOf(d.kind)}` : `${d.beat ? `Your best: ${points(d.beat)} · ` : ''}${recordOf(d.kind)}`);
-  $('#dreamClue').classList.toggle('hidden', !offer.clue || offer.done && !offer.won); put($('#dreamClueText'), offer.won ? 'You will remember this night in the morning' : `Clue for the morning: ${Math.min(night0, goal)} of ${goal}`); $('#dreamTime').style.transform = `scaleX(${offer.won ? 1 : Math.min(1, night0 / goal)})`;
   draw(d, dt); if (d.over) finish();
+}
+
+// ---- the picture in the list ----------------------------------------------------------------
+// The real game, small and silent, played by a simple hand: it always looks like what you are about to play.
+const HAND = {
+  STARS: (d) => toward(d, d.stars.filter((s) => !s.thorn && !s.done).sort((a, b) => b.y - a.y)[0]), SHADOW: (d) => ({ up: d.logs.some((l) => l.x > RUNNER_X - 60 && l.x < RUNNER_X + 170) }),
+  MOON: (d) => ({ up: d.y + d.vy * .16 > (d.rings.find((r) => r.x > FLYER_X)?.y ?? 450) }), SHEEP: (d) => ({ up: d.sheep.some((s) => !s.wolf && !s.counted && Math.abs(s.x - FENCE_X) < 55) }),
+  CLOUDS: (d) => toward(d, d.clouds[d.clouds.findLastIndex((c) => c.h <= d.h + d.vy * Math.abs(d.vy) / 3000 && (d.vy > 0 || c.h <= d.h))]), TROUSERS: (d) => ({ right: d.mood === 'away' }), PILLOWS: (d) => ({ up: Math.abs(d.x - (d.tower.at(-1) ?? 800)) < 50 }),
+  LANTERNS: (d) => (d.showing || Math.floor(d.t * 10) % 4 ? {} : { [['left', 'up', 'right'][d.seq[d.pos]]]: true }), FALL: (d) => toward(d, d.bars.find((b) => !b.done)), EXAM: (d) => (d.pause > 0 || d.limit - d.left < 1.3 ? {} : { [d.q.right ? 'right' : 'left']: true }),
+};
+const toward = (d, to) => (to ? { left: to.x < d.x - 30, right: to.x > d.x + 30 } : {});
+let demo = null;
+function drawPicture(kind, dt) {
+  if (demo?.kind !== kind || demo.over || demo.t > 40) { demo = Object.assign(newDream(kind), { sparks: [] }); while (demo.t < 5) stepDream(demo, 1 / 30, HAND[kind](demo)); demo.cam = Math.max(0, (demo.h || 0) - 40); demo.lift = Math.max(0, (demo.tower?.length || 0) * 50 - 200); demo.edge = 500; }
+  else if (document.body.classList.contains('reduce-motion')) { if (demo.drawn) return; } else stepDream(demo, Math.min(dt, .1), HAND[kind](demo));
+  demo.events.length = 0; demo.drawn = true; paint($('#dreamPicture').getContext('2d'), 640, 360, demo, dt);
 }
 
 // ---- drawing -------------------------------------------------------------------------------
@@ -239,10 +253,13 @@ const SCENE = {
     dreamer(c, 800, GROUND + 60, { arms: said && d.mark === '✗' ? 1 : 0, step: d.t * 2 }); c.fillStyle = '#8a5a34'; c.beginPath(); c.roundRect(690, GROUND + 6, 220, 20, 6); c.roundRect(704, GROUND + 20, 14, 90, 4); c.roundRect(882, GROUND + 20, 14, 90, 4); c.fill(); c.fillStyle = '#fff'; c.fillRect(770, GROUND - 2, 70, 8);
   },
 };
+function paint(c, w, h, d, dt) {
+  c.setTransform(w / W, 0, 0, h / H, 0, 0); sky(c, d); SCENE[d.kind](c, d);
+  for (const s of d.sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt * 1.8; c.globalAlpha = Math.max(0, s.life); c.fillStyle = s.color; c.beginPath(); c.arc(s.x, s.y, 7 * Math.max(0, s.life), 0, 7); c.fill(); } c.globalAlpha = 1; d.sparks = d.sparks.filter((s) => s.life > 0);
+}
 function draw(d, dt) {
   const cv = $('#dreamCanvas'), k = Math.min(innerWidth / W, innerHeight / H), q = Math.min(devicePixelRatio || 1, 1.5), w = Math.round(W * k * q), h = Math.round(H * k * q); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; cv.style.width = `${W * k}px`; cv.style.height = `${H * k}px`; }
-  const c = cv.getContext('2d'); c.setTransform(w / W, 0, 0, h / H, 0, 0); sky(c, d); SCENE[d.kind](c, d);
-  for (const s of d.sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt * 1.8; c.globalAlpha = Math.max(0, s.life); c.fillStyle = s.color; c.beginPath(); c.arc(s.x, s.y, 7 * Math.max(0, s.life), 0, 7); c.fill(); } c.globalAlpha = 1; d.sparks = d.sparks.filter((s) => s.life > 0);
+  const c = cv.getContext('2d'); paint(c, w, h, d, dt);
   const hurt = d.hurt === undefined ? 0 : Math.max(0, 1 - (d.t - d.hurt) * 3); if (hurt) { c.fillStyle = `rgba(255, 60, 50, ${hurt * .22})`; c.fillRect(0, 0, W, H); }
   if (d.ready > 0) { c.fillStyle = '#0006'; c.fillRect(0, 0, W, H); c.fillStyle = '#fff3cf'; c.textAlign = 'center'; c.font = '400 110px "Lilita One", sans-serif'; c.fillText('Ready?', 800, 480); }
   cv.style.opacity = Math.min(1, (performance.now() - d.shownAt) / 400); // fades in like a dream

@@ -1,9 +1,7 @@
-// The dreams a sleeper can play, without any drawing. The browser runs them; the server only needs the names, the goals and how fast points can come.
+// The dreams a sleeper can play, without any drawing. The browser runs them; the server only needs the names and how fast points can come.
 // A dream has no end of its own: it speeds up until three hearts are lost. `count` is what was caught, cleared or answered; `score` is the points for it.
 export const DREAM_NAME = { STARS: 'Falling stars', SHADOW: 'The shadow', MOON: 'Moon rings', SHEEP: 'Counting sheep', CLOUDS: 'Up in the clouds', TROUSERS: 'No trousers!', PILLOWS: 'Pillow tower', LANTERNS: 'Follow the lanterns', FALL: 'The endless fall', EXAM: 'Surprise exam' };
 export const DREAM_KINDS = Object.keys(DREAM_NAME);
-/** Count needed in one night to remember the dream in the morning. It is not a limit: the dream goes on after it. */
-export const DREAM_GOAL = { STARS: 14, SHADOW: 11, MOON: 8, SHEEP: 9, CLOUDS: 10, TROUSERS: 14, PILLOWS: 7, LANTERNS: 14, FALL: 10, EXAM: 10 };
 /** The most that can be counted in a second, with room to spare. The server turns down anything faster. */
 export const DREAM_RATE = { STARS: 2.4, SHADOW: 1.6, MOON: 1.6, SHEEP: 2.6, CLOUDS: 1.6, TROUSERS: 3.2, PILLOWS: 2.6, LANTERNS: 9, FALL: 1.8, EXAM: 4 };
 export const LIVES = 3, MAX_COMBO = 5, HEAL_EVERY = 25, POINTS = 10, MAX_GAIN = POINTS * MAX_COMBO * 2; // MAX_GAIN: the most points one count can give
@@ -143,9 +141,9 @@ export function stepDream(d, dt, keys = {}) {
 
 // ---- keeping score -------------------------------------------------------------------------
 const whole = (v) => Number.isSafeInteger(v) && v >= 0;
-/** Can this run have come from `before` to `now` ({ score, count }), with `ms` of dreaming since the night's count of `base`? */
-export function believable(kind, before, now, base, ms) {
-  return whole(now?.score) && whole(now?.count) && now.count >= before.count && now.score - before.score >= (now.count - before.count) * POINTS && now.score - before.score <= (now.count - before.count) * MAX_GAIN && now.count - base <= DREAM_RATE[kind] * ms / 1000 + 3;
+/** Can this run have come from `before` to `now` ({ score, count }), after `ms` of dreaming in all? */
+export function believable(kind, before, now, ms) {
+  return whole(now?.score) && whole(now?.count) && now.count >= before.count && now.score - before.score >= (now.count - before.count) * POINTS && now.score - before.score <= (now.count - before.count) * MAX_GAIN && now.count <= DREAM_RATE[kind] * ms / 1000 + 3;
 }
 /** The leaderboard over all dreams: the sum of a player's best runs, and how many records they hold. `list`: [{ id, name, best: { kind: score } }] */
 export function rankDreamers(list) {

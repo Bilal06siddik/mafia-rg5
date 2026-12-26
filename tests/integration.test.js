@@ -270,39 +270,42 @@ test('V. Sleepers hear which side a sound comes from; the vote opens early when 
   m.cs[1].s.emit('readyToVote', true); m.cs[5].s.close(); await c.until((x) => x.st.phase === 'VOTING'); assert.ok(Date.now() - t < 4000, 'someone who lost connection does not hold it up');
   m.close();
 });
-test('W. Every sleeper is offered the same dreams; a good one becomes one vague clue in the morning, once a night', async () => {
+test('W. Every sleeper is offered the same dreams, impossible scores are turned down, and a dream never leaves a clue', async () => {
   const m = await match(six, { infiltration: true, nightSeconds: 3 }, { QA_NO_SPEEDCHECK: '1' }), [maf, doc, , good, bad, cheat] = m.cs, n = 6; const said = {}, stars = (score, count, over = false) => ({ kind: 'STARS', score, count, over });
   await m.night({}, async (r) => {
     if (r !== 'MAFIA') return;
     maf.s.emit('dreamStart', { kind: 'STARS' }); assert.equal((await maf.ask('dreamScore', stars(200, 20))).counted, false, 'nobody dreams while awake');
     for (const c of [good, bad]) c.s.emit('dreamStart', { kind: 'STARS' });
     const p = toWorld(maf.home.house, n, 0, HOUSE.D / 2 + 4); maf.s.emit('playerMove', { position: { x: p.x, y: 0, z: p.z }, yaw: 0, facing: 0, moving: true, crouched: true }); await wait(350);
-    said.cheat = await cheat.ask('dreamScore', stars(200, 20)); said.fake = await good.ask('dreamScore', stars(9e9, 20)); said.fast = await good.ask('dreamScore', stars(90000, 9000)); said.good = await good.ask('dreamScore', stars(300, 20)); said.bad = await bad.ask('dreamScore', stars(30, 3, true));
+    said.cheat = await cheat.ask('dreamScore', stars(200, 20)); said.fake = await good.ask('dreamScore', stars(9e9, 20)); said.fast = await good.ask('dreamScore', stars(90000, 9000)); said.good = await good.ask('dreamScore', stars(300, 20)); said.over = await bad.ask('dreamScore', stars(30, 3, true)); said.ended = await bad.ask('dreamScore', stars(60, 6));
     bad.s.emit('dreamStart', { kind: 'STARS' }); await wait(250); said.again = await bad.ask('dreamScore', stars(300, 20));
   });
-  const no = { counted: false }; assert.deepEqual(said, { cheat: no, fake: no, fast: no, good: { counted: true, done: true, won: true }, bad: { counted: true, done: true, won: false }, again: { counted: true, done: true, won: false } });
+  const no = { counted: false }, yes = { counted: true }; assert.deepEqual(said, { cheat: no, fake: no, fast: no, good: yes, over: yes, ended: no, again: yes });
   for (const c of m.cs) { const offers = c.got('dream'); assert.equal(offers.length, 1, `${c.name}: every role gets the same offer`); assert.deepEqual([...offers[0].kinds].sort(), [...DREAM_KINDS].sort()); }
-  await good.until((x) => [...x.journal.values()].some((e) => e.kind === 'DREAM')); await wait(100);
-  const dreams = m.cs.map((c) => [...c.journal.values()].filter((e) => e.kind === 'DREAM')); assert.deepEqual(dreams.map((d) => d.length), [0, 0, 0, 1, 0, 0]);
-  const clue = dreams[3][0].clue; assert.match(clue, /^In your dream, someone crept, crouching low, /); assert.doesNotMatch(clue, /P\d|\d/); assert.ok(doc);
+  assert.ok(m.cs.every((c) => ![...c.journal.values()].some((e) => e.kind === 'DREAM'))); assert.ok(doc);
   m.close();
 });
 test('A dream goes on another night, and its score reaches the leaderboard only after the match', async () => {
   const m = await match(six, { nightSeconds: 3 }), [, , , a, b] = m.cs; let night = 0;
   const dream = async (r) => {
     if (r !== 'MAFIA') return; night++; a.s.emit('dreamStart', { kind: 'MOON', resume: true }); b.s.emit('dreamStart', { kind: 'MOON', resume: night === 1 }); await wait(250);
-    if (night === 1) { assert.ok((await a.ask('dreamScore', { kind: 'MOON', score: 100, count: 10, pause: true })).won); assert.ok((await b.ask('dreamScore', { kind: 'MOON', score: 70, count: 7 })).counted); return; }
-    assert.deepEqual(await a.ask('dreamScore', { kind: 'MOON', score: 240, count: 17 }), { counted: true, done: false, won: false }, 'only the rings of this night count for the clue');
-    assert.deepEqual(await a.ask('dreamScore', { kind: 'MOON', score: 260, count: 18 }), { counted: true, done: true, won: true });
+    if (night === 1) { assert.ok((await a.ask('dreamScore', { kind: 'MOON', score: 100, count: 10, pause: true })).counted); assert.ok((await b.ask('dreamScore', { kind: 'MOON', score: 70, count: 7 })).counted); return; }
+    assert.ok((await a.ask('dreamScore', { kind: 'MOON', score: 260, count: 18 })).counted, 'the run of last night goes on');
     assert.ok((await b.ask('dreamScore', { kind: 'MOON', score: 20, count: 2, over: true })).counted, 'a new run starts from nothing');
   };
   await m.night({ MAFIA: 5 }, dream); await m.vote({}); await m.night({ MAFIA: 5 }, dream);
-  for (const c of m.cs) { assert.ok(c.got('dreamBoard').every((x) => !x.length), 'nobody learns during the match who was asleep'); assert.ok(c.got('dream').every((x) => !Object.keys(x.records).length)); }
+  for (const c of m.cs.slice(0, 5)) { assert.ok(c.got('dreamBoard').every((x) => !x.length), 'nobody alive learns during the match who was asleep'); assert.ok(c.got('dream').every((x) => !Object.keys(x.records).length)); }
   await m.vote({ 0: 1, 1: 0, 2: 0, 3: 0, 4: 0 }); await a.until((x) => x.results);
   assert.ok((await a.ask('dreamScore', { kind: 'MOON', score: 280, count: 19, pause: true })).counted, 'the last points of a run that the end cut off'); await wait(80); assert.equal(m.cs[2].got('matchDreams').at(-1).find((x) => x.name === 'P3').best.MOON, 280);
   const board = m.cs[1].got('dreamBoard').at(-1); assert.deepEqual(board.map((x) => [x.name, x.best]).sort(), [['P3', { MOON: 280 }], ['P4', { MOON: 70 }]]); assert.deepEqual(a.results.dreams.map((x) => x.name).sort(), ['P3', 'P4']); assert.doesNotMatch(JSON.stringify(board), /token/);
   const late = new Client(m.srv.port, 'Late'); await late.ready; assert.ok((await late.ask('joinRoom', { name: 'Late', code: m.code, resumeToken: late.token })).ok); await wait(100); assert.equal(late.got('dreamBoard').at(-1).length, 2, 'a newcomer sees the records of the room'); late.s.close();
   m.close();
+});
+test('The dead see the dream scores of the match, and the living do not', async () => {
+  const m = await match(six, { nightSeconds: 3 }), [, , , ghost, sleeper, voted] = m.cs, best = (c, name) => c.got('dreamBoard').at(-1)?.find((x) => x.name === name)?.best.MOON, dream = async (c, count) => { c.s.emit('dreamStart', { kind: 'MOON' }); await wait(200); assert.ok((await c.ask('dreamScore', { kind: 'MOON', score: count * 10, count })).counted); };
+  await m.night({ DOCTOR: 1, MAFIA: 3 }, async (r) => { if (r === 'MAFIA') { await dream(ghost, 5); await dream(sleeper, 9); } if (r === 'DETECTIVE') { assert.equal(best(ghost, 'P3'), 50, 'the victim sees their own score at once'); assert.equal(best(ghost, 'P4'), undefined, 'but not who dreamt tonight'); } });
+  await wait(100); assert.equal(best(ghost, 'P4'), 90); for (const c of m.cs) if (c !== ghost) assert.ok(c.got('dreamBoard').every((x) => !x.length), c.name);
+  await m.vote({ 0: 5, 1: 5, 2: 5, 4: 5, 5: 0 }); await wait(100); assert.equal(best(voted, 'P4'), 90, 'also after being voted out'); for (const i of [0, 1, 2, 4]) assert.ok(m.cs[i].got('dreamBoard').every((x) => !x.length)); m.close();
 });
 test('Ghosts talk, fly and bet among themselves; the living learn nothing, and one whisper reaches the Medium at dawn', async () => {
   const m = await match(['MAFIA', 'MEDIUM', 'CIVILIAN', 'CIVILIAN', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN'], { medium: true }), [maf, medium, ghost, second, alive] = m.cs, spy = new Client(m.srv.port, 'Spy'); await spy.ready; assert.ok((await spy.ask('joinRoom', { name: 'Spy', code: m.code, resumeToken: spy.token })).spectator);

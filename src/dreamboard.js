@@ -14,6 +14,7 @@ export function keepBest(kind, score) { if (score <= myBest(kind)) return false;
 let list = [], tab = 'ALL', me = () => null, closed = () => {};
 /** The server sends it after every match, and to whoever joins: [{ id, name, best: { kind: score } }] */
 export function setBoard(d) { list = Array.isArray(d) ? d : []; if (boardOpen()) draw(); }
+export const boardEmpty = () => !list.length;
 export const boardOpen = () => !$('#dreamBoard').classList.contains('hidden');
 export function openBoard() { draw(); $('#dreamBoard').classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock(); }
 export function closeBoard() { $('#dreamBoard').classList.add('hidden'); closed(); }
@@ -33,7 +34,7 @@ function draw() {
   const tabs = $('#dreamBoardTabs'), body = $('#dreamBoardBody'); tabs.innerHTML = ''; body.innerHTML = '';
   for (const k of ['ALL', ...DREAM_KINDS]) { const b = el('button', k === tab ? 'on' : '', k === 'ALL' ? 'All dreams' : DREAM_NAME[k]); b.type = 'button'; b.dataset.tab = k; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(k === tab)); tabs.append(b); }
   const rows = tab === 'ALL' ? overall(list) : list.filter((p) => p.best[tab]).map((p) => ({ id: p.id, name: p.name, score: p.best[tab] })).sort((a, b) => b.score - a.score);
-  body.append(rows.length ? rankTable(rows, me()) : el('p', 'j-empty', tab === 'ALL' ? 'No dreams yet. Play one in bed at night. The scores appear here when the match is over.' : 'Nobody has a score in this dream yet.'));
+  body.append(rows.length ? rankTable(rows, me()) : el('p', 'j-empty', tab === 'ALL' ? 'No dreams yet. Play one in bed at night. The scores appear here when you die or the match is over.' : 'Nobody has a score in this dream yet.'));
   const mine = tab === 'ALL' ? DREAM_KINDS.reduce((n, k) => n + myBest(k), 0) : myBest(tab); if (mine) body.append(el('p', 'dream-mine', `Your best on this computer: ${points(mine)}`));
 }
 /** The dreams of the match that just ended, for the results window. */
