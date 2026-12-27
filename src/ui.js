@@ -63,6 +63,8 @@ export function addEvidence(rec) {
   if (journalOpen()) draw();
 }
 export function expireEvidence() { for (const r of records) if (r.source !== 'result') r.available = false; if (journalOpen()) draw(); }
+/** What the Detective already learned about a player: { round, result }, or undefined. */
+export const checkOf = (id) => records.find((r) => r.kind === 'INVESTIGATION' && r.targetId === id);
 export function clearJournal() { records = []; history = []; unread = 0; badge(); draw(); }
 export function setHistory(h) { history = h || []; if (journalOpen()) draw(); }
 export function setView(v) { Object.assign(view, v); if (closetOpen() && view.room?.game?.phase !== 'LOBBY') closeCloset(); if (journalOpen() && ['players', 'role'].includes(tab)) draw(); syncChatState(); }

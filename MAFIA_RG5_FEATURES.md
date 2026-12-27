@@ -32,7 +32,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 |---|---|---|
 | Mafia | Mafia | Leaves home at night, enters a house, presses E at the bed to kill, then must return to their own bed. Knows teammates |
 | Doctor | Village | Protects one living player per night, self included |
-| Detective | Village | Checks one player and privately learns Mafia / not Mafia. May then go outside and, if the host turned them on, follow the night's glowing trails |
+| Detective | Village | Checks one player and privately learns Mafia / not Mafia. The list shows who was checked before, on which night, and the result. May then go outside and, if the host turned them on, follow the night's glowing trails |
 | Civilian | Village | No ability |
 | Bodyguard | Village | Protects one other player. Expanded preset, 8+ players |
 | Jester | Solo | Wins alone by being voted out; loses if killed at night. Host option, off by default, replaces one Civilian at any player count |

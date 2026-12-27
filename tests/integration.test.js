@@ -253,6 +253,7 @@ test('U. Hidden night turns, Doctor porch visit, Detective-last 3D trails, and a
   assert.equal(isAlive(m, 3), true, 'Doctor porch protection saved the victim');
   assert.deepEqual(det.got('privateInvestigation').map((r) => [r.targetId, r.result]), [[maf.id, 'MAFIA']], 'one check a night, Mafia or not');
   for (const c of m.cs) if (c !== det) assert.equal(c.got('privateInvestigation').length, 0, 'investigation leaked');
+  const notes = (c) => c.got('privateEvidence').filter((e) => e.kind === 'INVESTIGATION').map((e) => [e.targetId, e.result, e.round]); assert.deepEqual(notes(det), [[maf.id, 'MAFIA', 1]], 'the journal keeps the check for the list'); for (const c of m.cs) if (c !== det) assert.deepEqual(notes(c), []);
   assert.ok(det.got('detectiveTrails').length === 1 && det.got('detectiveTrails')[0].footprints.length > 0, 'Detective received 3D night trails');
   for (const c of m.cs) if (c !== det) assert.equal(c.got('detectiveTrails').length, 0, `${c.name} must not receive detectiveTrails`);
   for (const c of m.cs) for (const e of c.journal.values()) if (e.source === 'heard') assert.doesNotMatch(e.clue, /mafia|doctor|detective|bodyguard/i, 'heard clues must not reveal roles');

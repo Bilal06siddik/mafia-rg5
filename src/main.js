@@ -754,7 +754,7 @@ function renderGameState(state){
    {
     gameActionHint.textContent=myRole==='MAFIA'?(!walk?'Choose your victim.':'The names over the houses show who lives there. Press a number and follow the marker, then press E at the bed.'):myRole==='DOCTOR'?(!walk?'Choose who to protect.':'The names over the houses show who lives there. Press a number and follow the marker, then press E at the front porch. Or stay in bed to protect yourself.'):myRole==='BODYGUARD'?(!walk?'Choose who to guard.':'The names over the houses show who lives there. Press a number and follow the marker, then press E at the front porch.'):walk?'Choose one player to learn if they are Mafia. Then you may '+(trailsOn()?'follow the glowing trails':'look around')+' outside. Return to your bed (E) when done.':'Choose who to investigate.';
     const hunting=isHunting();
-    alive.forEach((p)=>{if(!hunting){addChoice(p.id,p.name);return;}const b=addGameTarget(p.name,()=>{selectPrey(p.id);requestMouseLock();},p.id);b.dataset.prey=p.id;addHuntLabel(p.id,p.name,b);b.classList.toggle('sel',prey===p.id);});
+    alive.forEach((p)=>{if(!hunting){const b=addChoice(p.id,p.name),known=myRole==='DETECTIVE'&&ui.checkOf(p.id);if(known){const bad=known.result==='MAFIA',s=document.createElement('small');s.className=`checked ${bad?'bad':'good'}`;s.textContent=`Night ${known.round}: ${bad?'Mafia':'not Mafia'}`;b.querySelector('span').append(s);}return;}const b=addGameTarget(p.name,()=>{selectPrey(p.id);requestMouseLock();},p.id);b.dataset.prey=p.id;addHuntLabel(p.id,p.name,b);b.classList.toggle('sel',prey===p.id);});
     if(myRole==='DOCTOR')addChoice(selfId,walk?'Myself (stay in bed)':'Myself');
    }
   }
