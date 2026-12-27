@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../server/game.js';
 import { silentReason } from '../shared/voice.js';
+import { voiceFromAbove } from '../shared/ghosts.js';
 import { micHelp, whereAmI, whyNot } from '../src/mic-help.js';
 
 test('voice chat: sleepers are silent, at night all the living are, and only ghosts hear ghosts', () => {
@@ -55,4 +56,11 @@ test('microphone help: says where the question is, and how to undo a no, for the
   assert.equal(whyNot(no(), 'denied', true, places.chrome), 'blocked'); assert.equal(whyNot(no('Permission dismissed'), 'prompt', false, places.chrome), 'unanswered');
   assert.equal(whyNot(no('Permission denied by system'), 'granted', true, places.winApp), 'system'); assert.equal(whyNot(no(), '', false, places.macApp), 'system'); assert.equal(whyNot(no(), 'prompt', true, places.firefox), 'blocked', 'nobody can answer that quickly');
   assert.equal(whyNot({ name: 'NotFoundError' }, 'prompt', true, places.chrome), 'missing'); assert.equal(whyNot({ name: 'NotReadableError' }, 'granted', true, places.chrome), 'busy');
+});
+
+test('a ghost hears the living normally close by, and quieter and more muffled the farther it flies', () => {
+  for (const d of [0, 3, 7]) assert.deepEqual(voiceFromAbove(d), { gain: 1, cut: 20000, echo: 0 }, `${d} m`);
+  const [near, middle, far] = [7, 15, 26].map(voiceFromAbove);
+  for (const [a, b] of [[near, middle], [middle, far]]) assert.ok(a.gain > b.gain && a.cut > b.cut && a.echo < b.echo);
+  assert.deepEqual(voiceFromAbove(60), far); assert.ok(far.gain >= .3, 'still audible from the edge of the village');
 });

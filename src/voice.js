@@ -2,7 +2,7 @@
 // short texts needed to set it up (voiceSignal). Who may be heard is decided by the match (shared/voice.js), not by the players.
 import { RTC } from '../shared/ice.js';
 import { silentReason } from '../shared/voice.js';
-import { isGhost } from '../shared/ghosts.js';
+import { isGhost, voiceFromAbove } from '../shared/ghosts.js';
 import { air, duck, volume } from './audio.js';
 import { micHelp, whereAmI, whyNot } from './mic-help.js';
 
@@ -116,29 +116,33 @@ function toggle() {
   muted = !muted; announce(); apply(); hooks.toast(muted ? 'Microphone muted' : 'Microphone on');
 }
 
-// ---- How the living sound to a ghost: quieter, with a long soft echo, as if from another world. Ghosts hear each other clearly. ----
-const FAR = .4, ECHO = .7; // how loud the voice itself and its echo are
-let beyond = null; // { ac, input, wet }: the echo all far voices share
-/** Adds the echo to one player's voice, or takes it away. Without Web Audio the voice is only quieter. */
+// ---- How the living sound to a ghost: normal close by, and muffled with a long soft echo from far away. Ghosts hear each other clearly. ----
+let beyond = null; // { ac, hall }: the echo all far voices share
+/** Sends one player's voice through the filter and the echo, or takes it out again. */
 function echo(peer, on) {
   const stream = on ? peer.audio.srcObject : null; if ((peer.echoOf || null) === stream) return;
-  peer.echo?.disconnect(); peer.echo = null; peer.echoOf = stream; if (!stream) return;
+  for (const n of Object.values(peer.echo || {})) n.disconnect(); peer.echo = null; peer.echoOf = stream; if (!stream) return;
   try {
-    if (!beyond) {
-      const ac = new (window.AudioContext || window.webkitAudioContext)(), input = ac.createBiquadFilter(), hall = ac.createConvolver(), wet = ac.createGain(); wet.gain.value = Math.min(1, volume.voices * volume.master) * ECHO;
-      input.type = 'lowpass'; input.frequency.value = 2600; hall.buffer = air(ac, 2.4); input.connect(hall).connect(wet).connect(ac.destination); beyond = { ac, input, wet };
-    }
-    beyond.ac.resume(); peer.echo = beyond.ac.createMediaStreamSource(stream); peer.echo.connect(beyond.input);
+    if (!beyond) { const ac = new (window.AudioContext || window.webkitAudioContext)(), hall = ac.createConvolver(); hall.buffer = air(ac, 2.4); hall.connect(ac.destination); beyond = { ac, hall }; }
+    const { ac, hall } = beyond, source = ac.createMediaStreamSource(stream), filter = ac.createBiquadFilter(), dry = ac.createGain(), wet = ac.createGain();
+    filter.type = 'lowpass'; filter.Q.value = .5; dry.gain.value = wet.gain.value = 0; source.connect(filter); filter.connect(dry).connect(ac.destination); filter.connect(wet).connect(hall);
+    ac.resume(); peer.echo = { source, filter, dry, wet };
   } catch { /* only quieter, then */ }
+}
+/** Follows the ghost as it flies. The voice comes from the filter; where that does not run, the plain voice is only made quieter. */
+function place(peer) {
+  const loud = Math.min(1, volume.voices * volume.master); if (!peer.echoOf) { peer.audio.volume = loud; return; }
+  const v = voiceFromAbove(hooks.distance(peer.id)), e = peer.echo, runs = Boolean(e) && beyond.ac.state === 'running'; peer.audio.volume = runs ? 0 : loud * v.gain; if (!runs) return;
+  for (const [param, value] of [[e.dry.gain, loud * v.gain], [e.wet.gain, loud * v.echo], [e.filter.frequency, v.cut]]) param.setTargetAtTime(value, beyond.ac.currentTime, .1);
 }
 
 // ---- What is heard, and what is shown --------------------------------------------------------------------------------------------
 function apply() {
   swapMic(); if (mic) mic.enabled = inVoice() && !muted && !routing && !silentReason(state, selfId);
-  const loud = Math.min(1, volume.voices * volume.master), dead = isGhost(state, selfId); if (beyond) beyond.wet.gain.value = loud * ECHO;
+  const dead = isGhost(state, selfId);
   for (const [id, p] of peers) {
-    p.audio.muted = !soundOn || ignored.has(id) || Boolean(silentReason(state, id, selfId)); const far = dead && !isGhost(state, id);
-    p.audio.volume = far ? loud * FAR : loud; echo(p, far && !p.audio.muted);
+    p.audio.muted = !soundOn || ignored.has(id) || Boolean(silentReason(state, id, selfId));
+    echo(p, dead && !isGhost(state, id) && !p.audio.muted); place(p);
   }
   draw();
 }
@@ -173,6 +177,7 @@ function draw() {
 function tick() {
   if (!inVoice()) { duck(false); return; } const now = performance.now();
   for (const p of peers.values()) if (p.caller && now > p.retryAt) call(p);
+  for (const p of peers.values()) if (p.echoOf) place(p);
   hear(now); draw();
 }
 
@@ -202,7 +207,7 @@ async function fillMics() {
   pick.closest('label').classList.toggle('hidden', !list.length); pick.replaceChildren(...list.map((d) => new Option(d.label, d.deviceId)));
   const now = mic?.getSettings?.().deviceId || store.get('micId'); if (list.some((d) => d.deviceId === now)) pick.value = now;
 }
-/** hooks: send(event, data), toast(text, ms), online(), closed() after the microphone panel closes */
+/** hooks: send(event, data), toast(text, ms), online(), distance(id) from this player's ears, closed() after the microphone panel closes */
 export function initVoice(h, socket) {
   hooks = h; socket.on('voiceSignal', receive); socket.on('disconnect', pause); setInterval(tick, 100);
   for (const b of document.querySelectorAll('.voice-btn')) b.addEventListener('click', () => { b.blur(); toggle(); });
