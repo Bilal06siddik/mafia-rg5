@@ -67,22 +67,9 @@ function shaded(material) {
   };
   return m;
 }
-// Ten house looks. Each keeps the same walls, door and windows; it changes the materials and adds one model made in
-// Blender (tools/blender/village.py). `gray` recolours the roof tiles instead of only darkening the orange ones.
-const ST = (name, wall, tint, more = {}) => ({ name, wall, tint, roof: true, gable: true, chimney: true, ...more });
-export const HOUSE_STYLES = [
-  ST('cottage', 'plaster', { MI_Plaster: '#fff3dc', MI_WoodTrim: '#b98a62', door: '#7fa06a' }, { roof: false, chimney: false, item: 'door_pots' }),
-  ST('darktimber', 'plaster', { MI_Plaster: '#f3e6cc', MI_WoodTrim: '#6e4c3c', MI_RoundTiles: '#5d6a7c' }, { gray: true, item: 'door_barrels' }),
-  ST('desert', 'plaster', { MI_Plaster: '#f0cd97', MI_WoodTrim: '#b98a5c', MI_Brick: '#e8c793', MI_RockTrim: '#d9b988', door: '#5fb0a8' }, { roof: false, gable: false, chimney: false, item: 'door_jars' }),
-  ST('stonetimber', 'brick', { MI_RoundTiles: '#8b7768', MI_WoodTrim: '#b58c68' }, { gray: true, item: 'door_crates' }),
-  ST('snowy', 'brick', { MI_UnevenBrick: '#c9d8e6', MI_Brick: '#c9d8e6', MI_RoundTiles: '#7f93ab', MI_WoodTrim: '#94755e', MI_Plaster: '#e9f0f5', door: '#a8423a' }, { gray: true, item: 'door_snow' }),
-  ST('lighttimber', 'plaster', { MI_Plaster: '#ffffff', MI_WoodTrim: '#ffdc9f' }, { item: 'door_barrels' }),
-  ST('medieval', 'brick', { MI_UnevenBrick: '#b9ab9a', MI_RoundTiles: '#b06a5a', MI_WoodTrim: '#80573f', MI_Plaster: '#e2cfa8' }, { gray: true, item: 'door_logs' }),
-  ST('elegant', 'plaster', { MI_Plaster: '#ffffff', MI_WoodTrim: '#e9dfd0', MI_RoundTiles: '#6f96c4', door: '#4f78a8' }, { gray: true, grayWood: true, item: 'door_urn' }),
-  ST('rustic', 'brick', { MI_UnevenBrick: '#c3bd9c', MI_RoundTiles: '#a59a72', MI_WoodTrim: '#a08a70' }, { gray: true, item: 'door_logs' }),
-  ST('darkmystery', 'plaster', { MI_Plaster: '#9a90aa', MI_WoodTrim: '#4a4152', MI_RoundTiles: '#5a4a76', MI_Brick: '#8a8398', MI_RockTrim: '#8a8398', door: '#6a4a6a' }, { gray: true, grayWood: true, item: 'door_cauldron' }),
-];
-export const styleOf = (index) => HOUSE_STYLES[(index - 1) % HOUSE_STYLES.length];
+// Every house looks the same: timber frame, white plaster, a tiled roof and a chimney. Names and numbers tell them apart.
+const LOOK = { name: 'lighttimber', wall: 'plaster', tint: { MI_Plaster: '#ffffff', MI_WoodTrim: '#ffdc9f' }, roof: true, gable: true, chimney: true, item: 'door_barrels' };
+export const styleOf = () => LOOK;
 const grays = new Map(), tinted = new Map();
 function grayMap(map) { // the same tiles without their colour, so any colour can be put on them
   if (grays.has(map)) return grays.get(map);

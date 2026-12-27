@@ -1,7 +1,7 @@
 // The game's recorded sounds (public/sounds, made by tools/sounds.mjs) and how each moment uses them.
 import { out } from './audio.js';
 const six = (n) => [0, 1, 2, 3, 4, 5].map((i) => n + i);
-export const FILES = [...six('grass'), ...six('stone'), ...six('wood'), ...six('gravel'), 'door_open0', 'door_open1', 'door_close0', 'door_close1', 'creak', 'shutter', 'knock', 'tap', 'latch', 'punch', 'thud', 'knife', 'bell', 'page', 'cloth0', 'cloth1', 'click', 'pluck', 'tick', 'bird0', 'bird1', 'bird2', 'wind', 'rain', 'roof', 'thunder0', 'thunder1'];
+export const FILES = [...six('grass'), ...six('stone'), ...six('wood'), ...six('gravel'), 'door_open0', 'door_open1', 'door_close0', 'door_close1', 'creak', 'shutter', 'knock', 'tap', 'latch', 'punch', 'thud', 'knife', 'bell', 'page', 'cloth0', 'cloth1', 'click', 'pluck', 'tick', 'bird0', 'bird1', 'bird2', 'wind', 'rain', 'roof', 'thunder0', 'thunder1', 'applause', 'cheer', 'laugh', 'whizz', 'boom'];
 const bytes = new Map(), ready = new Map(); let decodedFor = null;
 const fetched = (name) => { if (!bytes.has(name)) bytes.set(name, fetch(`/sounds/${name}.mp3`).then((r) => { if (!r.ok) throw new Error(`${name}: ${r.status}`); return r.arrayBuffer(); })); return bytes.get(name); };
 /** Downloads everything early. A browser only lets a page make sound after the first click, so decoding waits for loadSounds. */
@@ -70,6 +70,8 @@ export function shutters(ac, { open = true, gain = 1, pan = 0 } = {}) { play(ac,
 export const lamp = (ac) => play(ac, 'latch', { gain: .35, rate: near(1.1, .05) });
 export const cloth = (ac, gain = .35) => play(ac, pick('cloth', 2), { gain, rate: near(.95, .05) });
 export const page = (ac) => play(ac, 'page', { gain: .3, rate: near(1, .05) });
+/** The sound that goes with a hand sign, if it has one. */
+export function gesture(ac, name, { distance = 0, pan = 0 } = {}) { const s = { CLAP: ['applause', .5], CHEER: ['cheer', .55], LAUGH: ['laugh', .5] }[name]; if (s && distance < 24) play(ac, s[0], { gain: s[1] / (1 + distance * .18), rate: near(1, .07), pan, echo: .12 }); }
 export const click = (ac) => play(ac, 'click', { gain: .5 });
 export const tick = (ac) => play(ac, 'tick', { gain: .9 });
 export const chatPing = (ac) => play(ac, 'pluck', { gain: .45 });

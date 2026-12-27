@@ -83,6 +83,14 @@ const DANCES = {
     };
   } },
 };
+DANCES.SHAABI = { period: 2, pose(t) { // an Egyptian wedding dance: shaking shoulders, hands up one after the other, hips on every beat
+  const p = t / 2 * TAU, beat = Math.sin(p * 4), side = Math.sin(p), shake = Math.sin(p * 8), l = .5 + .5 * Math.sin(p), r = 1 - l;
+  return {
+    hips: mul(q(Z, beat * 9), q(Y, side * 14)), spine: q(Z, -beat * 4), chest: mul(q(Y, shake * 9 - side * 10), q(Z, -beat * 4)), head: mul(q(Z, side * 9), q(X, -5)),
+    upperarml: arm(1, 24 - l * 62, 26), lowerarml: mul(q(Z, 18 + l * 34 + shake * 7), elbow(1, 34)), upperarmr: arm(-1, 24 - r * 62, 26), lowerarmr: mul(q(Z, -18 - r * 34 + shake * 7), elbow(-1, 34)),
+    hipsY: -.03 * (.5 + .5 * Math.cos(p * 8)), upperlegl: q(X, -13 * Math.max(0, beat)), lowerlegl: q(X, 23 * Math.max(0, beat)), upperlegr: q(X, -13 * Math.max(0, -beat)), lowerlegr: q(X, 23 * Math.max(0, -beat)),
+  };
+} };
 export const DANCE_NAMES = Object.keys(DANCES);
 
 // Hand signs. They only move the arms, head and chest, so they are laid over standing, walking or sitting.
@@ -92,6 +100,8 @@ const SIGNS = {
   RAISE_HAND: { period: 1.6, pose(t) { const s = Math.sin(t / 1.6 * TAU); return { upperarmr: arm(-1, -42 + s * 2, 10), lowerarmr: mul(q(Z, -14 + s * 3), elbow(-1, 4)), chest: q(Z, 5), head: q(X, -5) }; } },
   SHRUG: { period: 1.9, pose(t) { const k = ease(Math.min(1, Math.sin(Math.PI * t / 1.9) * 1.6)); return { upperarml: arm(1, 62 - k * 14, 24), lowerarml: mul(q(Z, 32 * k), elbow(1, 74)), upperarmr: arm(-1, 62 - k * 14, 24), lowerarmr: mul(q(Z, -32 * k), elbow(-1, 74)), head: mul(q(Z, 12 * k), q(X, -4 * k)) }; } },
   THUMBS_UP: { period: 1.2, pose(t) { const s = Math.sin(t / 1.2 * TAU); return { upperarmr: arm(-1, 52, 52 + s * 4), lowerarmr: mul(q(X, -48), elbow(-1, 30)), head: q(X, 6 + s * 6) }; } },
+  CLAP: { period: .48, pose(t) { const k = .5 + .5 * Math.cos(t / .48 * TAU), a = 78 + k * 34; return { upperarml: arm(1, 56, 42), lowerarml: elbow(1, a), upperarmr: arm(-1, 56, 42), lowerarmr: elbow(-1, a), chest: q(X, 2 + k * 3), head: q(X, k * 5) }; } },
+  LAUGH: { period: .37, pose(t) { const s = Math.sin(t / .37 * TAU); return { chest: q(X, 13 + s * 5), head: q(X, -17 + s * 5), upperarml: arm(1, 58, 34), lowerarml: elbow(1, 92 + s * 4), upperarmr: arm(-1, 58, 34), lowerarmr: elbow(-1, 92 - s * 4) }; } },
   NO: { period: .8, pose(t) { const s = Math.sin(t / .8 * TAU); return { head: q(Y, s * 24), upperarmr: arm(-1, 56, 48, 8 + s * 10), lowerarmr: mul(q(X, -62), elbow(-1, 30 + s * 12)) }; } },
 };
 // Bent knees and a forward lean, added on top of any standing or walking movement.

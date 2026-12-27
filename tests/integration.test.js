@@ -462,3 +462,10 @@ test('Fun: a last letter is read only after death and only when switched on; the
   for (const bad of [null, 5, {}, { dx: 'a' }, { targetId: {} }]) { m.cs[1].s.emit('kickBall', bad); m.cs[1].s.emit('throwTomato', bad); m.cs[1].s.emit('writeLetter', bad); } m.cs[1].s.emit('getRecords'); m.cs[1].s.emit('getRecords', 'x'); await wait(100);
   assert.ok(m.cs[1].got('ball').length >= n); const thrown = await m.cs[1].ask('throwTomato', { targetId: m.cs[2].id }); assert.deepEqual(thrown, { left: null }); await m.cs[4].until((c) => c.got('tomato').length); m.close();
 });
+test('Secret votes: only the numbers are told, in every message, and the vote still counts; reactions, photos and new emotes reach everybody', async () => {
+  const m = await match(six, { secretVotes: true }); m.cs[2].s.emit('react', { i: 1 }); for (const bad of [null, {}, { i: 9 }, { i: '__proto__' }]) m.cs[3].s.emit('react', bad); m.cs[1].s.emit('photo'); await m.night({ MAFIA: 3, DOCTOR: 3 });
+  await m.vote({ 0: 1, 1: 0, 2: 0, 3: 0, 4: 0, 5: null }); await m.cs[1].until((c) => c.results); const v = m.cs[1].got('voteResult')[0]; assert.equal(v.secret, true); assert.deepEqual(v.votes, []); assert.deepEqual(v.totals, [{ name: 'P0', n: 4 }, { name: 'P1', n: 1 }]); assert.equal(v.eliminated.name, 'P0'); assert.equal(v.skipped, 1);
+  for (const c of m.cs) { assert.ok(!JSON.stringify(c.log.filter((x) => x.e !== 'matchResults')).includes('"voter"'), 'a vote leaked'); assert.equal(c.history[0].vote.secret, true); assert.ok(!JSON.stringify(await new Promise((r) => c.s.emit('matchLog', r))).includes('"voter"')); assert.equal(c.got('photo').length, 0, 'no photos during a match'); }
+  assert.deepEqual(m.cs[4].got('reaction').filter((x) => x.i !== 1), []); assert.equal(m.cs[1].results.votes, 5); m.cs[1].s.emit('photo'); m.cs[2].s.emit('playerGesture', { gesture: 'SHAABI' }); m.cs[3].s.emit('playerGesture', { gesture: 'NOPE' }); await wait(120);
+  assert.equal(m.cs[5].got('photo').length, 1); assert.ok(m.cs[5].got('playerGesture').some((x) => x.gesture === 'SHAABI') || !isAlive(m, 2)); assert.ok(!m.cs[5].got('playerGesture').some((x) => x.gesture === 'NOPE')); m.close();
+});

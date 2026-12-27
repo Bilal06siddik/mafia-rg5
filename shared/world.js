@@ -84,7 +84,7 @@ export function standInfo(n, x, z) {
     for (let h = 1; h <= n; h++) {
       const l = toLocal(h, n, x, z);
       if (Math.abs(l.x - PORCH_STEP.x) < PORCH_STEP.w / 2 + .08 && Math.abs(l.z - PORCH_STEP.z) < PORCH_STEP.d / 2 + .08) return { top: PORCH_STEP.top, surface: 'STONE_RIM' };
-      const sx = h % 2 ? 2.55 : -2.5, sz = HOUSE.D / 2 + .58;
+      const sx = 2.55, sz = HOUSE.D / 2 + .58;
       if (Math.hypot(l.x - sx, l.z - sz) < .42 + .12) return { top: .68, surface: 'HOLLOW_WOOD' };
     }
   }

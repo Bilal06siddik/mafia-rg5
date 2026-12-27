@@ -21,3 +21,4 @@ All CC0, no credit required. `tools/sounds.mjs` cuts and levels the recordings i
   rain by loopbasedmusic (https://freesound.org/s/157487/), rain on a roof by PhilllChabbb (https://freesound.org/s/232731/),
   thunder by Fission9 (https://freesound.org/s/534023/) and loganzsound (https://freesound.org/s/840628/), creaking door by JarredGibb (https://freesound.org/s/219499/),
   steps on grass by Fission9 (https://freesound.org/s/521587/), on floorboards by conleec (https://freesound.org/s/148466/) and on concrete by cris (https://freesound.org/s/167685/)
+- Dance songs (`public/songs`) and the applause, cheer, laugh, whizz and boom sounds: made for this game by `tools/songs.py`.

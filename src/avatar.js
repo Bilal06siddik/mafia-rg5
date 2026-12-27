@@ -1,5 +1,6 @@
 // MAFIA RG5 characters: one dressed model per look (wear.js) on the CC0 KayKit rig and clips, driven by an AnimationMixer.
 // Same interface as the old procedural character (root, label, head, setName, update) so game code is unchanged.
+import { DANCES, DANCE_MS } from '../shared/emotes.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -45,11 +46,11 @@ const LOOPS = {
 };
 const INTROS = { sit: 'Sit_Chair_Down', lie: 'Lie_Down', dead: 'Death_A' };
 const OUTROS = { sit: 'Sit_Chair_StandUp', lie: 'Lie_StandUp' };
-const SIGNS = new Set(['WAVE', 'POINT', 'RAISE_HAND', 'SHRUG', 'THUMBS_UP', 'NO']); // arms and head only: they work while standing, walking or sitting
+const SIGNS = new Set(['WAVE', 'POINT', 'RAISE_HAND', 'SHRUG', 'THUMBS_UP', 'NO', 'CLAP', 'LAUGH']); // arms and head only: they work while standing, walking or sitting
 const STRIDES = new Set(['Walking_A', 'Walking_C', 'Running_A']);
 const GESTURE_CLIPS = { CHEER: 'Cheer',
-  FLOSS: 'DANCE_FLOSS', WIGGLE: 'DANCE_WIGGLE', ROBOT: 'DANCE_ROBOT', DISCO: 'DANCE_DISCO', HYPE: 'DANCE_HYPE', TWIST: 'DANCE_TWIST' };
-export const DANCE_GESTURES = ['FLOSS', 'WIGGLE', 'ROBOT', 'DISCO', 'HYPE', 'TWIST'];
+  FLOSS: 'DANCE_FLOSS', WIGGLE: 'DANCE_WIGGLE', ROBOT: 'DANCE_ROBOT', DISCO: 'DANCE_DISCO', HYPE: 'DANCE_HYPE', TWIST: 'DANCE_TWIST', SHAABI: 'DANCE_SHAABI' };
+export const DANCE_GESTURES = DANCES;
 
 // ---- Talking ---------------------------------------------------------------------------------------
 // The models have no mouth to move, but every face has its mouth in the same place. An open one is laid over it while that person speaks.
@@ -143,7 +144,7 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
       }
       if (s.gesture && GESTURE_CLIPS[s.gesture] && key === 'stand' && !s.air && (s.speed || 0) < .3 && st.oneShot !== GESTURE_CLIPS[s.gesture]) {
         const clip = GESTURE_CLIPS[s.gesture], dance = DANCE_GESTURES.includes(s.gesture);
-        if (ch.actions[clip]) { ch.play(clip, { loop: dance, fade: dance ? .3 : .15 }); st.oneShot = clip; st.oneShotUntil = now + (dance ? 6000 : ch.actions[clip].getClip().duration * 1000 - 100); }
+        if (ch.actions[clip]) { ch.play(clip, { loop: dance, fade: dance ? .3 : .15 }); st.oneShot = clip; st.oneShotUntil = now + (dance ? DANCE_MS : ch.actions[clip].getClip().duration * 1000 - 100); }
       }
       if (s.reach && key === 'stand' && st.oneShot !== 'Interact' && (s.speed || 0) < 1.5) {
         ch.play('Interact', { loop: false, fade: .1, timeScale: 1.6 }); st.oneShot = 'Interact'; st.oneShotUntil = now + 600;

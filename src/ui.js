@@ -137,6 +137,7 @@ function drawVotes(body) {
     row.append(el('p', 'res', v.out ? `${v.out} was voted out.` : v.tie ? 'The vote was a tie. Nobody was voted out.' : 'Nobody was voted out.'));
     const t = el('table', 'j-votes'); for (const x of v.votes) { const tr = el('tr'); tr.append(el('td', '', x.voter), el('td', 'arrow', '→'), el('td', x.target ? '' : 'dim', x.target || 'skipped')); t.append(tr); }
     for (const n of v.missing) { const tr = el('tr'); tr.append(el('td', '', n), el('td', 'arrow', '→'), el('td', 'dim', v.disconnected.includes(n) ? 'disconnected' : 'did not vote')); t.append(tr); } row.append(t);
+    if (v.secret) row.append(el('p', 'dim', 'The votes were secret.'));
     if (v.totals.length) row.append(el('p', 'dim', `Totals: ${v.totals.map((x) => `${x.name} ${x.n}`).join(', ')}${v.skipped ? `, skipped ${v.skipped}` : ''}`)); body.append(row);
   }
 }
@@ -227,6 +228,7 @@ export function drawLobby(room, selfId) {
     [s.callRoles ? 'Narrator calls roles' : 'Secret night turns', s.callRoles ? '' : 'accent'],
     s.voice ? ['🎤 Voice chat on', 'accent'] : null,
     s.lastWords !== false ? ['5s Last Words', ''] : null,
+    s.secretVotes ? ['🤫 Secret votes', 'accent'] : null,
     s.letters ? ['✉️ Last letters on', 'accent'] : null,
     [s.evidence ? 'Clues on' : 'Clues off', ''],
     s.infiltration && s.footprints ? ['Detective trails on', 'accent'] : null,
@@ -253,7 +255,8 @@ export function drawVoteOutcome(v, players = [], selfId = null) {
   const box = $('#voteOutcome'); if (v === verdict) return; verdict = v; box.innerHTML = ''; box.classList.toggle('hidden', !v); if (!v) return;
   box.append(el('strong', '', v.out ? `${v.out} was voted out` : v.tie ? 'A tie. Nobody leaves.' : 'Nobody was voted out'));
   const who = (cls, name) => { const p = players.find((x) => x.name === name), w = el('div', cls + (p && p.id === selfId ? ' me' : '')); w.append(portrait(p || { name }), el('b', '', name + (p && p.id === selfId ? ' (you)' : ''))); return w; };
-  const line = (head, voters, cls = '') => { if (!voters.length) return; const row = el('div', `vo-row ${cls}`), by = el('div', 'vo-by'); for (const n of voters) by.append(who('vo-chip', n)); row.append(head, by); box.append(row); };
+  const line = (head, voters, cls = '') => { if (!voters.length && !(v.secret && cls !== 'none')) return; const row = el('div', `vo-row ${cls}`), by = el('div', 'vo-by'); for (const n of voters) by.append(who('vo-chip', n)); row.append(head, by); box.append(row); };
+  if (v.secret) box.append(el('p', 'vo-secret', '🤫 Votes are secret in this room. You only see how many.'));
   for (const t of v.totals) { const head = who('vo-who', t.name); head.append(el('i', '', `${t.n} ${t.n === 1 ? 'vote' : 'votes'}`)); line(head, v.votes.filter((x) => x.target === t.name).map((x) => x.voter), t.name === v.out ? 'top' : ''); }
   line(el('div', 'vo-who', 'Skipped'), v.votes.filter((x) => !x.target).map((x) => x.voter), 'none'); line(el('div', 'vo-who', 'Did not vote'), v.missing || [], 'none');
 }

@@ -1,4 +1,4 @@
-# MAFIA RG5: full feature list (v0.25.0)
+# MAFIA RG5: full feature list (v0.26.0)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
@@ -80,7 +80,7 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 ## 7. World
 - Quiet synthesized ambience: wind, rain, thunder, crickets at night, birds by day
 - One house per player, arranged in a circle; the village rebuilds itself for the player count
-- Ten different house looks (thatched cottage, dark timber, desert, stone and timber, snowy, light timber, medieval, elegant, old rustic, dark mysterious) with the same real interiors: bed, nightstand, lamp, cabinet, desk, chair, books, rug, shelf
+- Every house looks the same (timber frame, white walls, red tiled roof), with a real interior: bed, nightstand, lamp, cabinet, desk, chair, books, rug, shelf
 - Benches, flowers, a cart, signposts, fences and a decorated meeting table, all low and away from the paths
 - Round meeting table with one chair and one lit candle per player (snuffed with a puff of smoke and chair tilted back when that player is eliminated), noticeboard, well, street lamps, barrels, crates, forest
 - Day/night cycle with sun, moon, stars and glowing lamps
@@ -94,12 +94,16 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 - Colours for skin (8), hair (12) and three parts of the clothes (20 each)
 - Everyone sees your look. It is remembered, kept after a reconnect, locked during a match, and has no link to roles
 - Animations: idle, walk, run, jump, crouch, sit, lie down, sleep, get up, die, interact
-- **Emote wheel (hold B):** Wave, Cheer, Point, Hand up, Shrug, No, and six dances with original music: Floss, Wiggle, Robot, Disco, Hype, Twist
+- **Emote wheel (hold B):** Wave, Cheer, Point, Hand up, Shrug, No, Clap, Laugh, and seven dances with original songs: Floss, Wiggle, Robot, Disco, Hype, Twist, Shaabi. A dance goes on until you move, or for 16 seconds
+- **Reactions (5 to 8):** 😂 😡 😱 🤔 float over your head. Not at night
 - Hand signs also work while walking and in your chair
 - Dance music gets quieter with distance; moving stops the dance
 
 ### Just for fun (none of it changes the rules)
 - **Football** in the lobby and after a match: two goals and a score. Walk into the ball to dribble, E shoots where you look
+- **Bots play football** too: one on each side while somebody plays
+- **Fireworks** when a match ends
+- **Group photo** (P) in the lobby and after a match: 3, 2, 1, and everybody gets a picture they can save
 - **Tomatoes** (X): three for each player at each meeting, unlimited in the lobby. Everybody sees who threw it. Host option, on by default
 - **Last letters**: written by day in the journal, read out to everybody when the writer dies. Host option, off by default
 - **Group records**: matches, wins, best player and Mafia wins by name, kept on the host's PC in `data/records.json`
@@ -151,6 +155,8 @@ Equal points: the winning side goes first, then whoever survived, then they shar
 - Jester on / off
 - 5-second Last Words spotlight on / off (warm spotlight on the voted-out player's chair without restricting other players)
 - Narrator calls each role: on / off
+- Secret votes on / off: the vote shows how many, never who
+- Last letters, tomatoes and last words on / off
 - Rule presets: Classic, Speed, Chaos, Paranoia, plus live role deal breakdown and balance note
 - Dead players see one blurred, nameless figure moving live across the village and inside other houses during the Mafia turn, hidden near its own home so it never shows whose house it left
 - Wearable golden MVP Crown in the lobby for whoever won Best Player last match (toggleable on/off)

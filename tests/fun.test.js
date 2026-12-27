@@ -39,3 +39,16 @@ test('Tomatoes: three at each meeting, none at night, none by or at the dead, an
   for (const phase of ['NIGHT_ACTIONS', 'RETURN_HOME', 'NIGHT_RESOLUTION', 'MORNING']) { room.game.phase = phase; assert.equal(go(), null, phase); }
   room.game.phase = 'LOBBY'; assert.deepEqual(go('c'), { left: null }); room.game.settings.tomatoes = false; assert.equal(go('c'), null);
 });
+test('Football: bots join in only while somebody plays, stay out of the table and the houses, and do score', async () => {
+  const { canWalk } = await import('../shared/world.js'); let goals = 0, clock = Date.now(); const real = Date.now; Date.now = () => clock;
+  try {
+    for (const n of [5, 6, 8, 12]) {
+      const moved = [], fun = createFun({ to: () => ({ emit: (e, d) => { if (e === 'goal') { goals++; assert.match(d.name, /bot|me/); } } }) }, () => n, { clear: (r, a, b) => canWalk(n, () => false, a, b).ok, seen: (r, id, d) => moved.push(d) });
+      const bot = (i) => ({ id: `bot${i}`, name: `bot${i}`, isBot: true, connected: true, position: { x: Math.sin(i * 2) * 9, y: 0, z: Math.cos(i * 2) * 9 } }), me = { id: 'me', name: 'me', connected: true, position: { x: 0, z: 9 } }, players = new Map([['me', me], ...[0, 1, 2, 3].map((i) => [`bot${i}`, bot(i)])]), room = { code: 'X', players, game: { phase: 'LOBBY', settings: {} } };
+      for (let i = 0; i < 50; i++) { clock += 100; fun.tick(room, .1); } assert.equal(moved.length, 0, 'bots play alone');
+      for (let i = 0; i < 1800; i++) { clock += 100; if (i % 60 === 0) { me.position = { ...room.football.ball }; fun.kickBall(room, me, { dx: Math.sin(i), dz: Math.cos(i), power: .3 }); } fun.tick(room, .1); for (const b of players.values()) if (b.isBot) assert.ok(Math.hypot(b.position.x, b.position.z) > 3 && Math.hypot(b.position.x, b.position.z) < 17.1); }
+      assert.ok(moved.length > 500); for (let i = 0; i < 200; i++) { clock += 100; fun.tick(room, .1); } moved.length = 0; for (let i = 0; i < 50; i++) { clock += 100; fun.tick(room, .1); } assert.equal(moved.length, 0, 'bots go on forever'); assert.equal(moved.at(-1)?.moving ?? false, false);
+    }
+  } finally { Date.now = real; }
+  assert.ok(goals > 6, `only ${goals} goals`);
+});

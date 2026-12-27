@@ -258,8 +258,8 @@ body.vote-fall .vo-row { grid-template-columns: 1fr; padding: 8px 10px; } body.v
 .keys-card { position: absolute; z-index: 6; left: 50%; top: 50%; transform: translate(-50%, -46%); display: none; grid-template-columns: 1fr 1fr; gap: 16px 36px; width: min(740px, 94vw); max-height: 84vh; padding: 22px 26px; border-radius: 18px; background: var(--panel); }
 .keys-card h3 { margin-bottom: 6px; color: var(--pick); } .keys-card div { display: flex; align-items: center; gap: 12px; padding: 4px 0; } .keys-card kbd { flex: none; min-width: 74px; }
 
-.emote-wheel { position: absolute; z-index: 7; left: 50%; top: 50%; width: 380px; height: 380px; margin: -190px; border-radius: 50%; background: #1d2233eb; }
-.ew-item { position: absolute; width: 84px; height: 62px; margin: -31px -42px; display: grid; place-items: center; border-radius: 12px; font-size: 14px; font-weight: 800; text-align: center; } .ew-item span { display: block; font-size: 24px; line-height: 1.1; } .ew-item.sel { background: var(--pick); color: #1d2233; }
+.emote-wheel { position: absolute; z-index: 7; left: 50%; top: 50%; width: 500px; height: 500px; margin: -250px; border-radius: 50%; background: #1d2233eb; }
+.ew-item { position: absolute; width: 76px; height: 62px; margin: -31px -38px; display: grid; place-items: center; border-radius: 12px; font-size: 14px; font-weight: 800; text-align: center; } .ew-item span { display: block; font-size: 24px; line-height: 1.1; } .ew-item.sel { background: var(--pick); color: #1d2233; }
 .ew-center { position: absolute; inset: 0; display: grid; place-items: center; font: 400 20px var(--title); }
 
 /* ---- Journal ---- */
@@ -373,3 +373,7 @@ body:has(#roster:not(.hidden)) #talking { display: none; }
 .letter-box { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px 12px; border: 0; border-radius: 10px; background: var(--raised); color: var(--text); font: inherit; resize: vertical; } .letter-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 4px; }
 .records-card { width: min(760px, 95vw); } .records td { text-align: center; } .records td:nth-child(2) { text-align: left; font-weight: 800; } #recordsPanel { z-index: 15; } #recordsBody { overflow-x: auto; margin-top: 12px; }
 body:is([data-phase=RETURN_HOME], [data-phase=NIGHT_ACTIONS], [data-phase=NIGHT_RESOLUTION], [data-phase=MORNING], [data-phase=ROLE_CONFIRMATION], [data-phase=ROUND_COMPLETE], .no-tomatoes) .throw-key { display: none; }
+.photo-count { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); font: 400 150px var(--title); color: #fff; text-shadow: 0 6px 30px #000a; } .photo-flash { position: absolute; inset: 0; z-index: 9; background: #fff; opacity: 0; pointer-events: none; } .photo-flash.go { animation: photo-flash .7s ease-out; } @keyframes photo-flash { from { opacity: .95; } to { opacity: 0; } }
+.photo-card { position: absolute; z-index: 7; left: 20px; bottom: 70px; width: min(400px, 60vw); padding: 0 0 12px; border-radius: 10px; background: var(--panel); box-shadow: 0 14px 44px #000a; overflow: hidden; transform: rotate(-1.5deg); } .photo-card img { display: block; width: 100%; } .photo-card div { display: flex; gap: 8px; padding: 12px 12px 0; } .photo-card button { flex: 1; }
+.vo-secret { margin: 2px 0 8px; color: var(--muted); }
+@media (max-height: 560px) { .emote-wheel { transform: scale(.8); } }

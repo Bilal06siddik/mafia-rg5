@@ -6,6 +6,7 @@ import { BET_PHASES, GHOST_TOP } from '../shared/ghosts.js';
 import { scoreBets, buildRoles, assignRoles, adjacentHouses, resolveNight as resolveNightActions, winnerOf, tallyVotes, nightChoiceError, teamOf, visibleTo, shuffle, turnFloor, soundSide } from './rules.js';
 import { scoreMatch, bestPlayers } from './points.js';
 import { silliest } from './awards.js';
+import { DANCES, DANCE_MS, REACTIONS, SIGNS, SIGN_MS } from '../shared/emotes.js';
 import { createFun, TOMATOES } from './fun.js';
 import { readBook, listBook, addMatch } from './records.js';
 import { newBrain, sawPlayerAtHouse, sawOpenDoor, sawVotes, sawNightDeath, chooseVote, chooseNight } from './botbrain.js';
@@ -26,7 +27,7 @@ const SPAWNS = [
   { x: -4.2, z: 11.5 }, { x: 0, z: 6.5 }, { x: 0, z: 13.5 }
 ] ;
 
-const DEFAULT_SETTINGS = { gatherSeconds:40, roleReveal: true, doctorRepeat: false, infiltration: true, evidence: true, footprints: false, weather: true, nightSeconds: 45, returnSeconds: 50, discussionSeconds: 90, votingSeconds: 30, rolePreset: 'expanded', mafiaCount: 0, jester: false, voice: false, callRoles: true, lastWords: true, letters: false, tomatoes: true };
+const DEFAULT_SETTINGS = { gatherSeconds:40, roleReveal: true, doctorRepeat: false, infiltration: true, evidence: true, footprints: false, weather: true, nightSeconds: 45, returnSeconds: 50, discussionSeconds: 90, votingSeconds: 30, rolePreset: 'expanded', mafiaCount: 0, jester: false, voice: false, callRoles: true, lastWords: true, letters: false, tomatoes: true, secretVotes: false };
 const WEATHER_TYPES = ['CLEAR','RAIN','FOG','WIND','STORM','BLACKOUT','SNOW'];
 const HOUSE_RING = HOUSE.ring, HOUSE_DEPTH = HOUSE.D;
 const TEST = env.NODE_ENV === 'test';          // automated tests only: short timers and fixed roles
@@ -37,7 +38,7 @@ const QUIET_FIRST_NIGHT = !TEST || Boolean(env.TEST_QUIET);
 const NIGHT_ROLES = ['MAFIA','DOCTOR','DETECTIVE','BODYGUARD'];
 // One house per player: the ring is split evenly by the number of houses in this room.
 function houseCountOf(room){ return room?.game && room.game.phase!=='LOBBY' && room.game.houseCount ? room.game.houseCount : Math.max(1, room?.players?.size||1); }
-const fun = createFun(io, houseCountOf), book = readBook(env.RECORDS?.load());
+const fun = createFun(io, houseCountOf, { clear: (room, a, b) => canWalk(houseCountOf(room), () => false, a, b).ok, seen: relayMove }), book = readBook(env.RECORDS?.load());
 function houseOrigin(hc,index) { return originOf(index,hc); }
 // Same transform as the client: world = origin + R_y(angle) * (lx, lz), angle = a + PI.
 function houseLocal(hc,index,lx,lz) { return toWorld(index,hc,lx,lz); }
@@ -367,16 +368,16 @@ function botWalk(room,bot,dt){
   moveSideEffects(room,bot,{moving:true,sprinting:false,crouched:false},now);
   if(!bot.route.length)relayMove(room,bot.id,{id:bot.id,position:bot.position,yaw:bot.yaw,facing:bot.facing,moving:false});
 }
-const BOT_EMOTES=['WAVE','CHEER','FLOSS','WIGGLE','ROBOT','DISCO','HYPE','TWIST'];
+const BOT_EMOTES=['WAVE','CHEER',...DANCES],BOT_DANCE_MS=8000;
 function botEmote(room,bot){
-  const g=room.game,now=Date.now(); if(bot.sitting||bot.gesture||now<(bot.nextEmote||0))return;
+  const g=room.game,now=Date.now(); if(bot.sitting||bot.gesture||bot.playing||now<(bot.nextEmote||0))return;
   if(!bot.nextEmote){bot.nextEmote=now+4000+Math.random()*20000;return;}
   const won=g.phase==='RESULTS'&&g.alive.has(bot.id)&&(g.winner===g.roles.get(bot.id)||teamOf(g.roles.get(bot.id))===g.winner);
   if(g.phase!=='LOBBY'&&!won)return;
   const pool=won?BOT_EMOTES.slice(2):BOT_EMOTES,gesture=pool[Math.floor(Math.random()*pool.length)],dance=BOT_EMOTES.indexOf(gesture)>1;
   bot.gesture=gesture;bot.nextEmote=now+(won?7000:18000)+Math.random()*(won?3000:25000);
   io.to(room.code).emit('playerGesture',{id:bot.id,gesture});
-  setTimeout(()=>{if(bot.gesture===gesture){bot.gesture=null;io.to(room.code).emit('playerGesture',{id:bot.id,gesture:null});}},dance?6200:2200);
+  setTimeout(()=>{if(bot.gesture===gesture){bot.gesture=null;io.to(room.code).emit('playerGesture',{id:bot.id,gesture:null});}},dance?BOT_DANCE_MS:SIGN_MS);
 }
 let lastBotTick=Date.now();
 function tick(){const now=Date.now(),dt=Math.min(.25,(now-lastBotTick)/1000);lastBotTick=now;
@@ -593,9 +594,9 @@ function beginVoting(room){const g=room.game;if(g.phase!=='DISCUSSION')return;st
 function resolveVotes(room){
   const g=room.game;if(g.phase!=='VOTING')return;stopGameTimer(g);
   const res=tallyVotes(g.votes,g.alive),nameOf=id=>g.roster.find(r=>r.id===id)?.name||null,out=res.out;
-  const vote={votes:[...g.votes].filter(([v])=>g.alive.has(v)).map(([v,t])=>({voter:nameOf(v),target:t?nameOf(t):null})),missing:res.missing.map(nameOf),disconnected:res.missing.filter(id=>!room.players.get(id)?.connected).map(nameOf),totals:[...res.totals].map(([id,n])=>({name:nameOf(id),n})).sort((a,b)=>b.n-a.n),skipped:res.skipped,tie:res.tie,out:nameOf(out)};
-  const h=g.history.at(-1),letter=letterOf(room,out);if(h){h.vote=vote;if(letter)(h.letters||=[]).push(letter);} Object.assign(g.plays.at(-1),{votes:new Map(g.votes),out}); g.stats.votes+=vote.votes.length-res.skipped; g.stats.skips+=res.skipped;
-  for(const p of room.players.values())if(p.isBot)sawVotes(p.brain,p.id,new Map(g.votes));
+  const vote={votes:[...g.votes].filter(([v])=>g.alive.has(v)).map(([v,t])=>({voter:nameOf(v),target:t?nameOf(t):null})),missing:res.missing.map(nameOf),disconnected:res.missing.filter(id=>!room.players.get(id)?.connected).map(nameOf),totals:[...res.totals].map(([id,n])=>({name:nameOf(id),n})).sort((a,b)=>b.n-a.n),skipped:res.skipped,tie:res.tie,out:nameOf(out)}; const cast=vote.votes.length; if(g.settings.secretVotes)Object.assign(vote,{votes:[],secret:true}); // only how many, never who
+  const h=g.history.at(-1),letter=letterOf(room,out);if(h){h.vote=vote;if(letter)(h.letters||=[]).push(letter);} Object.assign(g.plays.at(-1),{votes:new Map(g.votes),out}); g.stats.votes+=cast-res.skipped; g.stats.skips+=res.skipped;
+  if(!vote.secret)for(const p of room.players.values())if(p.isBot)sawVotes(p.brain,p.id,new Map(g.votes));
   logEvent(room,'VOTE','PUBLIC',vote);
   const outSeat=out?room.players.get(out)?.seatIndex??room.players.get(out)?.homeSeat??null:null;
   if(out){g.alive.delete(out);releaseSeat(room,out);const r=g.roster.find(x=>x.id===out);if(r)r.died=`Voted out in round ${g.round}`;pushEvent(room,{type:'VOTE_ELIMINATION',actorId:null,targetId:out,public:true});}
@@ -852,13 +853,13 @@ io.on('connection', socket => {
     if(ready)g.readyToVote.add(id);else g.readyToVote.delete(id); emitGame(room); checkReadyToVote(room);
   });
   socket.on('playerGesture',(payload={})=>{
-    const code=socketRoom.get(socket.data.pid),room=rooms.get(code),pl=room?.players.get(socket.data.pid); const allowed=['WAVE','POINT','RAISE_HAND','SHRUG','THUMBS_UP','NO','CHEER','FLOSS','WIGGLE','ROBOT','DISCO','HYPE','TWIST'];const DANCES=['FLOSS','WIGGLE','ROBOT','DISCO','HYPE','TWIST'];
+    const code=socketRoom.get(socket.data.pid),room=rooms.get(code),pl=room?.players.get(socket.data.pid); const allowed=[...SIGNS,...DANCES];
     if(!room||!pl||['NIGHT_ACTIONS','NIGHT_RESOLUTION'].includes(room.game?.phase)||!allowed.includes(payload.gesture)||(room.game?.phase&&room.game.phase!=='LOBBY'&&!room.game.alive.has(socket.data.pid))||pl.sleeping||Date.now()-(pl.lastGestureAt||0)<900)return; pl.lastGestureAt=Date.now(); pl.gesture=payload.gesture; io.to(code).emit('playerGesture',{id:socket.data.pid,gesture:pl.gesture,name:pl.name});
-    clearTimeout(pl.gestureTimer);pl.gestureTimer=setTimeout(()=>{const current=room.players.get(socket.data.pid);if(current?.gesture===payload.gesture){current.gesture=null;io.to(code).emit('playerGesture',{id:socket.data.pid,gesture:null});}},DANCES.includes(payload.gesture)?6200:2200);
+    clearTimeout(pl.gestureTimer);pl.gestureTimer=setTimeout(()=>{const current=room.players.get(socket.data.pid);if(current?.gesture===payload.gesture){current.gesture=null;io.to(code).emit('playerGesture',{id:socket.data.pid,gesture:null});}},DANCES.includes(payload.gesture)?DANCE_MS:SIGN_MS);
   });
   socket.on('updateSettings',(payload={})=>{
     const code=socketRoom.get(socket.data.pid),room=rooms.get(code),g=room?.game; if(!room||!g||room.hostId!==socket.data.pid||g.phase!=='LOBBY')return;
-    const s=g.settings; if([0,1,2,3,4,5].includes(payload.mafiaCount))s.mafiaCount=payload.mafiaCount; if(typeof payload.jester==='boolean')s.jester=payload.jester; if(typeof payload.callRoles==='boolean')s.callRoles=payload.callRoles; if(typeof payload.lastWords==='boolean')s.lastWords=payload.lastWords; if(typeof payload.letters==='boolean')s.letters=payload.letters; if(typeof payload.tomatoes==='boolean')s.tomatoes=payload.tomatoes; if(typeof payload.doctorRepeat==='boolean')s.doctorRepeat=payload.doctorRepeat; if(typeof payload.roleReveal==='boolean')s.roleReveal=payload.roleReveal; if(typeof payload.infiltration==='boolean')s.infiltration=payload.infiltration; if(typeof payload.evidence==='boolean')s.evidence=payload.evidence; if(typeof payload.footprints==='boolean')s.footprints=payload.footprints; if(typeof payload.weather==='boolean')s.weather=payload.weather; if(typeof payload.voice==='boolean'){s.voice=payload.voice;if(!s.voice)for(const p of room.players.values())p.voice=null;} if(['classic','expanded'].includes(payload.rolePreset))s.rolePreset=payload.rolePreset;
+    const s=g.settings; if([0,1,2,3,4,5].includes(payload.mafiaCount))s.mafiaCount=payload.mafiaCount; if(typeof payload.jester==='boolean')s.jester=payload.jester; if(typeof payload.callRoles==='boolean')s.callRoles=payload.callRoles; if(typeof payload.lastWords==='boolean')s.lastWords=payload.lastWords; if(typeof payload.letters==='boolean')s.letters=payload.letters; if(typeof payload.tomatoes==='boolean')s.tomatoes=payload.tomatoes; if(typeof payload.secretVotes==='boolean')s.secretVotes=payload.secretVotes; if(typeof payload.doctorRepeat==='boolean')s.doctorRepeat=payload.doctorRepeat; if(typeof payload.roleReveal==='boolean')s.roleReveal=payload.roleReveal; if(typeof payload.infiltration==='boolean')s.infiltration=payload.infiltration; if(typeof payload.evidence==='boolean')s.evidence=payload.evidence; if(typeof payload.footprints==='boolean')s.footprints=payload.footprints; if(typeof payload.weather==='boolean')s.weather=payload.weather; if(typeof payload.voice==='boolean'){s.voice=payload.voice;if(!s.voice)for(const p of room.players.values())p.voice=null;} if(['classic','expanded'].includes(payload.rolePreset))s.rolePreset=payload.rolePreset;
     for(const k of ['gatherSeconds','nightSeconds','returnSeconds','discussionSeconds','votingSeconds'])if(Number.isInteger(payload[k]))s[k]=Math.max(TEST?1:k==='nightSeconds'?30:15,Math.min(120,payload[k]));
     emitGame(room); socket.emit('settingsUpdated',s);
   });
@@ -891,6 +892,8 @@ io.on('connection', socket => {
   // Letters are written by day. At night a letter could name the Mafia the moment they walk in.
   socket.on('writeLetter',(payload={},ack)=>{const {room,pl}=here(),g=room?.game;const ok=Boolean(pl&&g.settings.letters&&g.alive.has(pl.id)&&!pl.sleeping&&['ROLE_CONFIRMATION','RETURN_HOME','MORNING','DISCUSSION','VOTING'].includes(g.phase));if(ok)pl.letter=safeChat(payload?.text);if(typeof ack==='function')ack({ok,text:pl?.letter||''});});
   socket.on('getRecords',(ack)=>{if(typeof ack==='function')ack(here().pl?listBook(book).slice(0,50):[]);});
+  socket.on('react',(payload)=>{const {room,pl}=here(),g=room?.game,now=Date.now(); if(!pl||!Number.isInteger(payload?.i)||!REACTIONS[payload.i]||pl.sleeping||now-(pl.reactAt||0)<500||['RETURN_HOME','NIGHT_ACTIONS','NIGHT_RESOLUTION'].includes(g.phase)||g.phase!=='LOBBY'&&g.phase!=='RESULTS'&&!g.alive.has(pl.id))return; pl.reactAt=now; io.to(room.code).emit('reaction',{id:pl.id,i:payload.i});});
+  socket.on('photo',()=>{const {room,pl}=here(),now=Date.now(); if(!pl||!['LOBBY','RESULTS'].includes(room.game.phase)||now-(room.photoAt||0)<9000)return; room.photoAt=now; io.to(room.code).emit('photo',{by:pl.name});});
   socket.on('askBall',()=>{const {room,pl}=here();if(pl)fun.greet(room,pl.id);});
   socket.on('chatMessage',(payload={})=>{
     const code=socketRoom.get(socket.data.pid),room=rooms.get(code),pl=room?.players.get(socket.data.pid),g=room?.game;
