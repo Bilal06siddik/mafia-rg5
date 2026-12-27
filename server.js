@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, readFile, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFile, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { gzip } from 'node:zlib';
 import { networkInterfaces } from 'node:os';
 import { join, normalize } from 'node:path';
@@ -32,7 +32,13 @@ const io = new Server(httpServer, {
   maxHttpBufferSize: 1e5
 });
 
-const { rooms, tick } = createGame(io, process.env);
+// The group's record book. A broken or read-only file never stops a match: the records then last until the server closes.
+const BOOK = process.env.RECORDS_FILE || (process.env.NODE_ENV === 'test' ? '' : fileURLToPath(new URL('./data/records.json', import.meta.url)));
+const RECORDS = {
+  load() { if (!BOOK || !existsSync(BOOK)) return null; try { return JSON.parse(readFileSync(BOOK, 'utf8')); } catch (e) { console.error('The group records could not be read. The file is kept as records.json.broken.', e.message); try { renameSync(BOOK, BOOK + '.broken'); } catch { /* nothing more to do */ } return null; } },
+  save(data) { if (!BOOK) return; try { mkdirSync(join(BOOK, '..'), { recursive: true }); writeFileSync(BOOK + '.new', JSON.stringify(data, null, 1)); renameSync(BOOK + '.new', BOOK); } catch (e) { console.error('The group records could not be saved.', e.message); } }
+};
+const { rooms, tick } = createGame(io, { ...process.env, RECORDS });
 setInterval(tick, 100);
 
 const port = Number(process.env.PORT) || 3001;

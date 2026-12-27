@@ -1,4 +1,4 @@
-# MAFIA RG5: full feature list (v0.24.0)
+# MAFIA RG5: full feature list (v0.25.0)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
@@ -84,7 +84,7 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 - Benches, flowers, a cart, signposts, fences and a decorated meeting table, all low and away from the paths
 - Round meeting table with one chair and one lit candle per player (snuffed with a puff of smoke and chair tilted back when that player is eliminated), noticeboard, well, street lamps, barrels, crates, forest
 - Day/night cycle with sun, moon, stars and glowing lamps
-- Weather chosen at random each night: clear, rain, fog, wind, storm, blackout (optional)
+- Weather chosen at random each night: clear, rain, fog, wind, storm, blackout, snow (optional)
 - Every house shows its owner's name and house number to everyone for the whole match, from any distance and through walls. The names of eliminated players are faded
 - Your own house also has your name on the plaque by the door (only you see that), and a marker with distance leads you home and to the table
 
@@ -97,6 +97,12 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 - **Emote wheel (hold B):** Wave, Cheer, Point, Hand up, Shrug, No, and six dances with original music: Floss, Wiggle, Robot, Disco, Hype, Twist
 - Hand signs also work while walking and in your chair
 - Dance music gets quieter with distance; moving stops the dance
+
+### Just for fun (none of it changes the rules)
+- **Football** in the lobby and after a match: two goals and a score. Walk into the ball to dribble, E shoots where you look
+- **Tomatoes** (X): three for each player at each meeting, unlimited in the lobby. Everybody sees who threw it. Host option, on by default
+- **Last letters**: written by day in the journal, read out to everybody when the writer dies. Host option, off by default
+- **Group records**: matches, wins, best player and Mafia wins by name, kept on the host's PC in `data/records.json`
 
 ## 9. Controls
 | Key | Action | Key | Action |
@@ -191,7 +197,7 @@ Equal points: the winning side goes first, then whoever survived, then they shar
 - In bot-only simulations the village wins only about 21% with 9 players and 2 Mafia (see `AUDIT_REPORT.md`)
 - No replay viewer; the match log for one exists
 - It runs on the host's PC: same Wi-Fi, or a tunnel for the internet (see `README.md`)
-- No accounts, levels or statistics across matches
+- No accounts or levels. Group records go by name only
 - No phone or controller support
 - English interface only
 - The narrator voice differs between browsers

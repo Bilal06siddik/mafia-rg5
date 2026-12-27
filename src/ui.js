@@ -1,5 +1,6 @@
 // Panels that sit on top of the 3D view: journal, results, tutorial, character picker, comfort settings.
 // Everything shown here comes from what the server sent to this player. Nothing is guessed or hidden client-side.
+import { closeRecords, drawLetters, recordsOpen } from './fun.js';
 import { modelFor, pictureOf } from './avatar.js';
 import { ALL_LOOKS, nameOfLook, validLook } from '../shared/wardrobe.js';
 import { closetOpen, openCloset, closeCloset } from './closet.js';
@@ -46,11 +47,11 @@ let hooks = {}, tab = 'evidence', records = [], history = [], view = { room: nul
 let chatMessages = [], chatUnread = 0;
 export const journalOpen = () => document.body.classList.contains('show-notes');
 export const chatOpen = () => !$('#chatPanel')?.classList.contains('hidden');
-export const panelOpen = () => closetOpen() || replayOpen() || boardOpen() || journalOpen() || chatOpen() || ['#tutorialPanel', '#resultsPanel', '#settingsPanel', '#seatAsk', '#ghostPanel', '#micPanel'].some((id) => !$(id).classList.contains('hidden'));
+export const panelOpen = () => closetOpen() || replayOpen() || boardOpen() || journalOpen() || chatOpen() || ['#tutorialPanel', '#resultsPanel', '#settingsPanel', '#seatAsk', '#ghostPanel', '#micPanel', '#recordsPanel'].some((id) => !$(id).classList.contains('hidden'));
 export function toggleJournal(on = !journalOpen()) { document.body.classList.toggle('show-notes', on); if (on) { unread = 0; badge(); draw(); } else records.forEach((r) => { r.seen = true; }); return on; }
 /** Esc closes what is on top first. Returns false when nothing was open. */
 export function closeTop() {
-  if (closetOpen()) { closeCloset(); return true; } if (replayOpen()) { closeReplay(); hooks.closed?.(); return true; } if (boardOpen()) { closeBoard(); return true; }
+  if (closetOpen()) { closeCloset(); return true; } if (replayOpen()) { closeReplay(); hooks.closed?.(); return true; } if (boardOpen()) { closeBoard(); return true; } if (recordsOpen()) { closeRecords(); return true; }
   const open = (id) => !$(id).classList.contains('hidden');
   if (chatOpen()) { toggleChat(false); hooks.closed?.(); } else if (open('#ghostPanel')) { $('#ghostPanel').classList.add('hidden'); hooks.closed?.(); } else if (open('#settingsPanel')) closeSettings(); else if (open('#tutorialPanel')) endTutorial(); else if (open('#resultsPanel')) { hideResults(); hooks.closed?.(); } else if (journalOpen()) { toggleJournal(false); hooks.closed?.(); } else return false;
   return true;
@@ -66,7 +67,7 @@ export function expireEvidence() { for (const r of records) if (r.source !== 're
 export const checkOf = (id) => records.find((r) => r.kind === 'INVESTIGATION' && r.targetId === id);
 export function clearJournal() { records = []; history = []; unread = 0; badge(); draw(); }
 export function setHistory(h) { history = h || []; if (journalOpen()) draw(); }
-export function setView(v) { Object.assign(view, v); if (closetOpen() && view.room?.game?.phase !== 'LOBBY') closeCloset(); if (journalOpen() && ['players', 'role'].includes(tab)) draw(); syncChatState(); }
+export function setView(v) { Object.assign(view, v); if (closetOpen() && view.room?.game?.phase !== 'LOBBY') closeCloset(); if (journalOpen() && ['players', 'role', 'letter'].includes(tab)) draw(); syncChatState(); }
 function chatBadge() { for (const id of ['#chatBadge', '#lobbyChatBadge']) { const b = $(id); if (!b) continue; b.textContent = chatUnread; b.classList.toggle('hidden', !chatUnread); } }
 function chatAllowed() {
   const ph = view.state?.phase || 'LOBBY';
@@ -108,9 +109,9 @@ export function setChatHistory(list) { chatMessages = Array.isArray(list) ? list
 export function clearChat() { chatMessages = []; chatUnread = 0; chatBadge(); if (chatOpen()) drawChat(); }
 const KIND = { DOOR: 'Door', SOUND: 'Sound', INFILTRATION: 'Disturbed room', WINDOW: 'Window', LAMP: 'Lamp', INVESTIGATION: 'Investigation' };
 function draw() {
-  const body = $('#journalBody'); if (!body) return; body.innerHTML = '';
+  const body = $('#journalBody'); if (!body || tab === 'letter' && document.activeElement?.classList.contains('letter-box')) return; body.innerHTML = ''; // never wipe a letter somebody is writing
   document.querySelectorAll('#journalTabs button').forEach((b) => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
-  ({ evidence: drawEvidence, votes: drawVotes, players: drawPlayers, role: drawRole })[tab](body);
+  ({ evidence: drawEvidence, votes: drawVotes, players: drawPlayers, role: drawRole, letter: (b) => drawLetters(b, { state: view.state, selfId: view.selfId, history }) })[tab](body);
 }
 function drawEvidence(body) {
   if (!records.length) { body.append(el('p', 'j-empty', view.state?.settings?.evidence === false ? 'Clues are switched off in this room.' : 'Nothing yet. Doors you hear at night appear here. In the morning, press R near doors and beds.')); return; }
@@ -226,6 +227,7 @@ export function drawLobby(room, selfId) {
     [s.callRoles ? 'Narrator calls roles' : 'Secret night turns', s.callRoles ? '' : 'accent'],
     s.voice ? ['🎤 Voice chat on', 'accent'] : null,
     s.lastWords !== false ? ['5s Last Words', ''] : null,
+    s.letters ? ['✉️ Last letters on', 'accent'] : null,
     [s.evidence ? 'Clues on' : 'Clues off', ''],
     s.infiltration && s.footprints ? ['Detective trails on', 'accent'] : null,
     [s.roleReveal ? 'Roles shown after' : 'Roles stay secret', s.roleReveal ? '' : 'accent'],

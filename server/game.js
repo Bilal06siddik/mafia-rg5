@@ -6,6 +6,8 @@ import { BET_PHASES, GHOST_TOP } from '../shared/ghosts.js';
 import { scoreBets, buildRoles, assignRoles, adjacentHouses, resolveNight as resolveNightActions, winnerOf, tallyVotes, nightChoiceError, teamOf, visibleTo, shuffle, turnFloor, soundSide } from './rules.js';
 import { scoreMatch, bestPlayers } from './points.js';
 import { silliest } from './awards.js';
+import { createFun, TOMATOES } from './fun.js';
+import { readBook, listBook, addMatch } from './records.js';
 import { newBrain, sawPlayerAtHouse, sawOpenDoor, sawVotes, sawNightDeath, chooseVote, chooseNight } from './botbrain.js';
 
 // The whole match: rooms, phases, timers and bots. `io` is the Socket.IO server from
@@ -24,8 +26,8 @@ const SPAWNS = [
   { x: -4.2, z: 11.5 }, { x: 0, z: 6.5 }, { x: 0, z: 13.5 }
 ] ;
 
-const DEFAULT_SETTINGS = { gatherSeconds:40, roleReveal: true, doctorRepeat: false, infiltration: true, evidence: true, footprints: false, weather: true, nightSeconds: 45, returnSeconds: 50, discussionSeconds: 90, votingSeconds: 30, rolePreset: 'expanded', mafiaCount: 0, jester: false, voice: false, callRoles: true, lastWords: true };
-const WEATHER_TYPES = ['CLEAR','RAIN','FOG','WIND','STORM','BLACKOUT'];
+const DEFAULT_SETTINGS = { gatherSeconds:40, roleReveal: true, doctorRepeat: false, infiltration: true, evidence: true, footprints: false, weather: true, nightSeconds: 45, returnSeconds: 50, discussionSeconds: 90, votingSeconds: 30, rolePreset: 'expanded', mafiaCount: 0, jester: false, voice: false, callRoles: true, lastWords: true, letters: false, tomatoes: true };
+const WEATHER_TYPES = ['CLEAR','RAIN','FOG','WIND','STORM','BLACKOUT','SNOW'];
 const HOUSE_RING = HOUSE.ring, HOUSE_DEPTH = HOUSE.D;
 const TEST = env.NODE_ENV === 'test';          // automated tests only: short timers and fixed roles
 const pause = (ms) => (TEST ? ms * (Number(env.TEST_PAUSE) || .06) : ms);
@@ -35,6 +37,7 @@ const QUIET_FIRST_NIGHT = !TEST || Boolean(env.TEST_QUIET);
 const NIGHT_ROLES = ['MAFIA','DOCTOR','DETECTIVE','BODYGUARD'];
 // One house per player: the ring is split evenly by the number of houses in this room.
 function houseCountOf(room){ return room?.game && room.game.phase!=='LOBBY' && room.game.houseCount ? room.game.houseCount : Math.max(1, room?.players?.size||1); }
+const fun = createFun(io, houseCountOf), book = readBook(env.RECORDS?.load());
 function houseOrigin(hc,index) { return originOf(index,hc); }
 // Same transform as the client: world = origin + R_y(angle) * (lx, lz), angle = a + PI.
 function houseLocal(hc,index,lx,lz) { return toWorld(index,hc,lx,lz); }
@@ -377,7 +380,7 @@ function botEmote(room,bot){
 }
 let lastBotTick=Date.now();
 function tick(){const now=Date.now(),dt=Math.min(.25,(now-lastBotTick)/1000);lastBotTick=now;
-  for(const room of rooms.values()){const g=room.game;if(!g)continue;if(now-(room.seenAt||0)>400){room.seenAt=now;botsObserve(room);}for(const p of room.players.values()){if(!p.isBot)continue;try{botEmote(room,p);if(g.phase!=='LOBBY'){botThink(room,p,dt);if(Date.now()>=p.wait)botWalk(room,p,dt);}}catch(e){console.error('bot error',e);}}}
+  for(const room of rooms.values()){const g=room.game;if(!g)continue;if(now-(room.seenAt||0)>400){room.seenAt=now;botsObserve(room);}fun.tick(room,dt);for(const p of room.players.values()){if(!p.isBot)continue;try{botEmote(room,p);if(g.phase!=='LOBBY'){botThink(room,p,dt);if(Date.now()>=p.wait)botWalk(room,p,dt);}}catch(e){console.error('bot error',e);}}}
 }
 
 function passHost(room){ const gone=!room.players.has(room.hostId),next=[...room.players.values()].find(p=>!p.isBot&&p.connected&&p.id!==room.hostId)||(gone&&[...room.players.values()].find(p=>!p.isBot)); if(!next)return; room.hostId=next.id; io.to(room.code).emit('notice',{message:`${next.name} is now the host.`}); if(!next.connected)watchHost(room,next); emitRoom(room); }
@@ -562,7 +565,7 @@ function resolveNight(room) {
   if(res.savedBy.includes('DOCTOR'))g.stats.doctorSaves++; if(res.savedBy.includes('BODYGUARD'))g.stats.guardSaves++;
   logEvent(room,'NIGHT_RESOLVED','SERVER',{target:nameOf(res.target),killed:nameOf(eliminatedId),savedBy:res.savedBy});
   g.dawnDoors=new Set(Object.entries(room.doors).filter(([,o])=>o).map(([h])=>Number(h)));
-  g.history.push({round:g.round,night:{died:nameOf(eliminatedId)},meeting:null,vote:null}); g.plays.push({night:{actions:g.actions,...res}}); // plays: for the points after the match, never sent before
+  g.history.push({round:g.round,night:{died:nameOf(eliminatedId)},meeting:null,vote:null,letters:[letterOf(room,eliminatedId)].filter(Boolean)}); g.plays.push({night:{actions:g.actions,...res}}); // plays: for the points after the match, never sent before
   if(eliminatedId){const victim=room.players.get(eliminatedId);pushEvent(room,{type:'ELIMINATION',actorId:null,targetId:eliminatedId,x:victim?.position.x||0,z:victim?.position.z||0,public:true});}
   if(eliminatedId){ for(const p of room.players.values())if(p.isBot)sawNightDeath(p.brain,p.id,eliminatedId); g.timer=setTimeout(()=>dawn(room,eliminatedId),pause(Math.max(1500,8200-(Date.now()-g.struckAt)))); } // the victim sees their last moments to the end
   else dawn(room,null);
@@ -570,7 +573,7 @@ function resolveNight(room) {
 function dawn(room,eliminatedId){
   const g=room.game; g.pendingVictim=null; if(g.phase!=='NIGHT_RESOLUTION')return; const hc=houseCountOf(room); for(const pl of room.players.values())stopDreaming(pl); // the browser keeps dreaming until dawn
   const winner=winnerFor(room),diedName=g.roster.find(r=>r.id===eliminatedId)?.name||null;
-  const announce=()=>{logEvent(room,'DAWN','PUBLIC',{died:diedName}); io.to(room.code).emit('history',g.history); io.to(room.code).emit('morningResult',{eliminated:eliminatedId?{id:eliminatedId,name:diedName}:null,nobodyDied:!eliminatedId});};
+  const announce=()=>{logEvent(room,'DAWN','PUBLIC',{died:diedName}); io.to(room.code).emit('history',g.history); io.to(room.code).emit('morningResult',{eliminated:eliminatedId?{id:eliminatedId,name:diedName}:null,nobodyDied:!eliminatedId,letter:letterOf(room,eliminatedId)});};
   if(winner){announce();finishGame(room,winner);return;} // the last death is announced too
   g.phase='MORNING'; g.deadline=Date.now()+g.settings.gatherSeconds*1000; for(const p of room.players.values())p.lastPositionAt=Date.now(); io.to(room.code).emit('hostAnnouncement',{phase:'MORNING',message:'Dawn breaks over the village. The village gathers to learn what happened.'});
   for(const pl of room.players.values()){pl.awake=false;if(pl.sleeping){pl.sleeping=false;if(pl.house&&pl.id!==eliminatedId){const ex=houseBedExit(hc,pl.house);pl.position={x:ex.x,y:0,z:ex.z};}io.to(room.code).emit('playerSleep',{id:pl.id,sleeping:false,position:pl.position,yaw:pl.yaw,eliminated:pl.id===eliminatedId});}} emitGame(room);
@@ -591,7 +594,7 @@ function resolveVotes(room){
   const g=room.game;if(g.phase!=='VOTING')return;stopGameTimer(g);
   const res=tallyVotes(g.votes,g.alive),nameOf=id=>g.roster.find(r=>r.id===id)?.name||null,out=res.out;
   const vote={votes:[...g.votes].filter(([v])=>g.alive.has(v)).map(([v,t])=>({voter:nameOf(v),target:t?nameOf(t):null})),missing:res.missing.map(nameOf),disconnected:res.missing.filter(id=>!room.players.get(id)?.connected).map(nameOf),totals:[...res.totals].map(([id,n])=>({name:nameOf(id),n})).sort((a,b)=>b.n-a.n),skipped:res.skipped,tie:res.tie,out:nameOf(out)};
-  const h=g.history.at(-1);if(h)h.vote=vote; Object.assign(g.plays.at(-1),{votes:new Map(g.votes),out}); g.stats.votes+=vote.votes.length-res.skipped; g.stats.skips+=res.skipped;
+  const h=g.history.at(-1),letter=letterOf(room,out);if(h){h.vote=vote;if(letter)(h.letters||=[]).push(letter);} Object.assign(g.plays.at(-1),{votes:new Map(g.votes),out}); g.stats.votes+=vote.votes.length-res.skipped; g.stats.skips+=res.skipped;
   for(const p of room.players.values())if(p.isBot)sawVotes(p.brain,p.id,new Map(g.votes));
   logEvent(room,'VOTE','PUBLIC',vote);
   const outSeat=out?room.players.get(out)?.seatIndex??room.players.get(out)?.homeSeat??null:null;
@@ -602,12 +605,14 @@ function resolveVotes(room){
   g.lastWords=lwMs?{id:out,name:nameOf(out),seatIndex:outSeat,until:Date.now()+lwMs}:null;
   const hold=(winner?6000:9000)+lwMs;
   io.to(room.code).emit('history',g.history);
-  io.to(room.code).emit('voteResult',{eliminated:out?{id:out,name:nameOf(out),seatIndex:outSeat}:null,final:Boolean(winner),lastWordsMs:lwMs,...vote});
+  io.to(room.code).emit('voteResult',{eliminated:out?{id:out,name:nameOf(out),seatIndex:outSeat}:null,final:Boolean(winner),lastWordsMs:lwMs,letter,...vote});
   g.phase='ROUND_COMPLETE';g.deadline=Date.now()+hold;g.pendingWinner=winner;emitGame(room);if(out)sendGhost(room,out);
   g.timer=setTimeout(()=>afterVote(room),pause(hold));
 }
 function afterVote(room){const g=room.game;if(g.phase!=='ROUND_COMPLETE')return;g.lastWords=null;const w=g.pendingWinner;g.pendingWinner=null;if(w)finishGame(room,w);else beginNight(room);}
-function finishGame(room,winner){const g=room.game;g.pendingVictim=null;g.lastWords=null;stopGameTimer(g);const hc=houseCountOf(room);g.turnRole=null;for(const pl of room.players.values()){pl.awake=false;if(pl.sleeping){pl.sleeping=false;if(pl.house){const ex=houseBedExit(hc,pl.house);pl.position={x:ex.x,y:0,z:ex.z};}io.to(room.code).emit('playerSleep',{id:pl.id,sleeping:false,position:pl.position,yaw:pl.yaw,eliminated:!g.alive.has(pl.id)});}}for(const id of [...room.players.keys()])releaseSeat(room,id);g.phase='RESULTS';g.winner=winner;g.pendingWinner=null;g.deadline=null;io.to(room.code).emit('hostAnnouncement',{phase:'RESULTS',message:`The match is over. ${winner} wins.`});g.endedAt=Date.now();g.results={...buildResults(room,winner),dreams:publishDreams(room)};room.mvpIds=new Set(g.results.best||[]);emitGame(room);io.to(room.code).emit('matchResults',g.results);}
+function finishGame(room,winner){const g=room.game;g.pendingVictim=null;g.lastWords=null;stopGameTimer(g);const hc=houseCountOf(room);g.turnRole=null;for(const pl of room.players.values()){pl.awake=false;if(pl.sleeping){pl.sleeping=false;if(pl.house){const ex=houseBedExit(hc,pl.house);pl.position={x:ex.x,y:0,z:ex.z};}io.to(room.code).emit('playerSleep',{id:pl.id,sleeping:false,position:pl.position,yaw:pl.yaw,eliminated:!g.alive.has(pl.id)});}}for(const id of [...room.players.keys()])releaseSeat(room,id);g.phase='RESULTS';g.winner=winner;g.pendingWinner=null;g.deadline=null;io.to(room.code).emit('hostAnnouncement',{phase:'RESULTS',message:`The match is over. ${winner} wins.`});g.endedAt=Date.now();g.results={...buildResults(room,winner),dreams:publishDreams(room)};room.mvpIds=new Set(g.results.best||[]);if(addMatch(book,g.results))env.RECORDS?.save({players:listBook(book)});emitGame(room);io.to(room.code).emit('matchResults',g.results);for(const p of room.players.values())if(!p.isBot)fun.greet(room,p.id);}
+// A last letter is read out only once its writer is dead. Until then nobody but the writer gets it.
+function letterOf(room,id){const p=id&&room.players.get(id);return room.game.settings.letters&&p?.letter?{name:p.name,text:p.letter}:null;}
 function buildResults(room,winner){
   const g=room.game,open=g.settings.roleReveal,jester=g.roster.find(r=>r.role==='JESTER');
   logEvent(room,'MATCH_END','PUBLIC',{winner});
@@ -619,7 +624,7 @@ function buildResults(room,winner){
     // Details that would point to roles are only sent when roles are revealed.
     ...(open?{replay:g.tape.map(n=>n.round),awards:silliest({rounds:g.plays,roles:g.roles,tape:g.tape,alive:g.alive}),best:bestPlayers(scores,{roles:g.roles,winner,alive:g.alive,left:new Set(g.roster.filter(r=>r.left).map(r=>r.id))}),bets:scoreBets(g.bets,g.roles).map(b=>({...b,name:g.roster.find(r=>r.id===b.id)?.name||'Player'})),doctorSaves:g.stats.doctorSaves,guardSaves:g.stats.guardSaves,investigations:g.stats.investigations,story:g.log.filter(e=>['NIGHT_RESOLVED','VOTE','LEFT'].includes(e.type)).map(e=>e.type==='NIGHT_RESOLVED'?{round:e.round,kind:'night',...e.data}:e.type==='VOTE'?{round:e.round,kind:'vote',out:e.data.out,tie:e.data.tie}:{round:e.round,kind:'left',name:e.data.name})}:{})};
 }
-function returnToLobby(room){const g=room.game;publishDreams(room);g.pendingVictim=null;g.bodyInBed=null;g.lastWords=null;stopGameTimer(g);room.chat=[];room.ghostChat=[];g.bets=new Map();for(const pl of room.players.values()){pl.ghost=null;if(pl.sitting)releaseSeat(room,pl.id);pl.sleeping=false;pl.awake=false;pl.house=null;pl.touched=null;pl.homeSeat=null;pl.evidence=[];pl.gesture=null;pl.spectator=false;pl.ready=Boolean(pl.isBot);if(pl.isBot){pl.brain=newBrain();pl.route=[];pl.plan=null;pl.wait=0;}}[...room.players.values()].forEach((pl,i)=>{const a=i*Math.PI*2/room.players.size;pl.position={x:Math.sin(a)*6.3,y:0,z:Math.cos(a)*6.3};pl.yaw=a;pl.lastPositionAt=Date.now();});room.doors={};room.windows={};room.lamps={};g.gathered=false;g.weather='CLEAR';g.events=[];g.nightPrints=[];g.traces=[];g.history=[];g.tape=[];g.log=[];g.roster=[];g.left=[];g.results=null;g.pendingWinner=null;g.dawnDoors=null;g.phase='LOBBY';g.round=0;g.roles=new Map();g.alive=new Set();g.confirmations.clear();g.sleeping=new Set();g.votes.clear();g.winner=null;g.deadline=null;g.turnRole=null;g.houseCount=null;emitGame(room);for(const pl of room.players.values())if(!pl.isBot)io.to(pl.id).emit('returnedToLobby',{position:pl.position,yaw:pl.yaw});}
+function returnToLobby(room){const g=room.game;publishDreams(room);g.pendingVictim=null;g.bodyInBed=null;g.lastWords=null;stopGameTimer(g);room.chat=[];room.ghostChat=[];g.bets=new Map();for(const pl of room.players.values()){pl.ghost=null;if(pl.sitting)releaseSeat(room,pl.id);pl.sleeping=false;pl.awake=false;pl.house=null;pl.touched=null;pl.homeSeat=null;pl.evidence=[];pl.letter='';pl.gesture=null;pl.spectator=false;pl.ready=Boolean(pl.isBot);if(pl.isBot){pl.brain=newBrain();pl.route=[];pl.plan=null;pl.wait=0;}}[...room.players.values()].forEach((pl,i)=>{const a=i*Math.PI*2/room.players.size;pl.position={x:Math.sin(a)*6.3,y:0,z:Math.cos(a)*6.3};pl.yaw=a;pl.lastPositionAt=Date.now();});room.doors={};room.windows={};room.lamps={};g.gathered=false;g.weather='CLEAR';g.events=[];g.nightPrints=[];g.traces=[];g.history=[];g.tape=[];g.log=[];g.roster=[];g.left=[];g.results=null;g.pendingWinner=null;g.dawnDoors=null;g.phase='LOBBY';g.round=0;g.roles=new Map();g.alive=new Set();g.confirmations.clear();g.sleeping=new Set();g.votes.clear();g.winner=null;g.deadline=null;g.turnRole=null;g.houseCount=null;emitGame(room);for(const pl of room.players.values())if(!pl.isBot){io.to(pl.id).emit('returnedToLobby',{position:pl.position,yaw:pl.yaw});fun.greet(room,pl.id);}}
 
 io.on('connection', socket => {
   socket.data.pid = socket.id;
@@ -664,7 +669,8 @@ io.on('connection', socket => {
     io.to(player.id).emit('history', knownHistory(g));
     io.to(player.id).emit('chatHistory', room.chat || []);
     io.to(player.id).emit('dreamBoard', boardOf(room));
-    sendGhost(room, player.id);
+    sendGhost(room, player.id); fun.greet(room, player.id);
+    io.to(player.id).emit('myLetter', { text: player.letter || '' });
     if (g.phase === 'RESULTS' && g.results) io.to(player.id).emit('matchResults', g.results);
     emitRoom(room);
     if (back) socket.to(room.code).emit('playerReconnected', { id: player.id, name: player.name });
@@ -816,9 +822,9 @@ io.on('connection', socket => {
     // Players who are not connected at start are not part of this match.
     for(const p of room.players.values()){if(!g.alive.has(p.id)){p.house=null;p.spectator=true;if(p.sitting)releaseSeat(room,p.id);}}
     const houseOrder=shuffle(ids.map((_,i)=>i+1)); const seatOrder=shuffle([...ids]);
-    ids.forEach((id,i)=>{const pl=room.players.get(id);pl.house=houseOrder[i];pl.evidence=[];pl.dream=null;pl.runs=new Map();pl.sleeping=false;pl.awake=false;if(pl.sitting)releaseSeat(room,id);});
+    ids.forEach((id,i)=>{const pl=room.players.get(id);pl.house=houseOrder[i];pl.evidence=[];pl.letter='';pl.tomatoRound=null;pl.dream=null;pl.runs=new Map();pl.sleeping=false;pl.awake=false;if(pl.sitting)releaseSeat(room,id);});
     seatOrder.forEach((id,i)=>{const pl=room.players.get(id);pl.homeSeat=i;seatPlayer(room,id,pl.homeSeat);});
-    for(const id of ids)sendRole(room,id);
+    for(const id of ids){sendRole(room,id);io.to(id).emit('myLetter',{text:''});}
     g.deadline=Date.now()+30000;emitGame(room);
     g.timer=setTimeout(()=>beginNight(room),30000);
   });
@@ -852,7 +858,7 @@ io.on('connection', socket => {
   });
   socket.on('updateSettings',(payload={})=>{
     const code=socketRoom.get(socket.data.pid),room=rooms.get(code),g=room?.game; if(!room||!g||room.hostId!==socket.data.pid||g.phase!=='LOBBY')return;
-    const s=g.settings; if([0,1,2,3,4,5].includes(payload.mafiaCount))s.mafiaCount=payload.mafiaCount; if(typeof payload.jester==='boolean')s.jester=payload.jester; if(typeof payload.callRoles==='boolean')s.callRoles=payload.callRoles; if(typeof payload.lastWords==='boolean')s.lastWords=payload.lastWords; if(typeof payload.doctorRepeat==='boolean')s.doctorRepeat=payload.doctorRepeat; if(typeof payload.roleReveal==='boolean')s.roleReveal=payload.roleReveal; if(typeof payload.infiltration==='boolean')s.infiltration=payload.infiltration; if(typeof payload.evidence==='boolean')s.evidence=payload.evidence; if(typeof payload.footprints==='boolean')s.footprints=payload.footprints; if(typeof payload.weather==='boolean')s.weather=payload.weather; if(typeof payload.voice==='boolean'){s.voice=payload.voice;if(!s.voice)for(const p of room.players.values())p.voice=null;} if(['classic','expanded'].includes(payload.rolePreset))s.rolePreset=payload.rolePreset;
+    const s=g.settings; if([0,1,2,3,4,5].includes(payload.mafiaCount))s.mafiaCount=payload.mafiaCount; if(typeof payload.jester==='boolean')s.jester=payload.jester; if(typeof payload.callRoles==='boolean')s.callRoles=payload.callRoles; if(typeof payload.lastWords==='boolean')s.lastWords=payload.lastWords; if(typeof payload.letters==='boolean')s.letters=payload.letters; if(typeof payload.tomatoes==='boolean')s.tomatoes=payload.tomatoes; if(typeof payload.doctorRepeat==='boolean')s.doctorRepeat=payload.doctorRepeat; if(typeof payload.roleReveal==='boolean')s.roleReveal=payload.roleReveal; if(typeof payload.infiltration==='boolean')s.infiltration=payload.infiltration; if(typeof payload.evidence==='boolean')s.evidence=payload.evidence; if(typeof payload.footprints==='boolean')s.footprints=payload.footprints; if(typeof payload.weather==='boolean')s.weather=payload.weather; if(typeof payload.voice==='boolean'){s.voice=payload.voice;if(!s.voice)for(const p of room.players.values())p.voice=null;} if(['classic','expanded'].includes(payload.rolePreset))s.rolePreset=payload.rolePreset;
     for(const k of ['gatherSeconds','nightSeconds','returnSeconds','discussionSeconds','votingSeconds'])if(Number.isInteger(payload[k]))s[k]=Math.max(TEST?1:k==='nightSeconds'?30:15,Math.min(120,payload[k]));
     emitGame(room); socket.emit('settingsUpdated',s);
   });
@@ -879,6 +885,13 @@ io.on('connection', socket => {
     for(const p of room.players.values()){if(p===pl)continue;if(p.isBot){if(e.available!==false&&e.key?.startsWith('door'))sawOpenDoor(p.brain,Number(e.key.slice(4)),g.round);continue;}addJournal(room,p,{kind:e.kind,place:e.place,clue:e.clue,confidence:e.confidence,round:e.round,available:e.available!==false,source:'shared',sharedBy:pl.name,shared:true});}
     logEvent(room,'EVIDENCE_SHARED','PUBLIC',{by:pl.name,clue:e.clue,place:e.place}); io.to(room.code).emit('notice',{message:`${pl.name} shared a clue with everyone.`});
   });
+  const here=()=>{const room=rooms.get(socketRoom.get(socket.data.pid));return {room,pl:room?.players.get(socket.data.pid)};};
+  socket.on('kickBall',(payload)=>{const {room,pl}=here();if(pl)fun.kickBall(room,pl,payload);});
+  socket.on('throwTomato',(payload={},ack)=>{const {room,pl}=here(),done=pl&&fun.throwTomato(room,pl,payload?.targetId);if(typeof ack==='function')ack(done||{no:true,most:TOMATOES});});
+  // Letters are written by day. At night a letter could name the Mafia the moment they walk in.
+  socket.on('writeLetter',(payload={},ack)=>{const {room,pl}=here(),g=room?.game;const ok=Boolean(pl&&g.settings.letters&&g.alive.has(pl.id)&&!pl.sleeping&&['ROLE_CONFIRMATION','RETURN_HOME','MORNING','DISCUSSION','VOTING'].includes(g.phase));if(ok)pl.letter=safeChat(payload?.text);if(typeof ack==='function')ack({ok,text:pl?.letter||''});});
+  socket.on('getRecords',(ack)=>{if(typeof ack==='function')ack(here().pl?listBook(book).slice(0,50):[]);});
+  socket.on('askBall',()=>{const {room,pl}=here();if(pl)fun.greet(room,pl.id);});
   socket.on('chatMessage',(payload={})=>{
     const code=socketRoom.get(socket.data.pid),room=rooms.get(code),pl=room?.players.get(socket.data.pid),g=room?.game;
     if(!room||!pl||!g)return;

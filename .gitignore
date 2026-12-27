@@ -7,3 +7,4 @@ __pycache__/
 tools/characters/*.blend*
 __pycache__/
 *.blend1
+data/

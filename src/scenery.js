@@ -7,7 +7,7 @@ import { rng, cloudTexture, moonTexture, glowTexture } from './art.js';
 const AREA = 96, MAP = 1024;                         // metres covered by the painted ground map, and its size in pixels
 const LAND = 132;                                      // the ground reaches the hills, also for ghosts looking down
 const PLAZA = 7, PATH = { half: 1, from: 6, to: 21.2 }; // the same shapes as surfaceAt() in main.js, so steps sound right
-const wind = { value: 0 };
+const wind = { value: 0 }, snow = { value: 0 };
 let cloudMap = null; const clouds = () => (cloudMap ||= cloudTexture());
 
 /** Distance (m) sideways from the middle of the nearest path, or Infinity away from all of them. */
@@ -27,9 +27,9 @@ export function createGround(scene, mats) {
   const spill = document.createElement('canvas'); spill.width = spill.height = 256; const spillMap = new THREE.CanvasTexture(spill), lit = { value: 0 }, day = { value: 1 };
   const material = mats.grass;
   material.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { groundLayout: { value: map }, spillMap: { value: spillMap }, lit, day, time: wind, cloudMap: { value: clouds() }, gravelMap: { value: mats.path.map }, cobbleMap: { value: mats.cobble.map } });
+    Object.assign(s.uniforms, { snow, groundLayout: { value: map }, spillMap: { value: spillMap }, lit, day, time: wind, cloudMap: { value: clouds() }, gravelMap: { value: mats.path.map }, cobbleMap: { value: mats.cobble.map } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround=vec2(position.x,-position.y);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;uniform sampler2D groundLayout,spillMap,cloudMap;uniform float lit,day,time;uniform sampler2D gravelMap;uniform sampler2D cobbleMap;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;uniform sampler2D groundLayout,spillMap,cloudMap;uniform float lit,day,time,snow;uniform sampler2D gravelMap;uniform sampler2D cobbleMap;')
       .replace('#include <map_fragment>', `
       vec3 where_=texture2D(groundLayout,vec2(vGround.x,-vGround.y)/${AREA.toFixed(1)}+.5).rgb;
       vec3 grass=texture2D(map,vMapUv).rgb;
@@ -41,6 +41,7 @@ export function createGround(scene, mats) {
       vec3 floor_=mix(grass,vec3(.17,.135,.085),worn*.75);
       floor_=mix(floor_,gravel,smoothstep(.42,.62,where_.r+rough_*.45));
       floor_=mix(floor_,cobble,smoothstep(.4,.6,where_.g+rough_*.3));
+      if(snow>.01)floor_=mix(floor_,vec3(.56,.62,.7),snow*clamp(1.-.5*worn-.25*where_.g+(broad-.13)*1.5,.25,.95));
       diffuseColor.rgb*=floor_*where_.b;
       if(day>.02)diffuseColor.rgb*=1.-day*.3*smoothstep(.46,.68,texture2D(cloudMap,vGround*.011+time*.0035).r);`)
       .replace('#include <emissivemap_fragment>', `if(lit>.01){vec2 glow_=texture2D(spillMap,vec2(vGround.x,-vGround.y)/${AREA.toFixed(1)}+.5).rg;totalEmissiveRadiance+=diffuseColor.rgb*lit*(vec3(1.9,1.02,.4)*glow_.r+vec3(1.,.72,.4)*glow_.g*.8);}`);
@@ -104,7 +105,7 @@ function flowerGeometry() {
 const swaying = () => {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    s.uniforms.wind = wind;
+    s.uniforms.wind = wind; s.uniforms.snow = snow; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float snow;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.6,.66,.73),snow*.8);');
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float wind;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n{float at=instanceMatrix[3].x*.35+instanceMatrix[3].z*.27;transformed.x+=(sin(wind*1.7+at)+sin(wind*2.9+at*2.3)*.4)*.05*position.y*position.y;}');
     // Both sides of a blade are lit from above, like the ground it stands on.
@@ -186,7 +187,7 @@ export function createSky(scene) {
 /** 0 at night and by day, 1 in between (evening and morning). */
 export const duskAmount = (day) => Math.min(1, 5.3 * day * Math.max(0, 1 - day) * Math.max(0, 1 - day * .6));
 
-// ---- Rain ------------------------------------------------------------------------------------------
+// ---- Rain and snow ---------------------------------------------------------------------------------
 /** Streaks that stay around the camera and fall on the graphics chip, without work for the processor. */
 export function createRain(scene) {
   const pos = [], end = [], rand = rng(61);
@@ -197,7 +198,13 @@ export function createRain(scene) {
       vertexShader: 'attribute float end;uniform float time,tilt;uniform vec3 eye;varying float vA;void main(){vec3 p;p.y=mod(position.y-time,18.);p.xz=mod(position.xz-eye.xz,40.)-20.+eye.xz;p.y+=end*.55;p.x+=p.y*tilt;vA=(1.-end*.8)*(1.-smoothstep(12.,20.,distance(p.xz,eye.xz)));gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}',
       fragmentShader: 'uniform vec3 tint;varying float vA;void main(){gl_FragColor=vec4(tint,vA*.42);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
   rain.frustumCulled = false; rain.visible = false; scene.add(rain);
-  return { update(dt, weather, eye, sheltered) { rain.visible = !sheltered && (weather === 'RAIN' || weather === 'STORM'); if (!rain.visible) return; const storm = weather === 'STORM'; u.time.value = (u.time.value + dt * (storm ? 27 : 19)) % 18; u.tilt.value = storm ? .16 : .06; u.eye.value.copy(eye); } };
+  const flakes = []; for (let i = 0; i < 1500; i++) flakes.push(rand() * 36, rand() * 14, rand() * 36);
+  const f = { time: { value: 0 }, eye: u.eye, tint: { value: new THREE.Color(0xe8f0fa) } };
+  const flurry = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(flakes, 3)), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: f,
+    vertexShader: 'uniform float time;uniform vec3 eye;varying float vA;void main(){vec3 p;float k=fract(position.x*7.3);p.y=mod(position.y-time*(.8+k*.5),14.);vec2 s=position.xz+vec2(sin(time*.7+position.z),cos(time*.6+position.x))*.6;p.xz=mod(s-eye.xz,36.)-18.+eye.xz;vec4 v=viewMatrix*vec4(p,1.);vA=1.-smoothstep(11.,18.,distance(p.xz,eye.xz));gl_PointSize=clamp((26.+k*26.)/max(.6,-v.z),1.5,9.);gl_Position=projectionMatrix*v;}',
+    fragmentShader: 'uniform vec3 tint;varying float vA;void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;gl_FragColor=vec4(tint,vA*.85*(1.-smoothstep(.2,.5,d)));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
+  flurry.frustumCulled = false; flurry.visible = false; scene.add(flurry);
+  return { update(dt, weather, eye, sheltered) { const white = weather === 'SNOW' ? 1 : 0; snow.value += (white - snow.value) * Math.min(1, dt * .8); if (Math.abs(white - snow.value) < .005) snow.value = white; flurry.visible = !sheltered && white > 0; if (flurry.visible) { f.time.value += dt * 1.5; u.eye.value.copy(eye); } rain.visible = !sheltered && (weather === 'RAIN' || weather === 'STORM'); if (!rain.visible) return; const storm = weather === 'STORM'; u.time.value = (u.time.value + dt * (storm ? 27 : 19)) % 18; u.tilt.value = storm ? .16 : .06; u.eye.value.copy(eye); } };
 }
 
 // ---- Glow around street lamps ------------------------------------------------------------------------
