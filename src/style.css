@@ -82,6 +82,9 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 7px; border-radius: 6
 .lobby-player.disconnected { opacity: .55; }
 .bot-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .bot-controls button { flex: 1; white-space: nowrap; }
+.open-game { margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: var(--raised); } .open-game label { display: flex; align-items: center; gap: 10px; font-weight: 800; } .open-game small { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }
+.finder-card { width: min(620px, 94vw); } #finderList { display: grid; gap: 8px; margin-top: 14px; max-height: 50vh; overflow-y: auto; } #finderList:empty { display: none; }
+#finderList > div { display: flex; align-items: center; gap: 12px; padding: 10px 12px 13px; border-radius: 10px; background: var(--raised); } #finderList > div > div { flex: 1; min-width: 0; } #finderList strong, #finderList small { display: block; overflow-wrap: anywhere; } #finderList small { font-size: 14px; color: var(--muted); } #finderList button { min-width: 96px; }
 .look-card { display: flex; gap: 16px; margin-bottom: 18px; padding: 12px; border-radius: 12px; background: var(--raised); }
 .look-pic { flex: 0 0 132px; height: 172px; border-radius: 10px; background: #1d2233 center/contain no-repeat; }
 .look-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; } .look-side strong { font-size: 19px; } .look-side p { flex: 1; margin: 0; font-size: 14px; color: var(--muted); }

@@ -19,6 +19,7 @@ The same game in its own window. There is no server: the match runs in the host'
 - **First start:** the app is not signed with a paid certificate, so the system warns once. Windows: **More info > Run anyway**. macOS: open it once, then **System Settings > Privacy & Security > Open Anyway**.
 - **Host:** create a game and send the room code. The match ends when the host closes the app.
 - **Join with the code:** type it and press Join. Public relays introduce the two computers (they see only encrypted text), then the game runs directly between them.
+- **Find open games:** press **Find open games** on the start screen to see games anywhere in the world, and join with one click. A game is only listed while its host has **Show in the server finder** ticked in the lobby. It is off for every new game.
 - **Join without any relay:** the host presses **Invite by text** and sends the text to one friend. The friend pastes it where the room code goes and sends the reply back.
 - **Good to know:** the host and each friend can see each other's internet address. Some strict networks (offices, some mobile internet) block direct connections; then try another network. Everyone needs the same version of the game.
 
@@ -65,7 +66,7 @@ node tools/look.mjs <path of Chrome>  # after npm run build: pictures of every t
 |---|---|
 | `server/game.js` | Rooms, phases, timers, bots walking, everything sent to players |
 | `server.js` | Normal host: web server and Socket.IO |
-| `src/desktop.js`, `src/p2p.js`, `src/relay.js` | Desktop app: choosing a game, direct connections, room codes |
+| `src/desktop.js`, `src/p2p.js`, `src/relay.js`, `src/finder.js` | Desktop app: choosing a game, direct connections, room codes, the server finder |
 | `src/host.worker.js`, `server/worker-io.js` | Desktop app: the game server inside the host's app |
 | `src-tauri/`, `src/window.js` | Desktop app: window, installers, updates (Tauri) |
 | `.github/workflows/release.yml` | Publishes each new version (see below) |

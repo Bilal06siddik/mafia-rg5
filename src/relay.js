@@ -10,7 +10,7 @@ const toText = (b) => btoa(String.fromCharCode(...b)), fromText = (t) => Uint8Ar
 // Own relays, comma-separated, in case the public ones are blocked (also used for tests).
 const relays = () => { try { const own = localStorage.getItem('rg5.relays'); if (own) return own.split(','); } catch { /* private mode */ } return RELAYS; };
 
-/** Joins the meeting place of a code. `hear(message)` gets what others say. Gives { say(message), close, reached() }. */
+/** Joins the meeting place of a code. `hear(message, sender)` gets what others say; the sender is a key made for this visit. Gives { say(message), close, reached() }. */
 export async function meet(code, hear) {
   const secret = await crypto.subtle.importKey('raw', bytes(code), 'PBKDF2', false, ['deriveBits']);
   const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes('mafia-rg5 room'), iterations: 600000 }, secret, 512));
@@ -21,7 +21,7 @@ export async function meet(code, hear) {
     if (event?.pubkey === pubkey || typeof event?.content !== 'string' || event.content.length > 20000 || seen.has(event.id)) return;
     seen.add(event.id); if (seen.size > 2000) seen.delete(seen.values().next().value);
     let message; try { const b = fromText(event.content); message = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12)))); } catch { return; } // not from someone with the code
-    if (!closed) hear(message);
+    if (!closed && message && typeof message === 'object') hear(message, event.pubkey);
   }
   function connect(url, tries = 0) {
     if (closed) return; let ws; try { ws = new WebSocket(url); } catch { return; }

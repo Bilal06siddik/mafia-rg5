@@ -27,3 +27,11 @@ export function readJoin(typed) {
 
 /** Host and friend need the same rules: 0.19.1 and 0.19.4 fit together, 0.19 and 0.20 do not. */
 export const sameGame = (a, b) => String(a).split('.').slice(0, 2).join('.') === String(b).split('.').slice(0, 2).join('.');
+
+/** A game in the server finder, as any stranger may have sent it: only what we show, in the form we expect, or null. */
+export function cleanListing(said) {
+  const count = (n, most) => (Number.isInteger(n) && n >= 0 && n <= most ? n : null), max = count(said?.max, 12), players = count(said?.players, max ?? 0), bots = count(said?.bots, players ?? 0);
+  if (typeof said?.code !== 'string' || typeof said.version !== 'string' || !/^[A-Z0-9]{6}$/.test(said.code) || !/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(said.version) || !max || !players || bots === null) return null;
+  const host = String(said.host ?? '').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').trim().slice(0, 18) || 'Guest';
+  return { code: said.code, host, players, bots, max, playing: said.playing === true, version: said.version };
+}

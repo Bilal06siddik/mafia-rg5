@@ -20,6 +20,7 @@
         <div class="room-actions">
           <button id="createRoomBtn" class="primary-btn">Create game</button>
           <div class="join-row"><input id="roomCodeInput" aria-label="Room code" maxlength="20" placeholder="Room code" autocomplete="off"/><button id="joinRoomBtn" class="secondary-btn">Join</button></div>
+          <button id="finderBtn" type="button" class="secondary-btn hidden">Find open games</button>
         </div>
         <div id="connectionHint" class="connection-hint" aria-live="polite"></div>
         <div class="menu-links"><button type="button" class="howto secondary-btn">How to play</button><button type="button" class="open-settings secondary-btn">Settings</button><button id="soundBtn" type="button" class="secondary-btn sound-btn" aria-label="Sound on or off" title="Sound on or off">🔊</button></div>
@@ -35,6 +36,7 @@
       <div class="lobby-list-head"><h3>Players</h3><span id="playerCount">0 / 12</span></div>
       <div id="lobbyPlayers" class="lobby-players"></div>
       <div id="botControls" class="bot-controls hidden"><button id="fillBotsBtn" class="secondary-btn">Fill with bots</button><button id="addBotBtn" class="secondary-btn">Add bot</button><button id="removeBotBtn" class="secondary-btn">Remove bot</button></div>
+      <div id="openGame" class="open-game hidden"><label><input id="openGameToggle" type="checkbox"> Show in the server finder</label><small id="openGameNote" aria-live="polite"></small></div>
       </div><div class="lobby-col">
       <div class="lobby-list-head"><h3>Your character</h3></div>
       <div id="characterPicker" class="look-card"></div>
@@ -127,6 +129,7 @@
     <section id="invitePanel" class="modal hidden"><div class="modal-card invite-card"><h2 id="inviteTitle"></h2><p id="inviteHelp"></p><textarea id="inviteOut" aria-label="Text to send" rows="4" readonly></textarea><button id="inviteCopy" type="button" class="secondary-btn">Copy</button>
       <div id="inviteBack"><p>2. Your friend sends a reply. Paste it here.</p><textarea id="inviteIn" aria-label="Reply from your friend" rows="4" spellcheck="false"></textarea><button id="inviteAccept" type="button" class="primary-btn">Connect</button></div>
       <p id="inviteState" aria-live="polite"></p><div class="exit-row"><button id="inviteClose" type="button" class="secondary-btn">Close</button></div></div></section>
+    <section id="finderPanel" class="modal hidden" role="dialog" aria-labelledby="finderTitle"><div class="modal-card finder-card"><h2 id="finderTitle">Open games</h2><p>Games that anyone may join, from all over the world. The host can see your internet address when you join.</p><div id="finderList"></div><p id="finderState" aria-live="polite"></p><div class="exit-row"><button id="finderClose" type="button" class="secondary-btn">Close</button></div></div></section>
     <section id="micPanel" class="modal hidden" role="dialog" aria-labelledby="micTitle"><div class="modal-card"><h2 id="micTitle"></h2><p id="micText" aria-live="polite"></p><ol id="micSteps"></ol><button id="micSystem" type="button" class="secondary-btn">Open the settings of this computer</button><div class="exit-row"><button id="micGo" type="button" class="primary-btn"></button><button id="micLater" type="button" class="secondary-btn"></button></div></div></section>
     <section id="settingsPanel" class="modal hidden"><div class="modal-card"><h2>Settings</h2><p>Saved on this computer. Changes apply at once.</p>
       <h3>Picture</h3><div class="local-settings"><label>Graphics <select id="graphicsQuality"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label><label><input id="shadowsToggle" type="checkbox" checked> Shadows</label><label>Field of view <input id="fovRange" type="range" min="60" max="95"></label><label><input id="reduceToggle" type="checkbox"> Reduce motion</label></div>
