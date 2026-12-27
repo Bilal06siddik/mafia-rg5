@@ -37,27 +37,55 @@
       </div><div class="lobby-col">
       <div class="lobby-list-head"><h3>Your character</h3></div>
       <div id="characterPicker" class="look-card"></div>
-      <div class="lobby-list-head"><h3>Game rules</h3></div>
+      <div class="lobby-list-head"><h3>Game rules</h3><span id="rulesPresetBadge" class="rules-badge">Classic</span></div>
       <div id="lobbySummary" class="lobby-summary" aria-label="Room settings"></div>
-      <details id="hostSettings" class="host-settings hidden"><summary>Change rules</summary><div class="settings-grid">
-        <label><input id="settingVoice" type="checkbox"> Voice chat</label>
-        <label><input id="settingRoleReveal" type="checkbox" checked> Reveal roles after match</label>
-        <label><input id="settingCallRoles" type="checkbox" checked> Narrator calls each role (“Doctor, wake up”)</label>
-        <label><input id="settingInfiltration" type="checkbox" checked> Physical night walks</label>
-        <label><input id="settingEvidence" type="checkbox" checked> Clues</label>
-        <label><input id="settingFootprints" type="checkbox"> Glowing trails for the Detective (running only)</label>
-        <label><input id="settingWeather" type="checkbox" checked> Changing weather</label>
-        <label><input id="settingDoctorRepeat" type="checkbox"> Doctor may repeat a target</label>
-        <label>Roles <select id="settingRolePreset"><option value="classic">Classic roles</option><option value="expanded" selected>Expanded (Bodyguard at 8+)</option></select></label>
-        <label><input id="settingJester" type="checkbox"> Jester (replaces one Civilian)</label>
-        <label><input id="settingMedium" type="checkbox"> Medium: hears the dead (replaces one Civilian)</label>
-        <label>Mafia members <select id="settingMafia"><option value="0">Auto (9+: 2)</option><option value="1">1</option><option value="2">2</option><option value="3">3 (needs 7 players)</option><option value="4">4 (needs 9 players)</option><option value="5">5 (needs 11 players)</option></select></label>
-        <label>Night seconds <select id="settingNight"><option>30</option><option selected>45</option><option>60</option><option>90</option></select></label>
-        <label>Go-home seconds <select id="settingReturn"><option>30</option><option selected>50</option><option>60</option><option>90</option></select></label>
-        <label>Walk-to-table seconds <select id="settingGather"><option>25</option><option selected>40</option><option>60</option><option>90</option></select></label>
-        <label>Discussion seconds <select id="settingDiscussion"><option>30</option><option>45</option><option>60</option><option selected>90</option><option>120</option></select></label>
-        <label>Voting seconds <select id="settingVoting"><option>20</option><option selected>30</option><option>45</option><option>60</option></select></label>
-      </div><p class="settings-footnote">Settings lock when the match starts. The host cannot view private roles or investigations.</p></details>
+      <details id="hostSettings" class="host-settings hidden"><summary><span>Change rules</span><small>Presets, roles & timers</small></summary>
+        <div class="rules-presets" id="rulesPresets" role="group" aria-label="Rule presets">
+          <button type="button" data-preset="classic">Classic</button>
+          <button type="button" data-preset="speed">Speed</button>
+          <button type="button" data-preset="chaos">Chaos</button>
+          <button type="button" data-preset="paranoia">Paranoia</button>
+        </div>
+        <div id="rulesBreakdown" class="rules-breakdown" aria-live="polite"></div>
+        <div class="rules-section">
+          <h4>Roles</h4>
+          <div class="settings-grid">
+            <label>Roles <select id="settingRolePreset"><option value="classic">Classic</option><option value="expanded" selected>Expanded (8+ BG)</option></select></label>
+            <label>Mafia members <select id="settingMafia"><option value="0">Auto (9+: 2)</option><option value="1">1</option><option value="2">2</option><option value="3">3 (needs 7 players)</option><option value="4">4 (needs 9 players)</option><option value="5">5 (needs 11 players)</option></select></label>
+            <label><input id="settingJester" type="checkbox"> Jester (replaces one Civilian)</label>
+            <label><input id="settingDoctorRepeat" type="checkbox"> Doctor may repeat a target</label>
+          </div>
+        </div>
+        <div class="rules-section">
+          <h4>Night &amp; clues</h4>
+          <div class="settings-grid">
+            <label><input id="settingInfiltration" type="checkbox" checked> Physical night walks</label>
+            <label><input id="settingEvidence" type="checkbox" checked> Clues</label>
+            <label id="footprintsRuleRow"><input id="settingFootprints" type="checkbox"> Glowing trails for the Detective (running only)</label>
+            <label><input id="settingWeather" type="checkbox" checked> Changing weather</label>
+            <label><input id="settingCallRoles" type="checkbox" checked> Narrator calls each role (“Doctor, wake up”)</label>
+          </div>
+        </div>
+        <div class="rules-section">
+          <h4>Social &amp; drama</h4>
+          <div class="settings-grid">
+            <label><input id="settingVoice" type="checkbox"> Voice chat</label>
+            <label><input id="settingRoleReveal" type="checkbox" checked> Reveal roles after match</label>
+            <label><input id="settingLastWords" type="checkbox" checked> 5s Last Words spotlight</label>
+          </div>
+        </div>
+        <div class="rules-section">
+          <h4>Timers (seconds)</h4>
+          <div class="settings-timers">
+            <label><span>Night</span><select id="settingNight"><option>30</option><option selected>45</option><option>60</option><option>90</option></select></label>
+            <label><span>Go home</span><select id="settingReturn"><option>30</option><option selected>50</option><option>60</option><option>90</option></select></label>
+            <label><span>Walk to table</span><select id="settingGather"><option>25</option><option selected>40</option><option>60</option><option>90</option></select></label>
+            <label><span>Discussion</span><select id="settingDiscussion"><option>30</option><option>45</option><option>60</option><option selected>90</option><option>120</option></select></label>
+            <label><span>Voting</span><select id="settingVoting"><option>20</option><option selected>30</option><option>45</option><option>60</option></select></label>
+          </div>
+        </div>
+        <p class="settings-footnote">Settings lock when the match starts. The host cannot view private roles or investigations.</p>
+      </details>
       </div></div>
       <div class="lobby-bottom"><div class="lobby-status"><strong id="readyNote"></strong><span id="hostLabel">You are the host</span></div><div><button type="button" class="voice-btn secondary-btn hidden" title="Microphone (M)"><i>🎤</i><span></span></button><button id="lobbyChatBtn" class="secondary-btn">Chat <em id="lobbyChatBadge" class="hidden">0</em></button><button id="leaveRoomBtn" class="secondary-btn">Leave</button><button id="enterWorldBtn" class="secondary-btn">Walk around</button><button id="readyBtn" class="secondary-btn hidden">Ready</button><button id="startMatchBtn" class="secondary-btn" style="display:none">Start game</button></div></div>
     </section>
@@ -66,13 +94,14 @@
       <div class="stamina"><div class="stamina-track"><div id="staminaFill"></div></div></div>
       <div class="crosshair"></div>
       <div id="interaction" class="interaction hidden"><kbd id="interactKey">E</kbd><span id="interactionText">Interact</span><small id="interactSub"></small></div>
-      <div id="keysCard" class="keys-card" aria-label="Controls"><section><h3>Move</h3><div class="for-living"><kbd>W A S D</kbd><span>Walk</span></div><div class="for-dead"><kbd>W A S D</kbd><span>Fly</span></div><div class="for-living"><kbd>Shift</kbd><span>Run</span></div><div class="for-dead"><kbd>Shift</kbd><span>Fly faster</span></div><div class="for-living"><kbd>Space</kbd><span>Jump: loud</span></div><div class="for-living"><kbd>C</kbd><span>Crouch: quiet</span></div><div class="for-dead"><kbd>Space</kbd><span>Fly up</span></div><div class="for-dead"><kbd>C</kbd><span>Fly down</span></div><div><kbd>Mouse</kbd><span>Look around</span></div></section><section><h3>Act</h3><div class="for-living"><kbd>E</kbd><span>Use, sit, stand up, sleep</span></div><div class="for-living"><kbd>Hold E</kbd><span>Open a door silently</span></div><div class="for-living"><kbd>Space</kbd><span>Dream while you are asleep</span></div><div class="for-living"><kbd>R</kbd><span>Look for clues in the morning</span></div><div class="for-living"><kbd>1 – 0</kbd><span>Choose a player when asked</span></div><div class="for-living"><kbd>Enter</kbd><span>Confirm your choice, or ready to vote</span></div><div class="for-living"><kbd>F</kbd><span>Lantern</span></div></section><section><h3>Talk</h3><div class="for-living"><kbd>B</kbd><span>Hold for emotes and dances</span></div><div class="for-living"><kbd>1 – 4</kbd><span>Wave, point, hand up, shrug</span></div><div><kbd>M</kbd><span>Microphone on or off</span></div><div class="for-living"><kbd>T</kbd><span>Table chat</span></div><div class="for-dead"><kbd>T</kbd><span>Ghost chat</span></div><div class="for-dead"><kbd>G</kbd><span>Bet on the Mafia, whisper to the Medium</span></div><div><kbd>N</kbd><span>Journal: clues and votes</span></div></section><section><h3>Screen</h3><div class="for-living"><kbd>V</kbd><span>First or third person</span></div><div><kbd>Tab</kbd><span>Free the mouse</span></div><div><kbd>Esc</kbd><span>Close or open the menu</span></div><div><kbd>H</kbd><span>Hide this card</span></div></section></div>
+      <div id="keysCard" class="keys-card" aria-label="Controls"><section><h3>Move</h3><div class="for-living"><kbd>W A S D</kbd><span>Walk</span></div><div class="for-dead"><kbd>W A S D</kbd><span>Fly</span></div><div class="for-living"><kbd>Shift</kbd><span>Run</span></div><div class="for-dead"><kbd>Shift</kbd><span>Fly faster</span></div><div class="for-living"><kbd>Space</kbd><span>Jump: loud</span></div><div class="for-living"><kbd>C</kbd><span>Crouch: quiet</span></div><div class="for-dead"><kbd>Space</kbd><span>Fly up</span></div><div class="for-dead"><kbd>C</kbd><span>Fly down</span></div><div><kbd>Mouse</kbd><span>Look around</span></div></section><section><h3>Act</h3><div class="for-living"><kbd>E</kbd><span>Use, sit, stand up, sleep</span></div><div class="for-living"><kbd>Hold E</kbd><span>Open a door silently</span></div><div class="for-living"><kbd>Space</kbd><span>Dream while you are asleep</span></div><div class="for-living"><kbd>R</kbd><span>Look for clues in the morning</span></div><div class="for-living"><kbd>1 – 0</kbd><span>Choose a player when asked</span></div><div class="for-living"><kbd>Enter</kbd><span>Confirm your choice, or ready to vote</span></div><div class="for-living"><kbd>F</kbd><span>Lantern</span></div></section><section><h3>Talk</h3><div class="for-living"><kbd>B</kbd><span>Hold for emotes and dances</span></div><div class="for-living"><kbd>1 – 4</kbd><span>Wave, point, hand up, shrug</span></div><div><kbd>M</kbd><span>Microphone on or off</span></div><div class="for-living"><kbd>T</kbd><span>Table chat</span></div><div class="for-dead"><kbd>T</kbd><span>Ghost chat</span></div><div class="for-dead"><kbd>G</kbd><span>Bet on the Mafia</span></div><div><kbd>N</kbd><span>Journal: clues and votes</span></div></section><section><h3>Screen</h3><div class="for-living"><kbd>V</kbd><span>First or third person</span></div><div><kbd>Tab</kbd><span>Free the mouse</span></div><div><kbd>Esc</kbd><span>Close or open the menu</span></div><div><kbd>H</kbd><span>Hide this card</span></div></section></div>
       <button id="readyVoteBtn" type="button" class="ready-vote hidden"></button>
       <aside id="roster" class="roster hidden" aria-label="Players in this match"></aside>
       <button id="pauseBtn" class="pause-btn" title="Menu (Esc)" aria-label="Menu">☰</button>
       <div id="phaseBanner" class="phase-banner"><div class="pb-row"><div class="pb-title" id="pbTitle">Village</div><div class="pb-timer hidden" id="pbTimer">0:00</div></div><div class="pb-sub" id="pbSub">Waiting for the host</div></div>
       <div class="corner-left"><strong id="locationName">Village</strong><div id="roleChip" class="role-chip hidden"><i id="roleChipIcon"></i><div><strong id="roleChipName">—</strong><span id="roleChipMates"></span></div></div></div>
       <div id="deadBadge" class="dead-badge hidden"><strong>You are a ghost</strong><span id="deadHint"></span></div>
+      <div id="lastWordsBanner" class="last-words-banner hidden" aria-live="polite"><small>Last words</small><strong id="lastWordsName"></strong><em id="lastWordsTimer">5s</em></div>
       <div id="homeMarker" class="home-marker hidden"><b></b><span>Your house</span><em id="homeMarkerDist">0 m</em></div>
       <div id="emoteWheel" class="emote-wheel hidden"><div class="ew-center" id="ewLabel">Emotes</div></div>
       <div id="talking" class="talking" aria-label="Speaking now"></div>
@@ -98,8 +127,7 @@
       <div class="exit-row"><button id="settingsClose" type="button" class="primary-btn">Done</button></div></div></section>
     <aside id="evidencePanel" class="journal" aria-label="Journal"><header><strong>Journal</strong><button id="journalClose" type="button" aria-label="Close journal">×</button></header><nav id="journalTabs" role="tablist"><button type="button" role="tab" data-tab="evidence">Evidence</button><button type="button" role="tab" data-tab="votes">Votes</button><button type="button" role="tab" data-tab="players">Players</button><button type="button" role="tab" data-tab="role">Roles</button></nav><div id="journalBody"></div></aside>
     <aside id="chatPanel" class="chat-panel hidden" aria-label="Chat"><header><strong id="chatTitle">Table chat</strong><button id="chatClose" type="button" aria-label="Close chat">×</button></header><div id="chatMessages" class="chat-messages"></div><form id="chatForm" class="chat-form"><input id="chatInput" maxlength="180" placeholder="Say something…" autocomplete="off"/><button id="chatSend" type="submit" class="secondary-btn">Send</button></form></aside>
-    <aside id="ghostPanel" class="ghost-panel hidden" aria-label="For ghosts"><header><strong>Who is the Mafia?</strong><button id="ghostClose" type="button" aria-label="Close">×</button></header><div class="ghost-body"><p id="ghostBetNote"></p><div id="ghostBets" class="game-target-list"></div>
-      <div id="ghostWhisper"><h3>Whisper to the Medium</h3><form id="ghostForm" class="chat-form"><input id="ghostText" aria-label="Whisper" autocomplete="off"/><button id="ghostSend" type="submit" class="secondary-btn">Send</button></form><p id="ghostWhisperNote" aria-live="polite"></p></div></div></aside>
+    <aside id="ghostPanel" class="ghost-panel hidden" aria-label="For ghosts"><header><strong>Who is the Mafia?</strong><button id="ghostClose" type="button" aria-label="Close">×</button></header><div class="ghost-body"><p id="ghostBetNote"></p><div id="ghostBets" class="game-target-list"></div></div></aside>
     <div id="seatAsk" class="seat-ask hidden" role="alertdialog"></div>
     <section id="resultsPanel" class="modal hidden"><div class="modal-card results-card"><div id="resultsBody"></div><div class="exit-row"><button id="resultsLobbyBtn" class="primary-btn">Back to lobby</button><span id="resultsWait">The host can take everyone back to the lobby.</span><button id="resultsClose" class="secondary-btn">Close</button></div></div></section>
     <section id="replay" class="modal hidden" role="dialog" aria-labelledby="replayTitle"><div class="modal-card replay-card"><header><h2 id="replayTitle">What really happened at night</h2><nav id="replayTabs" role="tablist"></nav></header><div class="replay-map"><canvas id="replayMap" width="900" height="900" role="img" aria-label="The village from above"></canvas><div id="replayPeople"></div><p id="replayBig"></p></div><div id="replayLog"></div><footer><button id="replayPlay" type="button" class="primary-btn">▶ Play</button><input id="replayBar" type="range" min="0" max="1" step="any" value="0" aria-label="Time in this night"><div id="replaySpeed" role="group" aria-label="Speed"></div><button id="replayClose" type="button" class="secondary-btn">Close</button></footer></div></section>

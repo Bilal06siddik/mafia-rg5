@@ -1,11 +1,11 @@
-// The dead, as only the dead see them: floating sheets with a name, and the panel where they bet and whisper.
+// The dead, as only the dead see them: floating sheets with a name, and the panel where they bet.
 import * as THREE from 'three';
-import { BET_PHASES, WHISPER_MAX, WHISPER_PHASES, isGhost } from '../shared/ghosts.js';
+import { BET_PHASES, isGhost } from '../shared/ghosts.js';
 import { damp, wrapAngle } from './avatar.js';
 import { portrait } from './ui.js';
 
 const $ = (id) => document.getElementById(id), ghosts = new Map(); // player id -> figure
-let scene = null, send = null, makeLabel = null, dropLabel = null, view = { room: null, state: null, selfId: null }, mine = { round: 0, bet: null, whisper: null }, sentAt = 0, sentPose = '', drawn = '';
+let scene = null, send = null, makeLabel = null, dropLabel = null, view = { room: null, state: null, selfId: null }, mine = { round: 0, bet: null }, sentAt = 0, sentPose = '', drawn = '';
 
 // ---- Figures -------------------------------------------------------------------------------------------------------------------
 let parts = null;
@@ -42,29 +42,25 @@ export function ghostFrame(dt, camera, yaw) {
   if (key !== sentPose || now - sentAt > 4000) { sentAt = now; sentPose = key; send('ghostMove', pose); }
 }
 
-// ---- Panel: bets and the whisper -------------------------------------------------------------------------------------------------
+// ---- Panel: bets ---------------------------------------------------------------------------------------------------------------
 export const ghostPanelOpen = () => !$('ghostPanel').classList.contains('hidden');
 export function toggleGhostPanel(on = !ghostPanelOpen()) { const show = on && isGhost(view.state, view.selfId); $('ghostPanel').classList.toggle('hidden', !show); if (show && document.pointerLockElement) document.exitPointerLock(); draw(); return show; }
 const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 function draw() {
   const { state, room, selfId } = view; if (!ghostPanelOpen()) return; if (!isGhost(state, selfId)) { $('ghostPanel').classList.add('hidden'); return; }
-  const s = state.settings || {}, now = mine.round === state.round ? mine : { bet: null, whisper: null }, open = s.roleReveal !== false && BET_PHASES.includes(state.phase);
+  const s = state.settings || {}, now = mine.round === state.round ? mine : { bet: null }, open = s.roleReveal !== false && BET_PHASES.includes(state.phase);
   put('ghostBetNote', s.roleReveal === false ? 'Roles stay secret in this room, so there is nothing to bet on.' : !open ? 'Bets are closed. They open again in the evening.' : now.bet ? 'You can change your bet until the vote is over.' : 'One bet each round, a point for every right one.');
   const living = s.roleReveal === false ? [] : state.players.filter((p) => p.alive), key = JSON.stringify([living.map((p) => [p.id, p.name]), now.bet, open]);
   if (key !== drawn) {
     drawn = key; $('ghostBets').replaceChildren(...living.map((p) => { const b = document.createElement('button'), t = document.createElement('span'); b.type = 'button'; b.className = 'game-target' + (p.id === now.bet ? ' sel' : ''); b.disabled = !open; b.setAttribute('aria-pressed', p.id === now.bet); t.textContent = p.name; b.append(portrait(room?.players?.find((x) => x.id === p.id) || p), t); b.onclick = () => send('ghostBet', { targetId: p.id }); return b; }));
   }
-  const night = WHISPER_PHASES.includes(state.phase); $('ghostWhisper').classList.toggle('hidden', !s.medium); $('ghostText').disabled = $('ghostSend').disabled = !night;
-  $('ghostText').placeholder = night ? 'A few words…' : 'Opens again in the evening';
-  put('ghostWhisperNote', night && now.whisper ? `Tonight you whisper: “${now.whisper}”. Send again to change it.` : 'At dawn the Medium hears one whisper, picked at random. They are not told who sent it.');
 }
 /** Call with every new room or game state. */
 export function syncGhosts(room, state, selfId) { view = { room, state, selfId }; draw(); }
 export function initGhosts(socket, hooks) {
-  ({ scene, send, makeLabel, dropLabel } = hooks); $('ghostText').maxLength = WHISPER_MAX;
-  socket.on('ghostState', (d) => { mine = { round: d.round, bet: d.bet, whisper: d.whisper }; sentPose = ''; for (const g of d.ghosts || []) place(g); draw(); });
+  ({ scene, send, makeLabel, dropLabel } = hooks);
+  socket.on('ghostState', (d) => { mine = { round: d.round, bet: d.bet }; sentPose = ''; for (const g of d.ghosts || []) place(g); draw(); });
   socket.on('ghostMoved', place);
-  for (const e of ['ghostBet', 'ghostWhisper']) socket.on(e, (d) => { mine = { ...(mine.round === d.round ? mine : { bet: null, whisper: null }), ...d }; draw(); });
+  socket.on('ghostBet', (d) => { mine = { ...(mine.round === d.round ? mine : { bet: null }), ...d }; draw(); });
   $('ghostClose').onclick = () => { toggleGhostPanel(false); hooks.closed(); };
-  $('ghostForm').addEventListener('submit', (e) => { e.preventDefault(); const text = $('ghostText').value.trim(); if (!text) return; send('ghostWhisper', { text }); $('ghostText').value = ''; });
 }

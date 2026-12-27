@@ -186,15 +186,27 @@ test('O. A flood of moves cannot swallow a vote', async () => {
   const m = await match(six); await m.night({}); await m.cs[1].until((c) => c.st.phase === 'VOTING'); for (let i = 0; i < 400; i++) m.cs[1].s.emit('playerMove', { position: { x: 0, y: 0, z: 9 } }); m.cs[1].s.emit('submitVote', { targetId: m.cs[4].id }); await m.cs[0].until((c) => c.st.phase !== 'VOTING'); assert.equal(m.cs[0].history[0].vote.votes[0].voter, 'P1'); m.close();
 });
 
-test('P. The dead see one nameless shadow, only inside other houses; the living see nothing', async () => {
+test('P. The dead see one blurred shadow moving across the village and in other houses, hidden near its own home; the living see nothing', async () => {
   const m = await match(['MAFIA', 'MAFIA', 'CIVILIAN', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN'], { infiltration: true, nightSeconds: 4 }, { QA_NO_SPEEDCHECK: '1' }); const n = 8, [a, b, dead] = m.cs;
   const at = (c, h, x, z) => c.s.emit('playerMove', { position: { ...toWorld(h, n, x, z), y: 0 }, moving: true });
   const kill = async (c, v) => { at(c, v.home.house, -.9, -1); await wait(40); c.s.emit('submitNightAction', { targetId: v.id }); };
   await m.night({}, async (r) => { if (r === 'MAFIA') { await kill(a, dead); await kill(b, dead); } }); assert.equal(isAlive(m, 2), false); assert.ok(m.cs.every((c) => !c.got('shadow').length), 'nobody was dead yet');
   await m.vote(Object.fromEntries([0, 1, 3, 4, 5, 6, 7].map((i) => [i, null]))); const own = a.home.house, victim = m.cs[5], other = m.cs[6];
-  await m.night({}, async (r) => { if (r !== 'MAFIA') return; for (const z of [0, 2, 4, 8]) { at(a, own, 0, z); at(b, b.home.house, 0, z); await wait(20); } at(b, other.home.house, 0, 1); await wait(40); at(a, victim.home.house, 0, 1); await wait(200); await kill(b, victim); await kill(a, victim); await wait(40); at(b, victim.home.house, 0, 6); await wait(40); at(b, b.home.house, 0, 1); await wait(40); });
-  const seen = dead.got('shadow'); assert.ok(seen.length >= 3); for (const s of seen) { assert.ok(Object.keys(s).every((k) => ['house', 'x', 'z', 'act'].includes(k))); assert.notEqual(s.house, b.home.house); assert.notEqual(s.house, own); if (!s.house) assert.deepEqual(s, { house: 0 }); }
-  assert.equal(seen[0].house, other.home.house); assert.ok(seen.some((s) => s.act && s.house === victim.home.house)); assert.deepEqual(seen.at(-1), { house: 0 }); assert.equal(seen.filter((s) => s.act).length, 1, 'only one Mafia member is ever shown');
+  await m.night({}, async (r) => { if (r !== 'MAFIA') return;
+    for (const z of [0, 2, 4, 6]) { at(a, own, 0, z); at(b, b.home.house, 0, z); await wait(20); }
+    assert.equal(dead.got('shadow').length, 0, 'hidden near own house');
+    b.s.emit('playerMove', { position: { x: 2, y: 0, z: 6 }, moving: true }); await wait(140);
+    at(b, other.home.house, 0, 1); await wait(40); at(a, victim.home.house, 0, 1); await wait(200);
+    await kill(b, victim); await kill(a, victim); await wait(40);
+    at(b, b.home.house, 0, 4); await wait(40);
+  });
+  const seen = dead.got('shadow'); assert.ok(seen.length >= 3);
+  for (const s of seen) { assert.ok(Object.keys(s).every((k) => ['house', 'x', 'z', 'act', 'hide'].includes(k))); assert.notEqual(s.house, b.home.house); assert.notEqual(s.house, own); if (s.hide) assert.deepEqual(s, { house: 0, hide: true }); }
+  assert.ok(seen.some((s) => s.house === 0 && !s.hide && Number.isFinite(s.x)), 'outdoor movement is streamed live');
+  assert.ok(seen.some((s) => s.house === other.home.house));
+  assert.ok(seen.some((s) => s.act && s.house === victim.home.house));
+  assert.deepEqual(seen.at(-1), { house: 0, hide: true });
+  assert.equal(seen.filter((s) => s.act).length, 1, 'only one Mafia member is ever shown');
   for (const c of m.cs) if (c !== dead) assert.equal(c.got('shadow').filter(() => m.cs.indexOf(c) !== 5).length, 0, `${c.name} is alive and saw it`); m.close();
 });
 test('Q. Jester option: off by default, ties and doctor saves keep them in, loses to Mafia and Town', async () => {
@@ -308,22 +320,21 @@ test('The dead see the dream scores of the match, and the living do not', async 
   await wait(100); assert.equal(best(ghost, 'P4'), 90); for (const c of m.cs) if (c !== ghost) assert.ok(c.got('dreamBoard').every((x) => !x.length), c.name);
   await m.vote({ 0: 5, 1: 5, 2: 5, 4: 5, 5: 0 }); await wait(100); assert.equal(best(voted, 'P4'), 90, 'also after being voted out'); for (const i of [0, 1, 2, 4]) assert.ok(m.cs[i].got('dreamBoard').every((x) => !x.length)); m.close();
 });
-test('Ghosts talk, fly and bet among themselves; the living learn nothing, and one whisper reaches the Medium at dawn', async () => {
-  const m = await match(['MAFIA', 'MEDIUM', 'CIVILIAN', 'CIVILIAN', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN'], { medium: true }), [maf, medium, ghost, second, alive] = m.cs, spy = new Client(m.srv.port, 'Spy'); await spy.ready; assert.ok((await spy.ask('joinRoom', { name: 'Spy', code: m.code, resumeToken: spy.token })).spectator);
-  const at = { x: 1, y: 9, z: 2, yaw: 0 }, haunt = (c, text) => { c.s.emit('ghostMove', at); c.s.emit('ghostWhisper', { text }); c.s.emit('ghostBet', { targetId: maf.id }); };
-  await m.night({ MAFIA: 2 }, async (r) => { if (r === 'MAFIA') for (const c of [alive, spy]) haunt(c, 'LEAK alive'); });
-  await ghost.until((c) => c.got('ghostState').length); ghost.s.emit('chatMessage', { text: 'LEAK day' }); ghost.s.emit('ghostWhisper', { text: 'LEAK by day' });
+test('Ghosts talk, fly and bet among themselves; the living learn nothing', async () => {
+  const m = await match(['MAFIA', 'DOCTOR', 'CIVILIAN', 'CIVILIAN', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN']), [maf, doc, ghost, second, alive] = m.cs, spy = new Client(m.srv.port, 'Spy'); await spy.ready; assert.ok((await spy.ask('joinRoom', { name: 'Spy', code: m.code, resumeToken: spy.token })).spectator);
+  const at = { x: 1, y: 9, z: 2, yaw: 0 }, haunt = (c) => { c.s.emit('ghostMove', at); c.s.emit('ghostBet', { targetId: maf.id }); };
+  await m.night({ MAFIA: 2 }, async (r) => { if (r === 'MAFIA') for (const c of [alive, spy]) haunt(c); });
+  await ghost.until((c) => c.got('ghostState').length); ghost.s.emit('chatMessage', { text: 'LEAK day' });
   await m.vote({ 0: null, 1: null, 3: null, 4: null, 5: null, 6: null }); let asleep = false;
   await m.night({ MAFIA: 3 }, async () => { if (asleep) return; asleep = true;
-    ghost.s.emit('chatMessage', { text: 'LEAK night' }); alive.s.emit('chatMessage', { text: 'from bed' }); ghost.s.emit('ghostMove', { ...at, y: 900 }); ghost.s.emit('ghostWhisper', { text: 'x'.repeat(200) }); await wait(60); assert.equal(ghost.got('ghostWhisper').at(-1).whisper.length, 60);
-    haunt(ghost, 'WHISPER it is P0'); ghost.s.emit('ghostBet', { targetId: medium.id }); ghost.s.emit('ghostBet', { targetId: ghost.id }); ghost.s.emit('ghostBet', { targetId: maf.id }); await wait(60); });
+    ghost.s.emit('chatMessage', { text: 'LEAK night' }); alive.s.emit('chatMessage', { text: 'from bed' }); ghost.s.emit('ghostMove', { ...at, y: 900 });
+    haunt(ghost); ghost.s.emit('ghostBet', { targetId: doc.id }); ghost.s.emit('ghostBet', { targetId: ghost.id }); ghost.s.emit('ghostBet', { targetId: maf.id }); await wait(60); });
   assert.deepEqual(ghost.got('chatMessage').map((x) => x.text), ['LEAK day', 'LEAK night'], 'nobody else spoke, and a sleeper cannot');
   await second.until((c) => c.got('ghostState').length); await wait(60); assert.deepEqual(second.got('ghostState')[0].ghosts, [{ id: ghost.id, ...at }]); assert.deepEqual(second.got('chatHistory').at(-1).map((x) => x.text), ['LEAK day', 'LEAK night'], 'a new ghost can read back');
   second.s.emit('ghostMove', at); await ghost.until((c) => c.got('ghostMoved').length); assert.equal(ghost.got('ghostMoved')[0].id, second.id);
-  const heard = [...medium.journal.values()].filter((e) => e.kind === 'WHISPER'); assert.equal(heard.length, 1); assert.match(heard[0].clue, /WHISPER it is P0/); assert.ok(!JSON.stringify(heard).includes('P2'), 'the sender stays secret');
-  medium.s.emit('shareEvidence', { id: heard[0].id }); second.s.close(); await wait(60); second.log = []; second.open(); await second.ready; assert.ok((await second.ask('resumeSession', { resumeToken: second.token })).ok); await second.until((c) => c.got('chatHistory').at(-1)?.length === 2);
-  second.s.emit('ghostBet', { targetId: medium.id }); await wait(60); const before = JSON.stringify(m.cs.filter((c) => ![ghost, second].includes(c)).concat(spy).map((c) => c.log.filter((x) => c !== medium || x.d?.kind !== 'WHISPER')));
-  for (const word of ['LEAK', 'WHISPER', 'ghostState', 'ghostMoved', 'ghostBet', 'ghostWhisper']) assert.ok(!before.includes(word), `${word} reached someone who is not a ghost`);
+  second.s.close(); await wait(60); second.log = []; second.open(); await second.ready; assert.ok((await second.ask('resumeSession', { resumeToken: second.token })).ok); await second.until((c) => c.got('chatHistory').at(-1)?.length === 2);
+  second.s.emit('ghostBet', { targetId: doc.id }); await wait(60); const before = JSON.stringify(m.cs.filter((c) => ![ghost, second].includes(c)).concat(spy).map((c) => c.log));
+  for (const word of ['LEAK', 'ghostState', 'ghostMoved', 'ghostBet']) assert.ok(!before.includes(word), `${word} reached someone who is not a ghost`);
   await m.vote({ 0: 4, 1: 0, 4: 0, 5: 0, 6: 0 }); await maf.until((c) => c.results); assert.deepEqual(maf.results.bets, [{ id: ghost.id, right: 1, total: 1, name: 'P2' }, { id: second.id, right: 0, total: 1, name: 'P3' }]); spy.s.close(); m.close();
 });
 
@@ -410,4 +421,26 @@ test('Night replay: secret during the match, complete after it, and never there 
     assert.deepEqual(maf.results.replay, [1]); assert.equal(n.homes[victim.id], victim.home.house); assert.ok(n.paths[maf.id].length >= 9); assert.equal(n.paths[victim.id], undefined, 'slept');
     assert.ok(n.marks.some((x) => x.k === 'PICK' && x.role === 'MAFIA' && x.to === victim.id)); assert.ok(n.marks.some((x) => x.k === 'KILL' && x.to === victim.id)); assert.equal(await ask(maf, 9), null); m.close();
   }
+});
+
+test('Dynamic seats, Last Words spotlight, and wearable Last Match MVP Crown', async () => {
+  const m = await match(['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN'], { lastWords: true }, { TEST_LAST_WORDS: '600' }), [maf, doc, det, c1, c2] = m.cs;
+  const seats = m.cs.map((c) => c.room.players.find((p) => p.id === c.id).homeSeat).sort((a, b) => a - b);
+  assert.deepEqual(seats, [0, 1, 2, 3, 4], 'every player gets one seat matching player count');
+  await m.night({ DOCTOR: 1, MAFIA: 4 });
+  await m.vote({ 0: 1, 1: 0, 2: 0, 3: 0 });
+  const vr = doc.got('voteResult').at(-1);
+  assert.equal(vr.lastWordsMs, 600); assert.equal(vr.eliminated.id, maf.id);
+  maf.s.emit('chatMessage', { text: 'WAIT NO' }); await wait(80);
+  assert.ok(doc.got('chatMessage').some((x) => x.text === 'WAIT NO'), 'doomed player can speak during Last Words');
+  await doc.until((c) => c.results);
+  const mvpId = doc.results.best[0]; assert.ok(mvpId);
+  const mvpClient = m.cs.find((c) => c.id === mvpId);
+  const inResults = doc.room.players.find((p) => p.id === mvpId);
+  assert.equal(inResults.mvp, true); assert.equal(inResults.wearingCrown, true);
+  m.cs[0].s.emit('nextRound'); await doc.until((c) => c.st.phase === 'LOBBY');
+  assert.equal(doc.room.players.find((p) => p.id === mvpId).wearingCrown, true, 'crown stays on in lobby');
+  mvpClient.s.emit('setCrown', false); await doc.until((c) => c.room.players.find((p) => p.id === mvpId).wearingCrown === false);
+  assert.equal(doc.room.players.find((p) => p.id === mvpId).mvp, true);
+  m.close();
 });

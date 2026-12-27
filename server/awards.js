@@ -21,7 +21,7 @@ export function silliest({ rounds, roles, tape = [], alive = new Set() }) {
   give('🤨', 'Just has that face', (id) => (town(id) ? got.get(id) : 0), 3, (n) => `Innocent, but got ${n} votes`);
   give('😇', 'Butter would not melt', (id) => (mafia(id) && votes > 1 && !got.get(id) ? 1 : 0), 1, () => 'Mafia, and nobody ever voted for them');
   give('👟', 'Walked the furthest', (id) => Math.round(metres.get(id)), 60, (n) => `${n} metres in the dark`);
-  give('😴', 'Slept through everything', (id) => (alive.has(id) && !metres.get(id) && ['CIVILIAN', 'MEDIUM', 'JESTER'].includes(roles.get(id)) ? tape.length : 0), 2, (n) => `${n} nights in bed and still alive`);
+  give('😴', 'Slept through everything', (id) => (alive.has(id) && !metres.get(id) && ['CIVILIAN', 'JESTER'].includes(roles.get(id)) ? tape.length : 0), 2, (n) => `${n} nights in bed and still alive`);
   give('🤐', 'No comment', (id) => (cast.get(id).length && !real(id).length ? cast.get(id).length : 0), 2, (n) => `Skipped all ${n} votes`);
   const first = rounds.find((r) => r.night?.killed)?.night.killed; if (first) all.push({ icon: '🪦', title: 'Early night', ids: [first], text: 'The first one the Mafia came for' });
   const seen = new Set(), fresh = all.filter((a) => { const n = a.ids.some((id) => !seen.has(id)); a.ids.forEach((id) => seen.add(id)); return n; });

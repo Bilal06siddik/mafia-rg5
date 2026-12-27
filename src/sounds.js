@@ -26,15 +26,29 @@ const last = {};
 /** One of the recordings of a kind, never the same one twice in a row. */
 export function pick(kind, n) { let i = Math.floor(Math.random() * (n - 1)); if (i >= (last[kind] ?? n)) i++; last[kind] = i; return kind + i; }
 
-const GROUND = { GRASS: 'grass', STONE: 'stone', WOOD: 'wood', GRAVEL: 'gravel' };
+const GROUND = { GRASS: 'grass', STONE: 'stone', WOOD: 'wood', GRAVEL: 'gravel', HOLLOW_WOOD: 'wood', STONE_RIM: 'stone' };
 /** A step you hear while awake. `distance` is 0 for your own. */
 export function footstep(ac, { distance = 0, sprinting = false, crouched = false, surface = 'GRASS', occluded = false, pan = 0 } = {}) {
   const kind = GROUND[surface] || GROUND.GRASS, far = 1 / (1 + distance * .22);
-  play(ac, pick(kind, 6), { gain: near(.4 * (crouched ? .3 : sprinting ? 1.35 : 1) * far * (occluded ? .35 : 1), .08), rate: near(1, .04), pan, cut: occluded ? 750 : distance > 1 ? Math.max(1800, 12000 * far) : 0, echo: distance > 1 ? .12 : 0 });
+  const gain = near(.4 * (crouched ? .3 : sprinting ? 1.35 : 1) * far * (occluded ? .35 : 1), .08);
+  const cut = occluded ? 750 : distance > 1 ? Math.max(1800, 12000 * far) : 0, echo = distance > 1 ? .12 : 0;
+  play(ac, pick(kind, 6), { gain, rate: near(surface === 'HOLLOW_WOOD' ? .84 : surface === 'STONE_RIM' ? 1.18 : 1, .04), pan, cut, echo });
+  if (surface === 'HOLLOW_WOOD') play(ac, 'knock', { gain: gain * .55, rate: near(.78, .06), pan, cut: cut || 1800, echo });
+  if (surface === 'STONE_RIM') play(ac, 'tap', { gain: gain * .42, rate: near(1.28, .05), pan, cut, echo });
 }
 /** Both feet hitting the ground after a jump. */
 export function landing(ac, { distance = 0, ...where } = {}) {
-  footstep(ac, { ...where, distance, sprinting: true }); play(ac, 'thud', { gain: near(.22 / (1 + distance * .22) * (where.occluded ? .35 : 1), .08), rate: near(1.15, .05), pan: where.pan || 0, cut: 700 });
+  footstep(ac, { ...where, distance, sprinting: true });
+  const far = 1 / (1 + distance * .22) * (where.occluded ? .35 : 1), pan = where.pan || 0;
+  if (where.surface === 'HOLLOW_WOOD') {
+    play(ac, 'knock', { gain: near(.48 * far, .07), rate: near(.72, .05), pan, cut: 1400, echo: .18 });
+    play(ac, 'thud', { gain: near(.3 * far, .08), rate: near(.92, .05), pan, cut: 580 });
+  } else if (where.surface === 'STONE_RIM') {
+    play(ac, 'tap', { gain: near(.5 * far, .07), rate: near(1.32, .05), pan, echo: .16 });
+    play(ac, 'thud', { gain: near(.18 * far, .08), rate: near(1.35, .05), pan, cut: 1200 });
+  } else {
+    play(ac, 'thud', { gain: near(.22 * far, .08), rate: near(1.15, .05), pan, cut: 700 });
+  }
 }
 // What sleepers hear comes in three distances only (4, 10 and 24). Each one is clearly quieter and duller than the one before, even when it runs.
 export const fromBed = (distance) => (distance <= 4 ? [1, 5200, .12] : distance <= 10 ? [.42, 1900, .3] : [.17, 900, .45]);

@@ -4,7 +4,7 @@ import { scoreBets, teamOf } from './rules.js';
 
 export const POINTS = {
   win: 3,
-  vote: 3, noPower: 1, firstVote: 2, votedOut: 2, // a vote for a Mafia member; extra for a Civilian or Medium, who have only their vote; in the first vote of the match; if they go out
+  vote: 3, noPower: 1, firstVote: 2, votedOut: 2, // a vote for a Mafia member; extra for a Civilian, who has only their vote; in the first vote of the match; if they go out
   save: 3, saveDetective: 2, ward: 2,   // Doctor and Bodyguard; ward = somebody they protected helps vote a Mafia member out
   find: 2, findOut: 2,                  // Detective: finds a Mafia member, then votes them out
   kill: 2, killSpecial: 1, frame: 2, escape: 1, // Mafia
@@ -12,7 +12,7 @@ export const POINTS = {
   bet: 1,
 };
 
-const votePoints = (role) => POINTS.vote + (['CIVILIAN', 'MEDIUM'].includes(role) ? POINTS.noPower : 0);
+const votePoints = (role) => POINTS.vote + (role === 'CIVILIAN' ? POINTS.noPower : 0);
 
 /**
  * rounds: [{ night: { actions, killed, target, savedBy }, votes: Map voter -> target or null, out }], oldest first. votes is missing if the match ended at night.
@@ -68,5 +68,5 @@ export const POINTS_GUIDE = {
   DOCTOR: `${protect}. ${votes('DOCTOR')}.`, BODYGUARD: `${protect}. ${votes('BODYGUARD')}.`,
   DETECTIVE: `+${p.find} for finding a Mafia member, +${p.findOut} for then voting them out. ${votes('DETECTIVE')}.`,
   JESTER: `+${p.jesterVote} for each vote you get, +${p.jesterOut} when you are voted out.`,
-  MEDIUM: `${votes('MEDIUM')}.`, CIVILIAN: `${votes('CIVILIAN')}.`,
+  CIVILIAN: `${votes('CIVILIAN')}.`,
 };

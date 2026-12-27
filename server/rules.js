@@ -18,11 +18,10 @@ export function turnFloor(role, alive, nightSeconds, walking = true, rng = Math.
 
 /** Host choice (0 = automatic). Any number works as long as the Mafia starts outnumbered; at half or more it would win before the first vote. */
 export const mafiaFor = (n, wanted = 0) => (wanted ? Math.max(1, Math.min(wanted, Math.floor((n - 1) / 2))) : mafiaCount(n));
-export function buildRoles(n, preset = 'classic', rng = Math.random, mafia = 0, jester = false, medium = false) {
+export function buildRoles(n, preset = 'classic', rng = Math.random, mafia = 0, jester = false) {
   const list = [...Array(mafiaFor(n, mafia)).fill('MAFIA'), 'DOCTOR', 'DETECTIVE'];
   if (preset === 'expanded' && n >= 8) list.push('BODYGUARD');
   if (jester) list.push('JESTER'); // optional, takes the place of one Civilian
-  if (medium) list.push('MEDIUM'); // the same
   while (list.length < n) list.push('CIVILIAN');
   return shuffle(list.slice(0, n), rng);
 }

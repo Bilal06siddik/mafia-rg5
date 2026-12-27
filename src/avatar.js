@@ -77,6 +77,30 @@ function giveMouth(model, look) {
   return { bone, mesh };
 }
 
+let crownCache = null;
+function makeCrown() {
+  if (!crownCache) {
+    crownCache = {
+      gold: new THREE.MeshStandardMaterial({ color: 0xffd24a, emissive: 0x6b4500, emissiveIntensity: .38, roughness: .28, metalness: .72 }),
+      gem: new THREE.MeshStandardMaterial({ color: 0xe63946, emissive: 0x6b0b16, emissiveIntensity: .45, roughness: .22, metalness: .15 }),
+      band: new THREE.CylinderGeometry(.21, .185, .11, 10, 1, false),
+      prong: new THREE.ConeGeometry(.058, .15, 4),
+      pearl: new THREE.SphereGeometry(.024, 6, 6),
+      jewel: new THREE.OctahedronGeometry(.026, 0),
+    };
+  }
+  const { gold, gem, band, prong, pearl, jewel } = crownCache, g = new THREE.Group();
+  const b = new THREE.Mesh(band, gold); b.position.y = .055; b.castShadow = true; g.add(b);
+  for (let i = 0; i < 5; i++) {
+    const a = i * Math.PI * 2 / 5, rx = Math.sin(a) * .175, rz = Math.cos(a) * .175;
+    const p = new THREE.Mesh(prong, gold); p.position.set(rx, .165, rz); p.rotation.y = a; p.castShadow = true; g.add(p);
+    const tip = new THREE.Mesh(pearl, gold); tip.position.set(rx, .245, rz); g.add(tip);
+    const j = new THREE.Mesh(jewel, gem); j.position.set(Math.sin(a) * .202, .055, Math.cos(a) * .202); g.add(j);
+  }
+  g.rotation.z = -.08;
+  return g;
+}
+
 export function createCharacter(name = 'Guest', _color, modelName = null) {
   const root = new THREE.Group();
   const body = new THREE.Group(); root.add(body);
@@ -86,7 +110,8 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
   const head = { visible: true }; // first-person hides the whole model
   const ch = {
     root, body, label, head, labelCanvas, model: null, mixer: null, actions: {}, current: null, face: null, open: 0, talk: 0, modelName: validLook(modelName) || modelFor(name),
-    state: { mode: 'stand', loop: 'idle', oneShot: null, oneShotUntil: 0 }, crouchW: 0, footfalls: 0,
+    state: { mode: 'stand', loop: 'idle', oneShot: null, oneShotUntil: 0 }, crouchW: 0, footfalls: 0, hasCrown: false, crown: null,
+    setCrown(on) { ch.hasCrown = Boolean(on); if (ch.crown) ch.crown.visible = ch.hasCrown; },
     setName(n) {
       const ctx = labelCanvas.getContext('2d'); const W = 512, H = 96, text = String(n).slice(0, 30);
       ctx.clearRect(0, 0, W, H); ctx.font = '600 40px "Nunito", system-ui, sans-serif'; const wide = ctx.measureText(text).width; if (wide > W - 60) ctx.font = `600 ${Math.floor(40 * (W - 60) / wide)}px "Nunito", system-ui, sans-serif`;
@@ -131,6 +156,7 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
       if (sign && ch.signName !== sign) { if (ch.sign) ch.sign.stop(); ch.sign = ch.actions[sign]; ch.signName = sign; ch.signW = 0; ch.sign?.reset().play(); }
       if (ch.sign) { ch.signW += ((sign ? 1 : 0) - ch.signW) * (1 - Math.exp(-dt * 12)); if (!sign && ch.signW < .02) { ch.sign.stop(); ch.sign = ch.signName = null; } else ch.sign.setEffectiveWeight(ch.signW / (1.02 - ch.signW)); }
       if (ch.wear) ch.wear.userData.inBed = key === 'lie';
+      if (ch.crown) ch.crown.visible = ch.hasCrown && key !== 'lie' && key !== 'dead';
       if (ch.hold) ch.hold.visible = key === 'stand' && !st.oneShot && !ch.sign && ch.crouchW < .3;
       if (st.oneShot?.startsWith('DANCE_') && (!s.gesture || s.air || (s.speed || 0) > .4)) st.oneShot = null;
       if (st.oneShot && now < st.oneShotUntil) { pose(dt); placeBody(key, dt); return; }
@@ -173,10 +199,14 @@ export function createCharacter(name = 'Guest', _color, modelName = null) {
   ch.setModel = (next, tries = 0) => { ch.modelName = next; if (ch.model && ch.loaded === next) return; loadModel(next).then(({ scene, scale, clips, hold, mesh }) => {
     if (ch.modelName !== next || ch.loaded === next) return;
     if (ch.model) { ch.mixer.stopAllAction(); body.remove(ch.model); ch.mixer.uncacheRoot(ch.model); ch.actions = {}; ch.current = ch.sign = ch.signName = null; ch.crouchW = 0; ch.state.mode = 'stand'; ch.state.oneShot = null; } ch.loaded = next;
-    const model = scene; ch.hold = hold || null; ch.wear = mesh || null; label.position.y = Math.max(2.15, mesh ? mesh.geometry.boundingBox.max.y * scale + .14 : 0); /* names float above tall hats */ model.scale.setScalar(scale); body.add(model); ch.model = model; ch.face = giveMouth(model, next);
+    const model = scene; ch.hold = hold || null; ch.wear = mesh || null; const topRigY = mesh ? mesh.geometry.boundingBox.max.y : 2.38; label.position.y = Math.max(2.15, topRigY * scale + .14); /* names float above tall hats */ model.scale.setScalar(scale); body.add(model); ch.model = model; ch.face = giveMouth(model, next);
     ch.mixer = new THREE.AnimationMixer(model);
     for (const [n, c] of Object.entries(clips)) ch.actions[n] = ch.mixer.clipAction(c);
     const idle = ch.play('Idle', { fade: 0 }); if (idle) idle.time = Math.random() * idle.getClip().duration; // a crowd does not breathe in step
+    ch.mixer.update(0); model.updateMatrixWorld(true);
+    const headBone = model.getObjectByName('head') || model;
+    const crown = makeCrown(), hp = new THREE.Vector3(); headBone.getWorldPosition(hp); model.worldToLocal(hp);
+    crown.position.set(0, Math.max(.46, topRigY - hp.y + .02), 0); crown.visible = ch.hasCrown; headBone.add(crown); ch.crown = crown;
   }).catch((e) => { console.warn('character model failed', e); if (tries < 5) setTimeout(() => { if (ch.modelName === next && ch.loaded !== next) ch.setModel(next, tries + 1); }, 600 * 2 ** tries); }); }; // a piece did not arrive: ask again
   ch.setModel(ch.modelName);
   return ch;

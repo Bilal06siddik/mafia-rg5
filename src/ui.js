@@ -14,9 +14,9 @@ import { closeReplay, openReplay, replayOpen } from './replay.js';
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const store = { get(k, d) { try { return localStorage.getItem('rg5.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('rg5.' + k, String(v)); } catch { /* private mode */ } } };
-const NAME = { MAFIA: 'Mafia', DOCTOR: 'Doctor', DETECTIVE: 'Detective', BODYGUARD: 'Bodyguard', JESTER: 'Jester', MEDIUM: 'Medium', CIVILIAN: 'Civilian' };
-export const ROLE_COLOR = { MAFIA: '#e2483d', DOCTOR: '#35b56a', DETECTIVE: '#4a8df0', BODYGUARD: '#e39a2d', JESTER: '#b565e0', MEDIUM: '#3fc1c9', CIVILIAN: '#8fa3c9' };
-export const ROLE_ICON = { MAFIA: '🔪', DOCTOR: '💊', DETECTIVE: '🔍', BODYGUARD: '🛡️', JESTER: '🃏', MEDIUM: '🔮', CIVILIAN: '🏠' };
+const NAME = { MAFIA: 'Mafia', DOCTOR: 'Doctor', DETECTIVE: 'Detective', BODYGUARD: 'Bodyguard', JESTER: 'Jester', CIVILIAN: 'Civilian' };
+export const ROLE_COLOR = { MAFIA: '#e2483d', DOCTOR: '#35b56a', DETECTIVE: '#4a8df0', BODYGUARD: '#e39a2d', JESTER: '#b565e0', CIVILIAN: '#8fa3c9' };
+export const ROLE_ICON = { MAFIA: '🔪', DOCTOR: '💊', DETECTIVE: '🔍', BODYGUARD: '🛡️', JESTER: '🃏', CIVILIAN: '🏠' };
 /** The microphone sign next to a name. src/voice.js keeps it up to date; a click stops or starts hearing that player. */
 const voiceMark = (p) => { const b = el('button', 'mic'); b.type = 'button'; b.dataset.voice = p.id; return b; };
 export const roleName = (r) => NAME[r] || '';
@@ -30,7 +30,6 @@ export function roleGuide(role, s = {}) {
     DETECTIVE: { goal: 'Get every Mafia member voted out.', night: walk ? `You wake last. Choose one player to learn at once whether they are Mafia. You may then step outside ${trails ? 'to see glowing 3D trails from everyone who ran tonight' : 'and look around'}. Return to bed (E) when done.` : 'Choose one player. You learn at once whether they are Mafia.', tips: trails ? ['Only you see the result. It is kept in your journal.', s.jester && 'The Jester shows up as "not Mafia".', 'All trails glow the same color—you see where people ran, not who they are.', 'Walking and crouching leave no trails, and anyone can claim to be the Detective at the table.', 'The names over the houses show whose door a trail leads to.'].filter(Boolean) : ['Only you see the result. It is kept in your journal.', s.jester && 'The Jester shows up as "not Mafia".', 'Claiming your role makes you a target.'].filter(Boolean) },
     BODYGUARD: { goal: 'Get every Mafia member voted out.', night: walk ? 'Walk to another player\'s front porch and press E to guard them, then return to bed.' : 'Choose another player to guard. You cannot guard yourself.', tips: ['Your guard blocks the attack and you both survive.', 'You are not told whether you saved someone.'] },
     JESTER: { goal: 'Get yourself voted out at the table. You win alone.', night: 'You have no night ability. Sleep and listen to your neighbors.', tips: ['Being killed at night does not count.', 'Look suspicious, or counter-claim Detective to draw votes.'] },
-    MEDIUM: { goal: 'Get every Mafia member voted out.', night: 'You sleep like everyone else. Once somebody has died, a ghost\'s whisper reaches you at dawn. It is kept in your journal.', tips: ['If several ghosts whisper, you hear only one, picked at random.', 'You are not told who whispered. Dead Mafia members can whisper too, and they lie.', 'Only you hear it, and it cannot be shared as proof. Claiming to be the Medium makes you a target.'] },
     CIVILIAN: { goal: 'Get every Mafia member voted out.', night: 'You have no night ability. Listen for doors and footsteps at your left and right neighbors\' houses.', tips: [s.evidence !== false && 'Compare what you heard from adjacent houses with the rest of the table.', s.evidence !== false && 'In the morning, press R near open doors and beds.', 'Compare what people say with who voted for whom.'].filter(Boolean) },
   }[role];
 }
@@ -107,7 +106,7 @@ export function addChatMessage(msg) {
 }
 export function setChatHistory(list) { chatMessages = Array.isArray(list) ? list.slice(-60) : []; chatUnread = 0; chatBadge(); if (chatOpen()) drawChat(); }
 export function clearChat() { chatMessages = []; chatUnread = 0; chatBadge(); if (chatOpen()) drawChat(); }
-const KIND = { DOOR: 'Door', SOUND: 'Sound', INFILTRATION: 'Disturbed room', WINDOW: 'Window', LAMP: 'Lamp', INVESTIGATION: 'Investigation', WHISPER: 'Whisper' };
+const KIND = { DOOR: 'Door', SOUND: 'Sound', INFILTRATION: 'Disturbed room', WINDOW: 'Window', LAMP: 'Lamp', INVESTIGATION: 'Investigation' };
 function draw() {
   const body = $('#journalBody'); if (!body) return; body.innerHTML = '';
   document.querySelectorAll('#journalTabs button').forEach((b) => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
@@ -121,8 +120,8 @@ function drawEvidence(body) {
     const row = el('div', 'j-item' + (r.available === false ? ' old' : '') + (r.seen ? '' : ' new')), top = el('div', 'j-top');
     top.append(el('b', '', KIND[r.kind] || 'Observation'), el('span', '', r.place || ''), el('time', '', new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))); row.append(top, el('p', '', r.clue));
     const tags = el('div', 'j-tags'); const tag = (t, c = '') => tags.append(el('span', c, t));
-    if (!r.seen) tag('New', 'hot'); tag(r.sharedBy ? `Shared by ${r.sharedBy}` : r.source === 'heard' ? 'You heard this' : r.source === 'result' ? 'Your result' : r.source === 'spirit' ? 'Only the Medium hears this' : 'You inspected this'); tag(r.shared ? 'Everyone knows' : 'Only you');
-    if (!['heard', 'result', 'spirit'].includes(r.source)) tag(r.available === false ? 'Gone now' : 'Still there');
+    if (!r.seen) tag('New', 'hot'); tag(r.sharedBy ? `Shared by ${r.sharedBy}` : r.source === 'heard' ? 'You heard this' : r.source === 'result' ? 'Your result' : 'You inspected this'); tag(r.shared ? 'Everyone knows' : 'Only you');
+    if (!['heard', 'result'].includes(r.source)) tag(r.available === false ? 'Gone now' : 'Still there');
     if (canShare && !r.shared && ['heard', 'inspected'].includes(r.source)) { const b = el('button', 'j-share', 'Share with everyone'); b.onclick = () => hooks.share(r.id); tags.append(b); }
     row.append(tags); body.append(row);
   }
@@ -150,7 +149,7 @@ function drawPlayers(body) {
 }
 function drawRole(body) {
   const s = view.state?.settings || {}; if (view.role) { body.append(el('div', 'j-round', 'Your role'), guideBlock(view.role, s)); }
-  body.append(el('div', 'j-round', 'All roles in this room')); const list = ['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', ...(s.rolePreset === 'expanded' && (view.room?.players?.length || 0) + (view.room?.left?.length || 0) >= 8 ? ['BODYGUARD'] : []), ...(s.jester ? ['JESTER'] : []), ...(s.medium ? ['MEDIUM'] : [])]; for (const r of list) if (r !== view.role) body.append(guideBlock(r, s));
+  body.append(el('div', 'j-round', 'All roles in this room')); const list = ['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', ...(s.rolePreset === 'expanded' && (view.room?.players?.length || 0) + (view.room?.left?.length || 0) >= 8 ? ['BODYGUARD'] : []), ...(s.jester ? ['JESTER'] : [])]; for (const r of list) if (r !== view.role) body.append(guideBlock(r, s));
 }
 
 // ---- Characters --------------------------------------------------------------------------------
@@ -161,10 +160,34 @@ function paint(node, look, ...view) { const src = faces.get(look + view); if (sr
 export function portrait(p) { const i = el('i', 'face'); i.textContent = (p.name || 'G')[0].toUpperCase(); if (paint(i, characterOf(p), 'badge', 96, 96)) i.textContent = ''; return i; }
 function wear(look) { chosen = look; store.set('character', look); drawPicker(); hooks.character(look); }
 function drawPicker() {
-  const box = $('#characterPicker'), me = view.room?.players.find((p) => p.id === view.selfId), look = chosen || characterOf(me || { name: 'Guest' }); if (box.dataset.look === look) return; box.dataset.look = look; box.innerHTML = '';
+  const box = $('#characterPicker'), me = view.room?.players.find((p) => p.id === view.selfId), look = chosen || characterOf(me || { name: 'Guest' });
+  const crownKey = `${look}|${me?.mvp ? 1 : 0}|${me?.wearingCrown ? 1 : 0}`;
+  if (box.dataset.look === crownKey) return; box.dataset.look = crownKey; box.innerHTML = '';
   const pic = el('i', 'look-pic'), side = el('div', 'look-side'), change = el('button', 'primary-btn', 'Change look'), any = el('button', 'secondary-btn', 'Surprise me'); change.type = any.type = 'button'; change.id = 'changeLookBtn'; paint(pic, look, 'body', 200, 260);
   change.onclick = () => openCloset(look, wear); any.onclick = () => { const left = ALL_LOOKS.filter((x) => x !== look); wear(left[Math.floor(Math.random() * left.length)]); };
-  side.append(el('strong', '', nameOfLook(look)), el('p', '', 'Everyone sees the look you choose. It never says anything about your role.'), change, any); box.append(pic, side);
+  side.append(el('strong', '', nameOfLook(look)), el('p', '', 'Everyone sees the look you choose. It never says anything about your role.'), change, any);
+  if (me?.mvp) {
+    const crown = el('button', 'secondary-btn crown-toggle' + (me.wearingCrown ? ' on' : ''), me.wearingCrown ? '👑 MVP Crown: On' : '👑 MVP Crown: Off');
+    crown.type = 'button'; crown.setAttribute('aria-pressed', String(Boolean(me.wearingCrown)));
+    crown.onclick = () => hooks.crown?.(!me.wearingCrown);
+    side.append(crown);
+  }
+  box.append(pic, side);
+}
+
+// ---- Rule presets ------------------------------------------------------------------------------
+export const RULE_PRESETS = {
+  classic: { label: 'Classic', rolePreset: 'expanded', mafiaCount: 0, jester: false, doctorRepeat: false, infiltration: true, evidence: true, footprints: false, weather: true, callRoles: true, roleReveal: true, lastWords: true, nightSeconds: 45, returnSeconds: 50, gatherSeconds: 40, discussionSeconds: 90, votingSeconds: 30 },
+  speed: { label: 'Speed', rolePreset: 'expanded', mafiaCount: 0, jester: false, doctorRepeat: false, infiltration: true, evidence: true, footprints: false, weather: true, callRoles: true, roleReveal: true, lastWords: true, nightSeconds: 30, returnSeconds: 30, gatherSeconds: 25, discussionSeconds: 45, votingSeconds: 20 },
+  chaos: { label: 'Chaos', rolePreset: 'expanded', mafiaCount: 0, jester: true, doctorRepeat: true, infiltration: true, evidence: true, footprints: true, weather: true, callRoles: true, roleReveal: true, lastWords: true, nightSeconds: 45, returnSeconds: 50, gatherSeconds: 40, discussionSeconds: 90, votingSeconds: 30 },
+  paranoia: { label: 'Paranoia', rolePreset: 'expanded', mafiaCount: 0, jester: true, doctorRepeat: false, infiltration: true, evidence: true, footprints: false, weather: true, callRoles: false, roleReveal: false, lastWords: true, nightSeconds: 45, returnSeconds: 50, gatherSeconds: 40, discussionSeconds: 90, votingSeconds: 30 },
+};
+export function matchPreset(s = {}) {
+  for (const [key, p] of Object.entries(RULE_PRESETS)) {
+    const ok = Object.entries(p).every(([k, v]) => k === 'label' || Boolean(s[k]) === Boolean(v) && (typeof v === 'boolean' || s[k] === v));
+    if (ok) return key;
+  }
+  return null;
 }
 
 // ---- Lobby -------------------------------------------------------------------------------------
@@ -172,12 +195,44 @@ export function drawLobby(room, selfId) {
   drawPicker();
   const list = $('#lobbyPlayers'); list.innerHTML = ''; const humans = room.players.filter((p) => !p.isBot);
   for (const p of room.players) {
-    const row = el('div', 'lobby-player' + (p.connected === false ? ' disconnected' : '') + (p.ready || p.isBot || p.id === room.hostId ? ' ready' : '')); row.append(portrait(p), el('span', '', p.name + (p.id === selfId ? ' (you)' : '')));
-    const tags = el('div', 'tags'); if (p.id === room.hostId) tags.append(el('small', 'host', 'Host')); if (p.isBot) tags.append(el('small', 'bot', 'Bot')); else tags.append(el('small', '', p.connected === false ? 'Reconnecting' : p.id === room.hostId ? '' : p.ready ? 'Ready' : 'Not ready')); if (p.voice) row.append(voiceMark(p)); row.append(tags); list.append(row);
+    const row = el('div', 'lobby-player' + (p.connected === false ? ' disconnected' : '') + (p.ready || p.isBot || p.id === room.hostId ? ' ready' : ''));
+    row.append(portrait(p), el('span', '', (p.mvp ? '👑 ' : '') + p.name + (p.id === selfId ? ' (you)' : '')));
+    const tags = el('div', 'tags'); if (p.mvp) tags.append(el('small', 'mvp', 'MVP')); if (p.id === room.hostId) tags.append(el('small', 'host', 'Host')); if (p.isBot) tags.append(el('small', 'bot', 'Bot')); else tags.append(el('small', '', p.connected === false ? 'Reconnecting' : p.id === room.hostId ? '' : p.ready ? 'Ready' : 'Not ready')); if (p.voice) row.append(voiceMark(p)); row.append(tags); list.append(row);
   }
   const s = room.game?.settings || {}, sum = $('#lobbySummary'); sum.innerHTML = ''; const waiting = humans.filter((p) => p.id !== room.hostId && !p.ready && p.connected !== false).length, n = room.players.length, min = room.minPlayers || 5, size = Math.max(n, min);
-  const chips = [`${mafiaFor(size, s.mafiaCount)} Mafia in a game of ${size}`, n >= 5 && mafiaFor(n, s.mafiaCount) * 2 >= n - 1 ? 'Careful: losing one villager wins it for the Mafia' : null, s.rolePreset === 'expanded' ? (n >= 8 ? 'Bodyguard' : 'Bodyguard needs 8 players') : 'Classic roles', s.jester ? 'Jester on' : null, s.medium ? (mafiaFor(size, s.mafiaCount) + 2 + Number(s.jester) + 1 > size ? 'No seat for the Medium: too few players' : 'Medium on') : null, s.infiltration ? 'Physical night walks' : 'List-based night picks', s.callRoles ? 'Narrator calls each role' : 'Secret night turns', s.voice ? 'Voice chat on' : null, s.evidence ? 'Clues on' : 'Clues off', s.infiltration && s.footprints ? 'Detective sees glowing trails' : null, s.roleReveal ? 'Roles shown at the end' : 'Roles stay secret', s.doctorRepeat === false ? 'Doctor: no repeats' : null, `Night ${s.nightSeconds}s, talk ${s.discussionSeconds}s, vote ${s.votingSeconds}s`];
-  chips.filter(Boolean).forEach((c) => sum.append(el('span', '', c))); 
+  const maf = mafiaFor(size, s.mafiaCount), bg = s.rolePreset === 'expanded' && size >= 8 ? 1 : 0, jes = s.jester ? 1 : 0, civ = Math.max(0, size - maf - 2 - bg - jes);
+  const presetKey = matchPreset(s);
+  const badge = $('#rulesPresetBadge'); if (badge) badge.textContent = presetKey ? RULE_PRESETS[presetKey].label : 'Custom';
+  document.querySelectorAll('#rulesPresets button').forEach((b) => { const on = b.dataset.preset === presetKey; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  const fpRow = $('#footprintsRuleRow'); if (fpRow) fpRow.classList.toggle('dim-rule', s.infiltration === false);
+  const bd = $('#rulesBreakdown');
+  if (bd) {
+    bd.innerHTML = '';
+    const line = el('div', 'rb-roles');
+    for (const [icon, label, cls] of [['🔪', `${maf} Mafia`, 'maf'], ['💊', '1 Doctor', 'town'], ['🔍', '1 Detective', 'town'], ...(bg ? [['🛡️', '1 Bodyguard', 'town']] : []), ...(jes ? [['🃏', '1 Jester', 'solo']] : []), ...(civ ? [['🏠', `${civ} ${civ === 1 ? 'Civilian' : 'Civilians'}`, 'civ']] : [])]) {
+      line.append(el('span', `rb-pill ${cls}`, `${icon} ${label}`));
+    }
+    bd.append(line);
+    const harsh = n >= 5 && mafiaFor(n, s.mafiaCount) * 2 >= n - 1;
+    const tight = !harsh && maf >= 2 && size <= 10;
+    const note = harsh ? 'Careful: losing one villager wins it for the Mafia.' : tight ? `Tough for the village (${maf} Mafia in ${size} players). Try 1 Mafia or keep Bodyguard on.` : `Balanced for ${size} players${n < min ? ` (showing ${min}-player minimum)` : ''}.`;
+    bd.append(el('small', harsh ? 'warn' : tight ? 'caution' : 'ok', note));
+  }
+  const chips = [
+    [`${maf} Mafia · ${size} players`, n >= 5 && mafiaFor(n, s.mafiaCount) * 2 >= n - 1 ? 'warn' : ''],
+    [s.rolePreset === 'expanded' ? (n >= 8 ? 'Bodyguard on' : 'Bodyguard at 8+') : 'Classic roles', ''],
+    s.jester ? ['🃏 Jester on', 'accent'] : null,
+    [s.infiltration ? 'Physical night walks' : 'List-based picks', ''],
+    [s.callRoles ? 'Narrator calls roles' : 'Secret night turns', s.callRoles ? '' : 'accent'],
+    s.voice ? ['🎤 Voice chat on', 'accent'] : null,
+    s.lastWords !== false ? ['5s Last Words', ''] : null,
+    [s.evidence ? 'Clues on' : 'Clues off', ''],
+    s.infiltration && s.footprints ? ['Detective trails on', 'accent'] : null,
+    [s.roleReveal ? 'Roles shown after' : 'Roles stay secret', s.roleReveal ? '' : 'accent'],
+    s.doctorRepeat === false ? ['Doctor: no repeats', ''] : null,
+    [`Night ${s.nightSeconds}s · Talk ${s.discussionSeconds}s · Vote ${s.votingSeconds}s`, 'dim'],
+  ];
+  chips.filter(Boolean).forEach(([text, cls]) => sum.append(el('span', cls, text)));
   $('#readyNote').textContent = n < min ? `${min - n} more ${min - n === 1 ? 'player' : 'players'} needed` : waiting ? `Waiting for ${waiting} to be ready` : 'Ready to start';
   const me = room.players.find((p) => p.id === selfId), btn = $('#readyBtn'); btn.classList.toggle('hidden', room.hostId === selfId || room.game?.phase !== 'LOBBY'); btn.textContent = me?.ready ? 'Ready ✓' : 'Ready'; btn.classList.toggle('on', Boolean(me?.ready)); btn.classList.toggle('primary-btn', !me?.ready); btn.classList.toggle('secondary-btn', Boolean(me?.ready));
 }
@@ -234,7 +289,7 @@ export function showResults(r, { selfId, isHost, delay = 2600 }) {
 // ---- Tutorial ----------------------------------------------------------------------------------
 const STEPS = [
   ['Find the Mafia', 'Someone at the table is Mafia. The village wins by voting them out. The Mafia wins when they are no longer outnumbered. To talk, the host can switch on voice chat in the lobby rules. It goes silent for you when you sleep.'],
-  ['Moving around', 'WASD to walk, mouse to look, Shift to run, Space to jump (even onto the table, a chair or a bed), C to crouch. E uses whatever you look at. Press H at any time to see all the keys.'],
+  ['Moving around', 'WASD to walk, mouse to look, Shift to run, Space to jump (onto the table, chairs, beds, benches, barrels or the well), C to crouch. E uses whatever you look at. Press H at any time to see all the keys.'],
   ['Go home to sleep', 'In the evening, follow the marker to the house with your name on it. Tap E to open the door. Hold E to open it slowly and quietly. Then press E at your bed.'],
   ['The night', 'One role wakes at a time, in secret. If it is not you, your eyes are closed, but you can still hear doors and footsteps, and which side they come from. Press Space to dream: pick a mini-game with A and D and play for a high score.'],
   ['The morning', 'Walk to the table and sit down with E. On the way, press R near open doors and beds to find clues. Your journal is on N, where you can also share a clue with everyone.'],

@@ -1,11 +1,11 @@
 // The night replay after a match: the village from above, everyone's real steps, and what they did. The server records it (shared/replay.js).
-import { BED, DOORWAY, FURNITURE, HOUSE, SEAT_COUNT, SEAT_R, TABLE_R, houseOrigin, toWorld, wellSpot } from '../shared/world.js';
+import { BED, DOORWAY, FURNITURE, HOUSE, SEAT_R, TABLE_R, houseOrigin, seatCountFor, toWorld, wellSpot } from '../shared/world.js';
 import { TICKS, placeAt, tighten } from '../shared/replay.js';
 import { ROLE_COLOR, ROLE_ICON, portrait } from './ui.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const SPEEDS = [['Slow', 2.5], ['Normal', 5], ['Fast', 12]], ROLE = { MAFIA: 'Mafia', DOCTOR: 'Doctor', DETECTIVE: 'Detective', BODYGUARD: 'Bodyguard' };
+const SPEEDS = [['1×', 2.5], ['2×', 5], ['4×', 10]], ROLE = { MAFIA: 'Mafia', DOCTOR: 'Doctor', DETECTIVE: 'Detective', BODYGUARD: 'Bodyguard' };
 let socket, done = () => {}, result = null, nights = [], night = null, at = 0, playing = false, speed = 5, last = 0, frame = 0, rest = 0, ground = null, view = 31, people = new Map(), lines = [], asked = 0;
 const SIZE = 900, px = (m) => SIZE / 2 + m * SIZE / 2 / view;                 // metres to canvas pixels: x to the right, z down
 const player = (id) => result.players.find((p) => p.id === id), name = (id) => player(id)?.name || 'Someone', role = (id) => player(id)?.role, color = (id) => ROLE_COLOR[role(id)] || '#8fa3c9';
@@ -25,7 +25,10 @@ export async function openReplay(r) {
   $('#replay').classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock();
   for (const round of r.replay) { const n = await new Promise((ok) => socket.timeout(8000).emit('nightReplay', { round }, (err, d) => ok(err ? null : d))); if (mine !== asked) return; if (n) nights.push(tighten(n)); }
   if (!nights.length) { $('#replayBig').textContent = 'The nights are no longer available.'; return; }
-  for (const n of nights) { const b = el('button', '', `Night ${n.round}`); b.type = 'button'; b.setAttribute('role', 'tab'); b.onclick = () => start(n); $('#replayTabs').append(b); }
+  for (const n of nights) {
+    const killed = n.marks.some((m) => m.k === 'KILL'), saved = !killed && n.marks.some((m) => m.k === 'SAVED');
+    const b = el('button', '', `Night ${n.round}${killed ? ' ☠️' : saved ? ' ✨' : ''}`); b.type = 'button'; b.setAttribute('role', 'tab'); b.onclick = () => start(n); $('#replayTabs').append(b);
+  }
   start(nights[0]);
 }
 function start(n) {
@@ -62,7 +65,7 @@ function drawGround(n) {
   for (let i = 0; i < 260; i++) disc((rnd() - .5) * 2 * view, (rnd() - .5) * 2 * view, .12 + rnd() * .2, '#ffffff0d');
   c.strokeStyle = '#59606e'; c.lineWidth = 2.2 * k; c.lineCap = 'round'; for (let i = 1; i <= n.houses; i++) { const d = toWorld(i, n.houses, 0, HOUSE.D / 2 + .6); c.beginPath(); c.moveTo(px(0), px(0)); c.lineTo(px(d.x), px(d.z)); c.stroke(); }
   disc(0, 0, 7, '#59606e'); disc(0, 0, 6.6, '#666d7c');
-  for (let i = 0; i < SEAT_COUNT; i++) { const a = i * Math.PI * 2 / SEAT_COUNT; disc(Math.sin(a) * SEAT_R, Math.cos(a) * SEAT_R, .36, '#6e4a33'); } disc(0, 0, TABLE_R, '#4e3323'); disc(0, 0, TABLE_R - .25, '#7d5438');
+  const seats = seatCountFor(n.houses); for (let i = 0; i < seats; i++) { const a = i * Math.PI * 2 / seats; disc(Math.sin(a) * SEAT_R, Math.cos(a) * SEAT_R, .36, '#6e4a33'); } disc(0, 0, TABLE_R, '#4e3323'); disc(0, 0, TABLE_R - .25, '#7d5438');
   const w = wellSpot(n.houses); disc(w.x, w.z, 1.2, '#8b919c'); disc(w.x, w.z, .8, '#16314f');
   for (let i = 0; i < 90; i++) { const a = rnd() * 7, r = HOUSE.ring + 7.5 + rnd() * 14, x = Math.sin(a) * r, z = Math.cos(a) * r, s = 1 + rnd() * 1.1; disc(x + .3, z + .3, s, '#0007'); disc(x, z, s, '#1c3d35'); disc(x - s * .2, z - s * .2, s * .6, '#26503f'); }
   for (let i = 1; i <= n.houses; i++) {

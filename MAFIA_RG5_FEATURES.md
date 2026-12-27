@@ -36,7 +36,6 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 | Civilian | Village | No ability |
 | Bodyguard | Village | Protects one other player. Expanded preset, 8+ players |
 | Jester | Solo | Wins alone by being voted out; loses if killed at night. Host option, off by default, replaces one Civilian at any player count |
-| Medium | Village | At dawn hears one whisper from the dead, picked at random and without a name. Dead Mafia members can lie. Cannot share it as proof. Host option, off by default, replaces one Civilian |
 
 - 1 Mafia below 9 players, 2 Mafia from 9 up, unless the host sets another number (1 to 5, always fewer than half of the players)
 - Roles are dealt at random every match
@@ -52,7 +51,7 @@ A 3D multiplayer Mafia (social deduction) game that runs in the browser. Friends
 - Dreams have no time or point limit. They get faster until three hearts are lost. Ten in a row without a mistake raises the combo (up to ×5), and every 25 give a heart back
 - A run waits when you are woken, when the night ends, or when you press Q. Go on with it later that night or on another night of the match
 - **Silly awards** (results, only with role reveal on, no points): up to five, such as "Wrong every time", "Walked the furthest" and "Slept through everything"
-- **Night replay** (results): the village from above, sped up, with everyone's real steps in the colour of their role, open doors, and every pick, save and kill. Click a line in the list to jump to that moment. It tells every role, so it only exists after the match and only with role reveal on
+- **Night replay** (results): the village from above, sped up (`1×`, `2×`, `4×`) with Night selector tabs, everyone's real steps in the colour of their role, open doors, and every pick, save and kill. Click a line in the list to jump to that moment. It tells every role, so it only exists after the match and only with role reveal on
 - **Dream leaderboard** (lobby, menu and results): the best scores of everyone in the room, for each dream and all together. It opens when you die, and ghosts reopen it with L: they see new scores after every night. The living see them only after the match, because earlier they would tell who was asleep. The records last as long as the room; your own bests are kept on your computer
 - They hear footsteps, running and doors depending on distance; rain, storm and wind make footsteps harder to hear
 - Waking up: eyelids flutter, you sit up, then stand. The Mafia also looks around the room
@@ -83,7 +82,7 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 - One house per player, arranged in a circle; the village rebuilds itself for the player count
 - Ten different house looks (thatched cottage, dark timber, desert, stone and timber, snowy, light timber, medieval, elegant, old rustic, dark mysterious) with the same real interiors: bed, nightstand, lamp, cabinet, desk, chair, books, rug, shelf
 - Benches, flowers, a cart, signposts, fences and a decorated meeting table, all low and away from the paths
-- Round meeting table with 12 chairs, noticeboard, well, street lamps, barrels, crates, forest
+- Round meeting table with one chair and one lit candle per player (snuffed with a puff of smoke and chair tilted back when that player is eliminated), noticeboard, well, street lamps, barrels, crates, forest
 - Day/night cycle with sun, moon, stars and glowing lamps
 - Weather chosen at random each night: clear, rain, fog, wind, storm, blackout (optional)
 - Every house shows its owner's name and house number to everyone for the whole match, from any distance and through walls. The names of eliminated players are faded
@@ -109,17 +108,17 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 | E | Interact (hold on doors = quiet) | Tab | Free the cursor |
 | V | First / third person | Esc | Menu |
 | F | Lantern | 1–4 | Quick hand signs |
-| Space | Jump, also onto the table, free chairs and beds (sleepers hear you land) | | |
+| Space | Jump onto the table, free chairs, beds, benches, barrels, crates, carts, porch steps and the well rim (distinct wood/stone sounds; sleepers hear you land) | | |
 
 Ghosts and spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 
-**Ghosts** (players who died in this match) see each other, and have their own text and voice chat, also at night. To a ghost the voices of the living sound quieter and far away, with an echo; other ghosts sound clear. G opens the panel to bet on the Mafia (one bet a round, one point for each right one, shown with the results; dead Mafia members do not count, and there are no bets when roles stay secret) and to whisper to the Medium. The living see and hear none of it. People who joined late only watch and are not ghosts.
+**Ghosts** (players who died in this match) see each other, and have their own text and voice chat, also at night. To a ghost the voices of the living sound quieter and far away, with an echo; other ghosts sound clear. G opens the panel to bet on the Mafia (one bet a round, one point for each right one, shown with the results; dead Mafia members do not count, and there are no bets when roles stay secret). The living see and hear none of it. People who joined late only watch and are not ghosts.
 
 **Points** are worked out by the server after the match, never shown or sent before, because a score would give roles away. The results name the best player. Click a player's points to see what earned them. With role reveal off there are no points. Everybody on the winning side gets 3.
 
 | Role | Points |
 |---|---|
-| Civilian, Medium | 4 for each vote on a Mafia member, 2 more in the first vote of the match, 2 more if that vote sends them out |
+| Civilian | 4 for each vote on a Mafia member, 2 more in the first vote of the match, 2 more if that vote sends them out |
 | Doctor, Bodyguard | 3 for stopping an attack, 2 more if it was on the Detective, 2 when somebody they protected earlier helps vote the Mafia out. Votes as a Civilian, but 3 instead of 4 |
 | Detective | 2 for finding a Mafia member, 2 more for then voting them out. Votes as the Doctor |
 | Mafia | 2 for each kill they picked, 1 more for a special role, 2 when a villager they voted for goes out, 1 for getting votes and staying |
@@ -144,10 +143,11 @@ Equal points: the winning side goes first, then whoever survived, then they shar
 - Number of Mafia: auto, or 1 to 5. The lobby warns when losing one villager would already win the match
 - Role preset: classic / expanded (Bodyguard at 8+ players)
 - Jester on / off
-- Medium on / off
+- 5-second Last Words spotlight on / off (warm spotlight on the voted-out player's chair without restricting other players)
 - Narrator calls each role: on / off
-- Mafia members: automatic or 1 to 5, always fewer than half of the players
-- Dead players see one pixelated, nameless figure during the Mafia turn. Its path outside is not the real one, so it never shows whose house it left
+- Rule presets: Classic, Speed, Chaos, Paranoia, plus live role deal breakdown and balance note
+- Dead players see one blurred, nameless figure moving live across the village and inside other houses during the Mafia turn, hidden near its own home so it never shows whose house it left
+- Wearable golden MVP Crown in the lobby for whoever won Best Player last match (toggleable on/off)
 - Seconds for: night turn, going home, walking to the table, discussion, voting
 
 **In-game menu (Esc)**
