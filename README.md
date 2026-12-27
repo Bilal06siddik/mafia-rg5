@@ -81,8 +81,8 @@ node tools/look.mjs <path of Chrome>  # after npm run build: pictures of every t
 | `shared/wardrobe.js`, `src/wear.js`, `src/closet.js` | Looks: the allowed list, dressing a character, the wardrobe screen |
 | `tools/blender/` | Blender sources of clothes, houses and props |
 
-**New version of the game:** raise `version` in `package.json` and get it into `main`. GitHub publishes it in a few minutes, and installed apps fetch it at the next start (or within 15 minutes while open). Friends need the same first two numbers to play together.
+**New version of the game:** raise `version` in `package.json` and get it into `main`. GitHub publishes it in a few minutes, and installed apps fetch it at the next start (or within 15 minutes while open, or right away with **Check for updates** on the start screen). Friends need the same first two numbers to play together.
 
-**New version of the app itself:** only after a change in `src-tauri/`. Also set `version` in `src-tauri/tauri.conf.json` to the same number. GitHub then builds both installers, which takes much longer.
+**New version of the app itself:** only after a change in `src-tauri/`. Also set `version` in `src-tauri/tauri.conf.json` to the same number. GitHub then builds both installers, which takes much longer. Before the installers are kept, GitHub installs an old app on Windows and lets it replace itself with the new one (`tests/app-update-check.mjs`).
 
 Models: `docs/ASSETS.md`. All changes by version: `changes/`. Rules and features: `MAFIA_RG5_FEATURES.md`. Audit: `AUDIT_REPORT.md`. Tests: `TEST_REPORT.md`. Art credits: `CREDITS.md`.

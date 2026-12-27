@@ -21,6 +21,12 @@ fn main() {
     let game = game::Game::default();
     let built_in = context.set_assets(Box::new(tauri::utils::assets::EmbeddedAssets::new(Default::default(), &[], Default::default())));
     context.set_assets(Box::new(game.assets(built_in)));
+    #[allow(unused_mut)]
+    let mut updater = tauri_plugin_updater::Builder::new();
+    #[cfg(feature = "check")]
+    if let Ok(key) = std::env::var("RG5_GAME_KEY") {
+        updater = updater.pubkey(key);
+    }
     let app = tauri::Builder::default()
         .manage(game)
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -29,7 +35,7 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(updater.build())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
             game::start(app.handle());
@@ -38,8 +44,14 @@ fn main() {
             let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), config)?;
             #[cfg(feature = "check")]
             {
-                let updating = std::env::var("RG5_GAME_ENDPOINT").is_ok();
-                builder = builder.initialization_script(if updating { include_str!("../../tests/update-check.js") } else { include_str!("../../tests/app-check.js") });
+                let set = |name| std::env::var(name).is_ok();
+                builder = builder.initialization_script(if set("RG5_PRESS_BUTTON") {
+                    include_str!("../../tests/update-button-check.js")
+                } else if set("RG5_GAME_ENDPOINT") {
+                    include_str!("../../tests/update-check.js")
+                } else {
+                    include_str!("../../tests/app-check.js")
+                });
             }
             let window = builder.build()?;
             #[cfg(target_os = "macos")]
@@ -50,8 +62,8 @@ fn main() {
             Ok(())
         });
     #[cfg(not(feature = "check"))]
-    let app = app.invoke_handler(tauri::generate_handler![game::new_game, game::use_new_game, microphone::open_mic_settings]);
+    let app = app.invoke_handler(tauri::generate_handler![game::new_game, game::look_for_game, game::use_new_game, microphone::open_mic_settings]);
     #[cfg(feature = "check")]
-    let app = app.invoke_handler(tauri::generate_handler![game::new_game, game::use_new_game, microphone::open_mic_settings, check_done]);
+    let app = app.invoke_handler(tauri::generate_handler![game::new_game, game::look_for_game, game::use_new_game, microphone::open_mic_settings, check_done]);
     app.run(context).expect("the app could not start");
 }

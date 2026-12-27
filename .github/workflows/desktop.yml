@@ -7,7 +7,7 @@ on:
   workflow_call: # from release.yml
     inputs: { release: { type: boolean, default: false } }
   pull_request:
-    paths: ['src-tauri/**', 'src/desktop.js', 'src/p2p.js', 'src/relay.js', 'src/window.js', 'src/host.worker.js', 'server/worker-io.js', 'shared/invite.js', 'tests/app-check.js', 'tests/update-check.*', '.github/workflows/desktop.yml']
+    paths: ['src-tauri/**', 'src/desktop.js', 'src/p2p.js', 'src/relay.js', 'src/window.js', 'src/host.worker.js', 'server/worker-io.js', 'shared/invite.js', 'tests/app-check.js', 'tests/*update*', 'tests/check.conf.json', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 concurrency:
@@ -35,7 +35,7 @@ jobs:
       - run: npm ci
       - name: Build the app with the check inside
         if: runner.os == 'Windows'
-        run: npx tauri build --debug --no-bundle --features check
+        run: npx tauri build --debug --bundles nsis --features check --config tests/check.conf.json
         env: { VITE_CHECK: '1' }
       - uses: actions/cache/save@v5
         if: steps.cache.outputs.cache-hit != 'true'
@@ -52,12 +52,18 @@ jobs:
       - name: Try game updates (Windows)
         if: runner.os == 'Windows'
         timeout-minutes: 8
+        env: { VERBOSE: '1' }
         run: node tests/update-check.mjs src-tauri/target/debug/mafia-rg5.exe
       - name: Add both Mac chips
         if: runner.os == 'macOS'
         run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
       - run: npx tauri build ${{ matrix.args }} ${{ inputs.release && '--config src-tauri/release.conf.json' || '' }}
         env: { TAURI_SIGNING_PRIVATE_KEY: '${{ inputs.release && secrets.TAURI_SIGNING_PRIVATE_KEY || '''' }}', TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' }
+      - name: Try an app update, the old app replacing itself with the installer from above (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        shell: pwsh
+        run: node tests/app-update-check.mjs (Get-Item src-tauri/target/debug/bundle/nsis/*_0.0.1_*.exe) (Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe)
       - name: The Mac app may ask for the microphone
         if: runner.os == 'macOS'
         run: |

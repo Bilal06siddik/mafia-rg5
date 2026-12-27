@@ -23,8 +23,8 @@
         </div>
         <div id="connectionHint" class="connection-hint" aria-live="polite"></div>
         <div class="menu-links"><button type="button" class="howto secondary-btn">How to play</button><button type="button" class="open-settings secondary-btn">Settings</button><button id="soundBtn" type="button" class="secondary-btn sound-btn" aria-label="Sound on or off" title="Sound on or off">🔊</button></div>
-        <div id="updateNote" class="update-note hidden"><span id="updateText"></span><button id="updateBtn" type="button" class="secondary-btn hidden">Restart now</button></div>
-        <div class="net"><span id="networkDot" class="status-dot"></span><span id="networkStatus">Connecting…</span></div>
+        <div id="updateNote" class="update-note hidden" role="status"><span id="updateText"></span><progress id="updateBar" class="hidden" aria-labelledby="updateText"></progress><button id="updateBtn" type="button" class="secondary-btn hidden">Restart now</button></div>
+        <div class="net"><span id="networkDot" class="status-dot"></span><span id="networkStatus">Connecting…</span><span id="versionText" class="version hidden"></span><button id="checkUpdatesBtn" type="button" class="secondary-btn hidden">Check for updates</button></div>
       </div>
     </section>
 

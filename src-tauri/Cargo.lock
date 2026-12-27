@@ -1896,6 +1896,7 @@ dependencies = [
  "block2",
  "flate2",
  "objc2",
+ "serde",
  "serde_json",
  "tar",
  "tauri",

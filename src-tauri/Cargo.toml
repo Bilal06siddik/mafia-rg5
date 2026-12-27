@@ -8,6 +8,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 flate2 = "1"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1" # used by the code Tauri generates for the plugin settings
 tar = { version = "0.4", default-features = false }
 tauri = { version = "2", features = [] }
@@ -33,3 +34,17 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# Unpacking a game takes many seconds in a debug build otherwise, which the check build is.
+[profile.dev.package.adler2]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.minisign-verify]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.tar]
+opt-level = 3
