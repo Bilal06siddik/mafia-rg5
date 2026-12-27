@@ -1,4 +1,4 @@
-# MAFIA RG5: full feature list (v0.26.0)
+# MAFIA RG5: full feature list (v0.27.0)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
@@ -80,7 +80,7 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 ## 7. World
 - Quiet synthesized ambience: wind, rain, thunder, crickets at night, birds by day
 - One house per player, arranged in a circle; the village rebuilds itself for the player count
-- Every house looks the same (timber frame, white walls, red tiled roof), with a real interior: bed, nightstand, lamp, cabinet, desk, chair, books, rug, shelf
+- Ten different house looks, all the same size (thatched cottage, dark timber, oasis, stone and timber, snowy, light timber, medieval, elegant, old rustic, dark mysterious) with the same real interiors: bed, nightstand, lamp, cabinet, desk, chair, books, rug, shelf
 - Benches, flowers, a cart, signposts, fences and a decorated meeting table, all low and away from the paths
 - Round meeting table with one chair and one lit candle per player (snuffed with a puff of smoke and chair tilted back when that player is eliminated), noticeboard, well, street lamps, barrels, crates, forest
 - Day/night cycle with sun, moon, stars and glowing lamps
@@ -94,19 +94,19 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 - Colours for skin (8), hair (12) and three parts of the clothes (20 each)
 - Everyone sees your look. It is remembered, kept after a reconnect, locked during a match, and has no link to roles
 - Animations: idle, walk, run, jump, crouch, sit, lie down, sleep, get up, die, interact
-- **Emote wheel (hold B):** Wave, Cheer, Point, Hand up, Shrug, No, Clap, Laugh, and seven dances with original songs: Floss, Wiggle, Robot, Disco, Hype, Twist, Shaabi. A dance goes on until you move, or for 16 seconds
+- **Emote wheel (hold B):** Wave, Cheer, Point, Hand up, Shrug, No, Clap, Laugh (inner ring), and Floss, Shaabi, Wiggle, Hype, Robot, Disco, Twist, Backflip, Keepy-uppy, Dab (outer ring), with original songs. A dance goes on until you move, or for 16 seconds
 - **Reactions (5 to 8):** 😂 😡 😱 🤔 float over your head. Not at night
 - Hand signs also work while walking and in your chair
 - Dance music gets quieter with distance; moving stops the dance
 
 ### Just for fun (none of it changes the rules)
-- **Football** in the lobby and after a match: two goals and a score. Walk into the ball to dribble, E shoots where you look
-- **Bots play football** too: one on each side while somebody plays
+- **Football** in the lobby and after a match: a red and a blue side that are always equal (2 v 2, 3 v 3, up to 6 v 6). Kicking the ball or J joins the smaller side, J changes sides, bots fill both sides up and one of them keeps the goal. Walk into the ball to dribble, E shoots where you look. Five goals win
+- **Gramophone** (E) plays the dance songs for everybody and the bots dance to it; **trampoline** to jump on (hold Space for height). Both only in the lobby and after a match
 - **Fireworks** when a match ends
 - **Group photo** (P) in the lobby and after a match: 3, 2, 1, and everybody gets a picture they can save
-- **Tomatoes** (X): three for each player at each meeting, unlimited in the lobby. Everybody sees who threw it. Host option, on by default
+- **Tomatoes** (X): they fly to the spot you aimed at. Whoever stands there gets it, whoever moved away is missed. Three for each player at each meeting, unlimited in the lobby. Everybody sees who threw it. Host option, on by default
 - **Last letters**: written by day in the journal, read out to everybody when the writer dies. Host option, off by default
-- **Group records**: matches, wins, best player and Mafia wins by name, kept on the host's PC in `data/records.json`
+- **Group records**: name, look, matches, wins, losses, best player, Mafia wins, dreams and goals. Every host computer writes its own file in `data/records/`, the game adds all files up, and the folder is shared through GitHub. The title screen shows the known names: one click fills in name and look. Click a player in the lobby for their card with badges
 
 ## 9. Controls
 | Key | Action | Key | Action |

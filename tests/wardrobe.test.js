@@ -31,9 +31,9 @@ test('Every piece of clothing has its model, and no model is left over', () => {
   for (const list of Object.values(COLORS)) for (const c of list) assert.match(c, /^#[0-9a-f]{6}$/);
 });
 
-test('Every house has the same look, and it leaves the door, the plaque and the windows clear', () => {
-  const src = readFileSync(resolve(root, 'src/house.js'), 'utf8'), names = [...src.matchAll(/LOOK = \{ name: '(\w+)'/g)].map((m) => m[1]), items = [...src.matchAll(/item: '(\w+)'/g)].map((m) => m[1]); assert.equal(names.length, 1); assert.equal(items.length, 1);
-  for (const n of names) for (const [x, y, z] of points(models(`style/${n}.glb`))) {
+test('House styles leave the door, the plaque and the windows clear', () => {
+  const src = readFileSync(resolve(root, 'src/house.js'), 'utf8'), names = [...src.matchAll(/^ {2}ST\('(\w+)'/gm)].map((m) => m[1]), items = [...src.matchAll(/item: '(\w+)'/g)].map((m) => m[1]); assert.equal(names.length, 10); assert.equal(new Set(names).size, 10); assert.doesNotMatch(src, /gable: false/, 'a house without a gable looks smaller than the others');
+  for (const n of names) if (!new RegExp(`ST\\('${n}'.*model: false`).test(src)) for (const [x, y, z] of points(models(`style/${n}.glb`))) {
     assert.ok(!(y > .07 && z > 2.6 && (y < 1.81 ? Math.abs(x) : Math.hypot(x, y - 1.81)) < .56), `${n}: something in the doorway at ${[x, y, z]}`);
     assert.ok(!(Math.abs(x) < .4 && y > 2.56 && y < 2.88 && z > 3.12), `${n}: something over the plaque at ${[x, y, z]}`);
     assert.ok(!(Math.abs(Math.abs(x) - 2) < .5 && y > 1.2 && y < 2.6 && Math.abs(z) > 2.9 && z < 4.6), `${n}: something over a window at ${[x, y, z]}`);

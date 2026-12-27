@@ -446,8 +446,8 @@ test('Dynamic seats, Last Words spotlight, and wearable Last Match MVP Crown', a
 });
 
 test('Fun: a last letter is read only after death and only when switched on; the ball rolls for everybody; records are kept in a file', async () => {
-  const { mkdtempSync, readFileSync } = await import('node:fs'), { tmpdir } = await import('node:os'), file = `${mkdtempSync(`${tmpdir()}/rg5-`)}/data/records.json`;
-  const m = await match(six, { letters: true }, { RECORDS_FILE: file }), secret = 'It was P0 and I knew it', write = (i, text) => m.cs[i].ask('writeLetter', { text });
+  const { mkdtempSync, readFileSync, readdirSync } = await import('node:fs'), { tmpdir } = await import('node:os'), dir = `${mkdtempSync(`${tmpdir()}/rg5-`)}/data/records`;
+  const m = await match(six, { letters: true }, { RECORDS_DIR: dir }), secret = 'It was P0 and I knew it', write = (i, text) => m.cs[i].ask('writeLetter', { text });
   assert.deepEqual(await write(3, `  ${secret}\u0000 `), { ok: true, text: secret }); assert.equal((await write(1, 'Still here')).ok, true);
   await m.night({ MAFIA: 3 }, async () => assert.equal((await write(3, 'Changed at night')).ok, false));
   await m.cs[0].until((c) => c.got('morningResult').length); const dawn = m.cs[0].log.findIndex((x) => x.e === 'history' && x.d.length);
@@ -455,12 +455,12 @@ test('Fun: a last letter is read only after death and only when switched on; the
   assert.ok(dawn > 0); assert.deepEqual(m.cs[0].history[0].letters, [{ name: 'P3', text: secret }]); assert.equal((await write(3, 'From beyond')).ok, false);
   await m.vote({ 0: 1, 1: 0, 2: 0, 4: 0, 5: 0 }); assert.equal(m.cs[1].got('voteResult')[0].letter, null, 'the Mafia wrote nothing');
   for (const c of m.cs) assert.ok(!JSON.stringify(c.log).includes('Still here'), 'a survivor\'s letter was sent');
-  await m.cs[1].until((c) => c.results); const saved = JSON.parse(readFileSync(file, 'utf8')).players; assert.equal(saved.length, 6); assert.equal(saved.find((p) => p.name === 'P0').won, 0); assert.equal(saved.find((p) => p.name === 'P1').won, 1);
+  await m.cs[1].until((c) => c.results); const files = readdirSync(dir); assert.equal(files.length, 1); assert.match(files[0], /^[0-9a-f]{8}\.json$/); const saved = JSON.parse(readFileSync(`${dir}/${files[0]}`, 'utf8')).players; assert.equal(saved.length, 6); assert.equal(saved.find((p) => p.name === 'P0').won, 0); assert.equal(saved.find((p) => p.name === 'P0').lost, 1); assert.equal(saved.find((p) => p.name === 'P1').won, 1);
   assert.deepEqual(await new Promise((r) => m.cs[2].s.emit('getRecords', r)), saved);
   m.cs[0].s.emit('nextRound'); await m.cs[1].until((c) => c.st.phase === 'LOBBY' && c.got('ball').length); const b = m.cs[1].got('ball').at(-1), me = m.cs[1].me().position, n = m.cs[1].got('ball').length;
   m.cs[1].s.emit('kickBall', { dx: 1, dz: 0, power: 1 }); await wait(250); if (Math.hypot(b.x - me.x, b.z - me.z) > 2.7) assert.equal(m.cs[2].got('ball').length, m.cs[2].got('ball').filter((x) => !x.by).length, 'kicked from too far away');
   for (const bad of [null, 5, {}, { dx: 'a' }, { targetId: {} }]) { m.cs[1].s.emit('kickBall', bad); m.cs[1].s.emit('throwTomato', bad); m.cs[1].s.emit('writeLetter', bad); } m.cs[1].s.emit('getRecords'); m.cs[1].s.emit('getRecords', 'x'); await wait(100);
-  assert.ok(m.cs[1].got('ball').length >= n); const thrown = await m.cs[1].ask('throwTomato', { targetId: m.cs[2].id }); assert.deepEqual(thrown, { left: null }); await m.cs[4].until((c) => c.got('tomato').length); m.close();
+  assert.ok(m.cs[1].got('ball').length >= n); const thrown = await m.cs[1].ask('throwTomato', { targetId: m.cs[2].id }); assert.deepEqual(thrown, { left: null }); await m.cs[4].until((c) => c.got('splat').length); assert.equal(m.cs[4].got('splat')[0].hit, m.cs[2].id); for (const e of ['changeSide', 'leaveSide', 'nextSong']) for (const bad of [undefined, null, 5, {}]) m.cs[3].s.emit(e, bad); await wait(80); m.close();
 });
 test('Secret votes: only the numbers are told, in every message, and the vote still counts; reactions, photos and new emotes reach everybody', async () => {
   const m = await match(six, { secretVotes: true }); m.cs[2].s.emit('react', { i: 1 }); for (const bad of [null, {}, { i: 9 }, { i: '__proto__' }]) m.cs[3].s.emit('react', bad); m.cs[1].s.emit('photo'); await m.night({ MAFIA: 3, DOCTOR: 3 });

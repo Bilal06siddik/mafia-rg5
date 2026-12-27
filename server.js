@@ -1,7 +1,8 @@
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, mkdirSync, readFile, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync, mkdirSync, readFile, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { gzip } from 'node:zlib';
-import { networkInterfaces } from 'node:os';
+import { hostname, networkInterfaces } from 'node:os';
+import { createHash } from 'node:crypto';
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
@@ -32,11 +33,18 @@ const io = new Server(httpServer, {
   maxHttpBufferSize: 1e5
 });
 
-// The group's record book. A broken or read-only file never stops a match: the records then last until the server closes.
-const BOOK = process.env.RECORDS_FILE || (process.env.NODE_ENV === 'test' ? '' : fileURLToPath(new URL('./data/records.json', import.meta.url)));
-const RECORDS = {
-  load() { if (!BOOK || !existsSync(BOOK)) return null; try { return JSON.parse(readFileSync(BOOK, 'utf8')); } catch (e) { console.error('The group records could not be read. The file is kept as records.json.broken.', e.message); try { renameSync(BOOK, BOOK + '.broken'); } catch { /* nothing more to do */ } return null; } },
-  save(data) { if (!BOOK) return; try { mkdirSync(join(BOOK, '..'), { recursive: true }); writeFileSync(BOOK + '.new', JSON.stringify(data, null, 1)); renameSync(BOOK + '.new', BOOK); } catch (e) { console.error('The group records could not be saved.', e.message); } }
+// The group's record book: one file for each computer that hosts, all in data/records. The folder is shared through GitHub; two computers never write the same file.
+// A broken or read-only file never stops a match: the records then last until the server closes.
+const BOOKS = process.env.RECORDS_DIR || (process.env.NODE_ENV === 'test' ? '' : fileURLToPath(new URL('./data/records/', import.meta.url)));
+const MINE = `${createHash('sha256').update(process.env.RECORDS_HOST || hostname()).digest('hex').slice(0, 8)}.json`; // the same after every restart, without telling the computer's name
+const RECORDS = !BOOKS ? null : {
+  read(file) { try { return JSON.parse(readFileSync(file, 'utf8')); } catch (e) { console.error(`The records in ${file} could not be read and are left out.`, e.message); return null; } },
+  load() {
+    const names = existsSync(BOOKS) ? readdirSync(BOOKS).filter((f) => f.endsWith('.json')) : [], old = join(BOOKS, '..', 'records.json'); let mine = null;
+    if (names.includes(MINE)) { mine = this.read(join(BOOKS, MINE)); if (!mine) try { renameSync(join(BOOKS, MINE), join(BOOKS, `${MINE}.broken`)); } catch { /* nothing more to do */ } } else if (existsSync(old)) mine = this.read(old); // from version 0.25
+    return { mine, others: names.filter((f) => f !== MINE).map((f) => this.read(join(BOOKS, f))) };
+  },
+  save(data) { try { mkdirSync(BOOKS, { recursive: true }); const file = join(BOOKS, MINE), lines = data.players.map((p) => JSON.stringify(p)).join(',\n'); writeFileSync(`${file}.new`, `{"players":[\n${lines}\n]}\n`); renameSync(`${file}.new`, file); } catch (e) { console.error('The group records could not be saved.', e.message); } }
 };
 const { rooms, tick } = createGame(io, { ...process.env, RECORDS });
 setInterval(tick, 100);

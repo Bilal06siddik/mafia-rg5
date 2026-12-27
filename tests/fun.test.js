@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newBall, stepBall, rolling, kick, goalSpots, BALL_R, FIELD_R, GOAL } from '../shared/ball.js';
-import { readBook, listBook, addMatch } from '../server/records.js';
+import { createRecords, listBook, readBook, sumBooks } from '../server/records.js';
+import { badgesOf } from '../shared/badges.js';
+import { PRESETS } from '../shared/wardrobe.js';
 import { createFun } from '../server/fun.js';
 
 test('Football: the ball always comes to rest inside the field, never in the table, whatever is done to it', () => {
@@ -19,25 +21,41 @@ test('Football: a straight shot scores in both goals, over or beside them does n
   });
   const b = newBall(6), before = { ...b }; for (const d of [[1, 0, 1, { x: 30, z: 0 }], [NaN, 0, 1, b], [0, 0, 1, b], [1, 0, NaN, b]]) assert.equal(kick(b, d[3], d[0], d[1], d[2]), false); assert.deepEqual(b, before);
 });
-const person = (id, more = {}) => ({ id, name: id, bot: false, alive: true, left: false, role: 'CIVILIAN', won: true, points: 4, ...more });
-test('Records: wins, best player and Mafia wins add up by name; bots, secret roles and solo matches do not count', () => {
-  const book = readBook(null), match = (players, more = {}) => ({ roleReveal: true, players, best: ['Ali'], ...more });
-  assert.ok(addMatch(book, match([person('Ali'), person('Omar', { role: 'MAFIA', won: false, alive: false }), person('Bot', { bot: true })])));
-  assert.ok(addMatch(book, match([person('ALI', { won: false }), person('Omar', { role: 'MAFIA' })], { best: ['Omar'] })));
-  assert.equal(addMatch(book, match([person('Ali')])), false); assert.equal(addMatch(book, match([person('Ali'), person('Omar')], { roleReveal: false })), false);
-  const by = Object.fromEntries(listBook(book).map((p) => [p.name, p])); assert.equal(Object.keys(by).length, 2);
-  assert.deepEqual([by.ALI.played, by.ALI.won, by.ALI.best, by.ALI.points], [2, 1, 1, 8]); assert.deepEqual([by.Omar.mafia, by.Omar.mafiaWon, by.Omar.best, by.Omar.survived], [2, 1, 1, 1]);
-  assert.deepEqual(listBook(readBook(JSON.parse(JSON.stringify({ players: listBook(book) })))), listBook(book));
-  for (const junk of [undefined, 5, { players: 'x' }, { players: [null, {}, { name: 7 }, { name: 'A', won: -4, played: 'x' }] }]) assert.doesNotThrow(() => readBook(junk));
+const person = (id, more = {}) => ({ id, name: id, bot: false, alive: true, left: false, role: 'CIVILIAN', won: true, points: 4, character: PRESETS[2].look, ...more });
+test('Records: wins, losses, looks, dreams and goals add up by name, also over the files of several computers', () => {
+  let saved = null; const store = (mine, others) => ({ load: () => ({ mine, others }), save: (d) => { saved = JSON.parse(JSON.stringify(d)); } }), match = (players, more = {}) => ({ roleReveal: true, players, best: ['Ali'], ...more });
+  const a = createRecords(store(null, [])); assert.ok(a.addMatch(match([person('Ali'), person('Omar', { role: 'MAFIA', won: false, alive: false }), person('Bot', { bot: true })]))); assert.ok(a.addMatch(match([person('ALI', { won: false }), person('Omar', { role: 'MAFIA' })], { best: ['Omar'] })));
+  assert.equal(a.addMatch(match([person('Ali')])), false); assert.equal(a.addMatch(match([person('Ali'), person('Omar')], { roleReveal: false })), false); a.addDreams('omar', { STARS: 500, NOPE: 9, MOON: -4 }); a.addDreams('Omar', { STARS: 300 }); a.addGoal('Ali'); a.addLook('Zizo', PRESETS[4].look); a.addLook('Zizo', '<img>');
+  const by = (r) => Object.fromEntries(r.list().map((p) => [p.name.toLowerCase(), p])), x = by(a); assert.equal(Object.keys(x).length, 3); assert.deepEqual([x.ali.played, x.ali.won, x.ali.lost, x.ali.best, x.ali.points, x.ali.goals], [2, 1, 1, 1, 8, 1]); assert.deepEqual([x.omar.mafia, x.omar.mafiaWon, x.omar.lost, x.omar.dreams], [2, 1, 1, { STARS: 500 }]); assert.equal(x.zizo.look, PRESETS[4].look); assert.equal(x.ali.look, PRESETS[2].look);
+  // A friend hosted elsewhere and shared the file. Playing on here changes only our own.
+  a.addMatch(match([person('Ali'), person('Omar')])); const first = saved, b = createRecords(store(null, [first, null, { players: 'x' }])); assert.deepEqual(by(b).omar.won, 2); b.addMatch(match([person('Omar', { character: PRESETS[7].look }), person('Fawzy', { won: false })])); assert.equal(by(b).omar.won, 3); assert.equal(by(b).omar.look, PRESETS[7].look); assert.deepEqual(saved.players.map((p) => p.name).sort(), ['Fawzy', 'Omar']); assert.equal(saved.players.find((p) => p.name === 'Omar').won, 1, 'the friend\'s numbers must not be copied, or they would count twice after the next pull');
+  b.addDreams('Omar', { STARS: 400 }); assert.equal(by(b).omar.dreams.STARS, 500); const both = sumBooks([readBook(first), readBook(saved)]); assert.equal(both.get('omar').won, 3); assert.deepEqual(readBook({ players: [{ name: 'Old', played: 5, won: 2 }] }).get('old').lost, 3);
+  for (const junk of [undefined, 5, { players: 'x' }, { players: [null, {}, { name: 7 }, { name: 'A', won: -4, played: 'x', look: 3, dreams: 'no', seen: {} }] }]) assert.doesNotThrow(() => listBook(readBook(junk)));
+  const list = b.list(), badge = badgesOf(list.find((p) => p.name === 'Omar'), list).map((q) => q.name); assert.ok(badge.includes('Champion') && badge.includes('King of dreams')); assert.deepEqual(badgesOf(null), []);
+});
+const world = (phase = 'LOBBY', n = 6) => {
+  const sent = [], waiting = [], fun = createFun({ to: () => ({ emit: (e, d) => sent.push([e, d]) }) }, () => 6, { later: (f, ms) => waiting.push([f, ms]) }), p = (id, i) => ({ id, name: id, connected: true, position: { x: Math.sin(i) * 9, z: Math.cos(i) * 9 } }), players = new Map('abcdefghijkl'.slice(0, n).split('').map((id, i) => [id, p(id, i)]));
+  return { sent, waiting, fun, players, room: { code: 'X', players, game: { phase, round: 1, settings: { tomatoes: true }, alive: new Set(['a', 'b']) } }, last: (e) => sent.filter((x) => x[0] === e).at(-1)?.[1] };
+};
+test('Tomatoes: they land where they were aimed. Who moved away is missed, who walks into it is hit', () => {
+  const { waiting, fun, room, players, last } = world(), a = players.get('a'), b = players.get('b'), c = players.get('c'), go = (aim) => { a.tomatoAt = 0; const r = fun.throwTomato(room, a, aim); return r && waiting.length ? waiting.pop()[0] : r; };
+  go({ targetId: 'b' })(); assert.equal(last('splat').hit, 'b'); let land = go({ targetId: 'b' }); const was = { ...b.position }; b.position = { x: was.x + 1.2, z: was.z }; land(); assert.equal(last('splat').hit, null, 'moved away and was still hit'); assert.ok(Math.hypot(last('splat').x - was.x, last('splat').z - was.z) < .02);
+  land = go({ targetId: 'b' }); const spot = { ...b.position }; b.position = { x: 0, z: 12 }; c.position = { x: spot.x + .3, z: spot.z }; land(); assert.equal(last('splat').hit, 'c'); go({ x: c.position.x, z: c.position.z })(); assert.equal(last('splat').hit, 'c'); go({ x: a.position.x, z: a.position.z })(); assert.equal(last('splat').hit, null, 'nobody hits themselves');
+  land = go({ targetId: 'b' }); room.game.phase = 'NIGHT_ACTIONS'; land(); assert.equal(last('splat').hit, null); room.game.phase = 'LOBBY'; for (const bad of [null, undefined, {}, { x: 'a', z: 1 }, { x: NaN, z: 0 }, { x: 900, z: 0 }, { targetId: 'nobody' }, { targetId: 'a' }, { targetId: {} }, 5]) assert.equal(go(bad), null, JSON.stringify(bad));
 });
 test('Tomatoes: three at each meeting, none at night, none by or at the dead, and none when switched off', () => {
-  const sent = [], fun = createFun({ to: () => ({ emit: (e, d) => sent.push([e, d]) }) }, () => 6), p = (id) => ({ id, connected: true, position: { x: 1, z: 4 } }), players = new Map(['a', 'b', 'c'].map((id) => [id, p(id)])), a = players.get('a');
-  const room = { code: 'X', players, game: { phase: 'DISCUSSION', round: 1, settings: { tomatoes: true }, alive: new Set(['a', 'b']) } }, go = (to = 'b', by = a) => { by.tomatoAt = 0; return fun.throwTomato(room, by, to); };
-  assert.equal(go('c'), null); assert.equal(go('a'), null); assert.equal(go('nobody'), null); assert.equal(go('b', players.get('c')), null);
-  assert.deepEqual([go(), go(), go(), go()], [{ left: 2 }, { left: 1 }, { left: 0 }, { left: 0 }]); assert.equal(sent.length, 3); assert.deepEqual(sent[0], ['tomato', { from: 'a', to: 'b' }]);
-  room.game.round = 2; assert.deepEqual(go(), { left: 2 }); assert.equal(fun.throwTomato(room, a, 'b'), null, 'too fast');
-  for (const phase of ['NIGHT_ACTIONS', 'RETURN_HOME', 'NIGHT_RESOLUTION', 'MORNING']) { room.game.phase = phase; assert.equal(go(), null, phase); }
-  room.game.phase = 'LOBBY'; assert.deepEqual(go('c'), { left: null }); room.game.settings.tomatoes = false; assert.equal(go('c'), null);
+  const { sent, fun, room, players } = world('DISCUSSION'), a = players.get('a'), go = (to = 'b', by = a) => { by.tomatoAt = 0; return fun.throwTomato(room, by, { targetId: to }); };
+  assert.equal(go('c'), null); assert.equal(go('b', players.get('c')), null); assert.deepEqual([go(), go(), go(), go()], [{ left: 2 }, { left: 1 }, { left: 0 }, { left: 0 }]); assert.equal(sent.length, 3); room.game.round = 2; assert.deepEqual(go(), { left: 2 }); assert.equal(fun.throwTomato(room, a, { targetId: 'b' }), null, 'too fast');
+  for (const phase of ['NIGHT_ACTIONS', 'RETURN_HOME', 'NIGHT_RESOLUTION', 'MORNING']) { room.game.phase = phase; assert.equal(go(), null, phase); } room.game.phase = 'LOBBY'; assert.deepEqual(go('c'), { left: null }); room.game.settings.tomatoes = false; assert.equal(go('c'), null);
+});
+test('Football teams: always equal, people first, bots fill up; J changes sides; five goals win', () => {
+  for (const [people, bots] of [[1, 5], [2, 4], [3, 3], [6, 0], [1, 1], [2, 1], [5, 7], [1, 0], [4, 2]]) {
+    const { fun, room, players, last } = world('LOBBY', people + bots), ids = [...players.keys()]; ids.slice(people).forEach((id) => { players.get(id).isBot = true; }); fun.tick(room, .1);
+    for (const id of ids.slice(0, people)) { const p = players.get(id); p.position = { ...room.football.ball }; p.kickedAt = 0; fun.kickBall(room, p, { dx: 1, dz: 0, power: .1 }); } fun.tick(room, .1); const [r, b] = last('teams'), each = Math.floor((people + bots) / 2);
+    assert.ok(Math.abs(r.length - b.length) <= (bots ? 0 : 1) || people > bots + 1, `${people} people and ${bots} bots: ${r.length} v ${b.length}`); if (bots >= people) assert.equal(r.length, each); assert.equal(new Set([...r, ...b]).size, r.length + b.length); for (const id of ids.slice(0, people)) assert.ok(r.includes(id) || b.includes(id));
+  }
+  const { fun, room, players, last } = world('LOBBY', 6), a = players.get('a'); for (const id of 'bcdef') players.get(id).isBot = true; fun.changeSide(room, a); fun.tick(room, .1); assert.ok(last('teams')[0].includes('a')); assert.equal(last('teams')[0].length, 3); a.sideAt = 0; fun.changeSide(room, a); fun.tick(room, .1); assert.ok(last('teams')[1].includes('a')); assert.equal(last('teams')[1].length, 3); fun.leaveSide(room, a); fun.tick(room, .1); assert.ok(!last('teams').flat().includes('a'));
+  const f = room.football, [red] = fun.goals(6), real = Date.now; let clock = Date.now(); Date.now = () => clock; try { for (let i = 1; i <= 5; i++) { f.ball = { x: red.x * .95, y: .3, z: red.z * .95, vx: red.x, vy: 0, vz: red.z }; f.last = 'b'; for (let k = 0; k < 10 && !f.goalAt; k++) { clock += 50; fun.tick(room, .05); } assert.equal(last('goal').by, 1); assert.equal(last('goal').won, i === 5); clock += 6000; fun.tick(room, .1); } } finally { Date.now = real; } assert.deepEqual(room.football.score, [0, 0]);
 });
 test('Football: bots join in only while somebody plays, stay out of the table and the houses, and do score', async () => {
   const { canWalk } = await import('../shared/world.js'); let goals = 0, clock = Date.now(); const real = Date.now; Date.now = () => clock;
@@ -47,7 +65,7 @@ test('Football: bots join in only while somebody plays, stay out of the table an
       const bot = (i) => ({ id: `bot${i}`, name: `bot${i}`, isBot: true, connected: true, position: { x: Math.sin(i * 2) * 9, y: 0, z: Math.cos(i * 2) * 9 } }), me = { id: 'me', name: 'me', connected: true, position: { x: 0, z: 9 } }, players = new Map([['me', me], ...[0, 1, 2, 3].map((i) => [`bot${i}`, bot(i)])]), room = { code: 'X', players, game: { phase: 'LOBBY', settings: {} } };
       for (let i = 0; i < 50; i++) { clock += 100; fun.tick(room, .1); } assert.equal(moved.length, 0, 'bots play alone');
       for (let i = 0; i < 1800; i++) { clock += 100; if (i % 60 === 0) { me.position = { ...room.football.ball }; fun.kickBall(room, me, { dx: Math.sin(i), dz: Math.cos(i), power: .3 }); } fun.tick(room, .1); for (const b of players.values()) if (b.isBot) assert.ok(Math.hypot(b.position.x, b.position.z) > 3 && Math.hypot(b.position.x, b.position.z) < 17.1); }
-      assert.ok(moved.length > 500); for (let i = 0; i < 200; i++) { clock += 100; fun.tick(room, .1); } moved.length = 0; for (let i = 0; i < 50; i++) { clock += 100; fun.tick(room, .1); } assert.equal(moved.length, 0, 'bots go on forever'); assert.equal(moved.at(-1)?.moving ?? false, false);
+      assert.ok(moved.length > 500); for (let i = 0; i < 260; i++) { clock += 100; fun.tick(room, .1); } moved.length = 0; for (let i = 0; i < 50; i++) { clock += 100; fun.tick(room, .1); } assert.equal(moved.length, 0, 'bots go on forever'); assert.equal(moved.at(-1)?.moving ?? false, false);
     }
   } finally { Date.now = real; }
   assert.ok(goals > 6, `only ${goals} goals`);

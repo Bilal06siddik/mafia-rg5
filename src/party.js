@@ -59,6 +59,17 @@ export const photoShown = () => !$('photoCard').classList.contains('hidden');
 export function savePhoto() { if (!picture) return; const a = document.createElement('a'); a.href = picture; a.download = `MAFIA-RG5-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.jpg`; document.body.append(a); a.click(); a.remove(); h.toast('Picture saved to your downloads.'); hidePhoto(); }
 export function askPhoto() { if (photoShown()) { savePhoto(); return; } if (['LOBBY', 'RESULTS'].includes(h.phase())) socket.emit('photo'); else h.toast('Group photos are for the lobby and after a match.'); }
 
-export function partyFrame(dt) { stepFireworks(dt); stepFaces(dt); }
+// ---- Keepy-uppy: the ball that goes with the emote -----------------------------------------------------------------------------------
+const juggled = new Map(), foot = new THREE.Vector3(); let ballLook = null;
+function stepJuggling(dt) {
+  for (const id of [h.me(), ...h.people.keys()]) {
+    const g = h.gesture(id), on = g?.name === 'KEEPUP'; let b = juggled.get(id); if (!on) { if (b) { h.scene.remove(b); juggled.delete(id); } continue; }
+    if (!b) { ballLook ||= { geo: new THREE.IcosahedronGeometry(.13, 3), mat: new THREE.MeshStandardMaterial({ color: 0xf4f2ea, roughness: .5 }), spot: new THREE.MeshStandardMaterial({ color: 0x23262e, roughness: .5 }) }; b = new THREE.Mesh(ballLook.geo, ballLook.mat); b.castShadow = true; const dotGeo = new THREE.SphereGeometry(.045, 10, 8); for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const d = new THREE.Mesh(dotGeo, ballLook.spot); d.position.set(x, y, z).multiplyScalar(.1); b.add(d); } h.scene.add(b); juggled.set(id, b); }
+    const act = g.ch.current, t = act?.getClip().name === 'DANCE_KEEPUP' ? act.time / 1.2 * 2 : performance.now() / 600, left = t % 2 < 1, u = t % 1, next = left ? 1 : -1;
+    // It leaves one foot at u = 0 and comes down on the other.
+    foot.set((left ? 1 : -1) * .16 + (next === 1 ? -.32 : .32) * u, .52 + Math.sin(u * Math.PI) * .95, .42); foot.applyAxisAngle(THREE.Object3D.DEFAULT_UP, g.root.rotation.y); b.position.copy(g.root.position).add(foot); b.rotation.x += dt * 7; b.rotation.y += dt * 3;
+  }
+}
+export function partyFrame(dt) { stepFireworks(dt); stepFaces(dt); stepJuggling(dt); }
 export function stopParty() { show = snapAt = 0; $('photoCount').classList.add('hidden'); hidePhoto(); }
 export function initParty(s, hooks) { socket = s; h = hooks; socket.on('reaction', react); socket.on('photo', countdown); $('photoSave').onclick = savePhoto; $('photoClose').onclick = hidePhoto; }

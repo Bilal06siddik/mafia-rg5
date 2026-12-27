@@ -1,6 +1,7 @@
 // Panels that sit on top of the 3D view: journal, results, tutorial, character picker, comfort settings.
 // Everything shown here comes from what the server sent to this player. Nothing is guessed or hidden client-side.
-import { closeRecords, drawLetters, recordsOpen } from './fun.js';
+import { drawLetters } from './fun.js';
+import { badges, closeRecords, openCard, recordOf, recordsOpen } from './records.js';
 import { modelFor, pictureOf } from './avatar.js';
 import { ALL_LOOKS, nameOfLook, validLook } from '../shared/wardrobe.js';
 import { closetOpen, openCloset, closeCloset } from './closet.js';
@@ -160,7 +161,7 @@ export const myCharacter = () => chosen || null;
 export const characterOf = (p) => validLook(p.character) || modelFor(p.name);
 function paint(node, look, ...view) { const src = faces.get(look + view); if (src) node.style.backgroundImage = `url(${src})`; else pictureOf(look, ...view).then((url) => { faces.set(look + view, url); node.textContent = ''; node.style.backgroundImage = `url(${url})`; }).catch(() => {}); return Boolean(src); }
 export function portrait(p) { const i = el('i', 'face'); i.textContent = (p.name || 'G')[0].toUpperCase(); if (paint(i, characterOf(p), 'badge', 96, 96)) i.textContent = ''; return i; }
-function wear(look) { chosen = look; store.set('character', look); drawPicker(); hooks.character(look); }
+export function wear(look) { chosen = look; store.set('character', look); drawPicker(); hooks.character(look); }
 function drawPicker() {
   const box = $('#characterPicker'), me = view.room?.players.find((p) => p.id === view.selfId), look = chosen || characterOf(me || { name: 'Guest' });
   const crownKey = `${look}|${me?.mvp ? 1 : 0}|${me?.wearingCrown ? 1 : 0}`;
@@ -199,6 +200,8 @@ export function drawLobby(room, selfId) {
   for (const p of room.players) {
     const row = el('div', 'lobby-player' + (p.connected === false ? ' disconnected' : '') + (p.ready || p.isBot || p.id === room.hostId ? ' ready' : ''));
     row.append(portrait(p), el('span', '', (p.mvp ? '👑 ' : '') + p.name + (p.id === selfId ? ' (you)' : '')));
+    const rec = !p.isBot && recordOf(p.name); if (rec) { const best = badges(p.name)[0]; if (best) { const b = el('em', 'top-badge', best.icon); b.title = `${best.name}: ${best.why}`; row.append(b); } if (rec.played) row.children[1].append(el('small', 'wins', `${rec.won} W · ${rec.lost} L`)); }
+    if (!p.isBot) { row.classList.add('has-card'); row.title = `Show ${p.name}'s card`; row.onclick = () => openCard(p.name, characterOf(p)); }
     const tags = el('div', 'tags'); if (p.mvp) tags.append(el('small', 'mvp', 'MVP')); if (p.id === room.hostId) tags.append(el('small', 'host', 'Host')); if (p.isBot) tags.append(el('small', 'bot', 'Bot')); else tags.append(el('small', '', p.connected === false ? 'Reconnecting' : p.id === room.hostId ? '' : p.ready ? 'Ready' : 'Not ready')); if (p.voice) row.append(voiceMark(p)); row.append(tags); list.append(row);
   }
   const s = room.game?.settings || {}, sum = $('#lobbySummary'); sum.innerHTML = ''; const waiting = humans.filter((p) => p.id !== room.hostId && !p.ready && p.connected !== false).length, n = room.players.length, min = room.minPlayers || 5, size = Math.max(n, min);

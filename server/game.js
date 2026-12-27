@@ -1,4 +1,4 @@
-import { HOUSE, WORLD_LIMIT, houseAt, houseOrigin as originOf, seatCountFor, seatSpot, toWorld, toLocal, canWalk, standHeight } from '../shared/world.js';
+import { HOUSE, WORLD_LIMIT, houseAt, houseOrigin as originOf, seatCountFor, seatSpot, toWorld, toLocal, canWalk, standHeight, gramophoneSpot } from '../shared/world.js';
 import { DREAM_KINDS, believable } from '../shared/dreams.js';
 import { TICKS, addStep } from '../shared/replay.js';
 import { ALL_LOOKS, validLook } from '../shared/wardrobe.js';
@@ -6,9 +6,9 @@ import { BET_PHASES, GHOST_TOP } from '../shared/ghosts.js';
 import { scoreBets, buildRoles, assignRoles, adjacentHouses, resolveNight as resolveNightActions, winnerOf, tallyVotes, nightChoiceError, teamOf, visibleTo, shuffle, turnFloor, soundSide } from './rules.js';
 import { scoreMatch, bestPlayers } from './points.js';
 import { silliest } from './awards.js';
-import { DANCES, DANCE_MS, REACTIONS, SIGNS, SIGN_MS } from '../shared/emotes.js';
+import { DANCES, DANCE_MS, MOVES, REACTIONS, SIGNS, SIGN_MS } from '../shared/emotes.js';
 import { createFun, TOMATOES } from './fun.js';
-import { readBook, listBook, addMatch } from './records.js';
+import { createRecords } from './records.js';
 import { newBrain, sawPlayerAtHouse, sawOpenDoor, sawVotes, sawNightDeath, chooseVote, chooseNight } from './botbrain.js';
 
 // The whole match: rooms, phases, timers and bots. `io` is the Socket.IO server from
@@ -38,10 +38,11 @@ const QUIET_FIRST_NIGHT = !TEST || Boolean(env.TEST_QUIET);
 const NIGHT_ROLES = ['MAFIA','DOCTOR','DETECTIVE','BODYGUARD'];
 // One house per player: the ring is split evenly by the number of houses in this room.
 function houseCountOf(room){ return room?.game && room.game.phase!=='LOBBY' && room.game.houseCount ? room.game.houseCount : Math.max(1, room?.players?.size||1); }
-const fun = createFun(io, houseCountOf, { clear: (room, a, b) => canWalk(houseCountOf(room), () => false, a, b).ok, seen: relayMove }), book = readBook(env.RECORDS?.load());
+const fun = createFun(io, houseCountOf, { clear: (room, a, b) => canWalk(houseCountOf(room), () => false, a, b).ok, seen: relayMove, scored: (room, p) => book.addGoal(p.name) }), book = createRecords(env.RECORDS);
 function houseOrigin(hc,index) { return originOf(index,hc); }
 // Same transform as the client: world = origin + R_y(angle) * (lx, lz), angle = a + PI.
 function houseLocal(hc,index,lx,lz) { return toWorld(index,hc,lx,lz); }
+function nearGramophone(room,pl){const g=gramophoneSpot(houseCountOf(room));return !pl.sitting&&Math.hypot(pl.position.x-g.x,pl.position.z-g.z)<3.6;}
 function houseYaw(hc,index) { return (index-1)*Math.PI*2/hc; } // camera-yaw convention (client adds PI for facing)
 function houseBed(hc,index) { return houseLocal(hc,index,-2.0,-1.5); }
 function houseBedExit(hc,index) { return houseLocal(hc,index,-.9,-1.0); }
@@ -105,7 +106,7 @@ function ghostBoard(room,id){const g=room.game,all=new Map([...room.dreamers||[]
   return [...all.values()].map(({id,name,best})=>({id,name,best}));}
 function showDead(room){const g=room.game;g.dreamSeen=structuredClone(g.dreamt||new Map());for(const p of room.players.values())if(!p.isBot&&p.connected&&isGhost(room,p.id))io.to(p.id).emit('dreamBoard',ghostBoard(room,p.id));}
 function publishDreams(room){const g=room.game,now=[...g.dreamt||[]];g.dreamt=new Map();g.dreamSeen=null;room.dreamers??=new Map();
-  for(const [key,{id,name,best}] of now){const all=room.dreamers.get(key)||{best:{}};Object.assign(all,{id,name});for(const [k,score] of Object.entries(best))all.best[k]=Math.max(all.best[k]||0,score);room.dreamers.set(key,all);}
+  for(const [key,{id,name,best}] of now){const all=room.dreamers.get(key)||{best:{}};Object.assign(all,{id,name});for(const [k,score] of Object.entries(best))all.best[k]=Math.max(all.best[k]||0,score);room.dreamers.set(key,all);book.addDreams(name,best);}
   if(now.length)io.to(room.code).emit('dreamBoard',boardOf(room)); return now.map(([,{id,name,best}])=>({id,name,best}));}
 
 // ---- ghosts --------------------------------------------------------------------------------
@@ -368,14 +369,14 @@ function botWalk(room,bot,dt){
   moveSideEffects(room,bot,{moving:true,sprinting:false,crouched:false},now);
   if(!bot.route.length)relayMove(room,bot.id,{id:bot.id,position:bot.position,yaw:bot.yaw,facing:bot.facing,moving:false});
 }
-const BOT_EMOTES=['WAVE','CHEER',...DANCES],BOT_DANCE_MS=8000;
+const BOT_EMOTES=['WAVE','CHEER',...DANCES,...MOVES],BOT_DANCE_MS=8000;
 function botEmote(room,bot){
   const g=room.game,now=Date.now(); if(bot.sitting||bot.gesture||bot.playing||now<(bot.nextEmote||0))return;
   if(!bot.nextEmote){bot.nextEmote=now+4000+Math.random()*20000;return;}
   const won=g.phase==='RESULTS'&&g.alive.has(bot.id)&&(g.winner===g.roles.get(bot.id)||teamOf(g.roles.get(bot.id))===g.winner);
   if(g.phase!=='LOBBY'&&!won)return;
-  const pool=won?BOT_EMOTES.slice(2):BOT_EMOTES,gesture=pool[Math.floor(Math.random()*pool.length)],dance=BOT_EMOTES.indexOf(gesture)>1;
-  bot.gesture=gesture;bot.nextEmote=now+(won?7000:18000)+Math.random()*(won?3000:25000);
+  const pool=won?BOT_EMOTES.slice(2):BOT_EMOTES,gesture=room.song&&Math.random()<.85?room.song:pool[Math.floor(Math.random()*pool.length)],dance=BOT_EMOTES.indexOf(gesture)>1;
+  bot.gesture=gesture;bot.nextEmote=now+(won?7000:room.song?9000:18000)+Math.random()*(won?3000:25000);
   io.to(room.code).emit('playerGesture',{id:bot.id,gesture});
   setTimeout(()=>{if(bot.gesture===gesture){bot.gesture=null;io.to(room.code).emit('playerGesture',{id:bot.id,gesture:null});}},dance?BOT_DANCE_MS:SIGN_MS);
 }
@@ -418,7 +419,7 @@ function validPosition(p) {
 function createPlayer(socket, payload, room) {
   const spawn = SPAWNS[room.players.size % SPAWNS.length];
   return {
-    id: socket.data.pid, socketId: socket.id, spectator: Boolean(room.game && room.game.phase !== 'LOBBY'), character: validLook(payload.character),
+    id: socket.data.pid, socketId: socket.id, spectator: Boolean(room.game && room.game.phase !== 'LOBBY'), character: validLook(payload.character) || book.find(safeName(payload.name))?.look || null,
     resumeToken: String(payload.resumeToken ?? '').slice(0, 100),
     name: uniqueName(room, safeName(payload.name)),
     position: { ...spawn, y: 0 }, yaw: 0, ready: false, connected: true, sitting: false, showCrown: true,
@@ -611,7 +612,7 @@ function resolveVotes(room){
   g.timer=setTimeout(()=>afterVote(room),pause(hold));
 }
 function afterVote(room){const g=room.game;if(g.phase!=='ROUND_COMPLETE')return;g.lastWords=null;const w=g.pendingWinner;g.pendingWinner=null;if(w)finishGame(room,w);else beginNight(room);}
-function finishGame(room,winner){const g=room.game;g.pendingVictim=null;g.lastWords=null;stopGameTimer(g);const hc=houseCountOf(room);g.turnRole=null;for(const pl of room.players.values()){pl.awake=false;if(pl.sleeping){pl.sleeping=false;if(pl.house){const ex=houseBedExit(hc,pl.house);pl.position={x:ex.x,y:0,z:ex.z};}io.to(room.code).emit('playerSleep',{id:pl.id,sleeping:false,position:pl.position,yaw:pl.yaw,eliminated:!g.alive.has(pl.id)});}}for(const id of [...room.players.keys()])releaseSeat(room,id);g.phase='RESULTS';g.winner=winner;g.pendingWinner=null;g.deadline=null;io.to(room.code).emit('hostAnnouncement',{phase:'RESULTS',message:`The match is over. ${winner} wins.`});g.endedAt=Date.now();g.results={...buildResults(room,winner),dreams:publishDreams(room)};room.mvpIds=new Set(g.results.best||[]);if(addMatch(book,g.results))env.RECORDS?.save({players:listBook(book)});emitGame(room);io.to(room.code).emit('matchResults',g.results);for(const p of room.players.values())if(!p.isBot)fun.greet(room,p.id);}
+function finishGame(room,winner){const g=room.game;g.pendingVictim=null;g.lastWords=null;stopGameTimer(g);const hc=houseCountOf(room);g.turnRole=null;for(const pl of room.players.values()){pl.awake=false;if(pl.sleeping){pl.sleeping=false;if(pl.house){const ex=houseBedExit(hc,pl.house);pl.position={x:ex.x,y:0,z:ex.z};}io.to(room.code).emit('playerSleep',{id:pl.id,sleeping:false,position:pl.position,yaw:pl.yaw,eliminated:!g.alive.has(pl.id)});}}for(const id of [...room.players.keys()])releaseSeat(room,id);g.phase='RESULTS';g.winner=winner;g.pendingWinner=null;g.deadline=null;io.to(room.code).emit('hostAnnouncement',{phase:'RESULTS',message:`The match is over. ${winner} wins.`});g.endedAt=Date.now();g.results={...buildResults(room,winner),dreams:publishDreams(room)};room.mvpIds=new Set(g.results.best||[]);book.addMatch(g.results);emitGame(room);io.to(room.code).emit('matchResults',g.results);for(const p of room.players.values())if(!p.isBot)fun.greet(room,p.id);}
 // A last letter is read out only once its writer is dead. Until then nobody but the writer gets it.
 function letterOf(room,id){const p=id&&room.players.get(id);return room.game.settings.letters&&p?.letter?{name:p.name,text:p.letter}:null;}
 function buildResults(room,winner){
@@ -853,9 +854,9 @@ io.on('connection', socket => {
     if(ready)g.readyToVote.add(id);else g.readyToVote.delete(id); emitGame(room); checkReadyToVote(room);
   });
   socket.on('playerGesture',(payload={})=>{
-    const code=socketRoom.get(socket.data.pid),room=rooms.get(code),pl=room?.players.get(socket.data.pid); const allowed=[...SIGNS,...DANCES];
+    const code=socketRoom.get(socket.data.pid),room=rooms.get(code),pl=room?.players.get(socket.data.pid); const allowed=[...SIGNS,...DANCES,...MOVES];
     if(!room||!pl||['NIGHT_ACTIONS','NIGHT_RESOLUTION'].includes(room.game?.phase)||!allowed.includes(payload.gesture)||(room.game?.phase&&room.game.phase!=='LOBBY'&&!room.game.alive.has(socket.data.pid))||pl.sleeping||Date.now()-(pl.lastGestureAt||0)<900)return; pl.lastGestureAt=Date.now(); pl.gesture=payload.gesture; io.to(code).emit('playerGesture',{id:socket.data.pid,gesture:pl.gesture,name:pl.name});
-    clearTimeout(pl.gestureTimer);pl.gestureTimer=setTimeout(()=>{const current=room.players.get(socket.data.pid);if(current?.gesture===payload.gesture){current.gesture=null;io.to(code).emit('playerGesture',{id:socket.data.pid,gesture:null});}},DANCES.includes(payload.gesture)?DANCE_MS:SIGN_MS);
+    clearTimeout(pl.gestureTimer);pl.gestureTimer=setTimeout(()=>{const current=room.players.get(socket.data.pid);if(current?.gesture===payload.gesture){current.gesture=null;io.to(code).emit('playerGesture',{id:socket.data.pid,gesture:null});}},SIGNS.includes(payload.gesture)?SIGN_MS:DANCE_MS);
   });
   socket.on('updateSettings',(payload={})=>{
     const code=socketRoom.get(socket.data.pid),room=rooms.get(code),g=room?.game; if(!room||!g||room.hostId!==socket.data.pid||g.phase!=='LOBBY')return;
@@ -888,10 +889,13 @@ io.on('connection', socket => {
   });
   const here=()=>{const room=rooms.get(socketRoom.get(socket.data.pid));return {room,pl:room?.players.get(socket.data.pid)};};
   socket.on('kickBall',(payload)=>{const {room,pl}=here();if(pl)fun.kickBall(room,pl,payload);});
-  socket.on('throwTomato',(payload={},ack)=>{const {room,pl}=here(),done=pl&&fun.throwTomato(room,pl,payload?.targetId);if(typeof ack==='function')ack(done||{no:true,most:TOMATOES});});
+  socket.on('throwTomato',(payload={},ack)=>{const {room,pl}=here(),done=pl&&fun.throwTomato(room,pl,payload);if(typeof ack==='function')ack(done||{no:true,most:TOMATOES});});
   // Letters are written by day. At night a letter could name the Mafia the moment they walk in.
   socket.on('writeLetter',(payload={},ack)=>{const {room,pl}=here(),g=room?.game;const ok=Boolean(pl&&g.settings.letters&&g.alive.has(pl.id)&&!pl.sleeping&&['ROLE_CONFIRMATION','RETURN_HOME','MORNING','DISCUSSION','VOTING'].includes(g.phase));if(ok)pl.letter=safeChat(payload?.text);if(typeof ack==='function')ack({ok,text:pl?.letter||''});});
-  socket.on('getRecords',(ack)=>{if(typeof ack==='function')ack(here().pl?listBook(book).slice(0,50):[]);});
+  socket.on('getRecords',(ack)=>{if(typeof ack==='function')ack(book.list().slice(0,60));}); // also for the title screen: who has played here before
+  socket.on('changeSide',()=>{const {room,pl}=here();if(pl)fun.changeSide(room,pl);});
+  socket.on('leaveSide',()=>{const {room,pl}=here();if(pl)fun.leaveSide(room,pl);});
+  socket.on('nextSong',()=>{const {room,pl}=here();if(pl&&nearGramophone(room,pl))fun.nextSong(room,pl);});
   socket.on('react',(payload)=>{const {room,pl}=here(),g=room?.game,now=Date.now(); if(!pl||!Number.isInteger(payload?.i)||!REACTIONS[payload.i]||pl.sleeping||now-(pl.reactAt||0)<500||['RETURN_HOME','NIGHT_ACTIONS','NIGHT_RESOLUTION'].includes(g.phase)||g.phase!=='LOBBY'&&g.phase!=='RESULTS'&&!g.alive.has(pl.id))return; pl.reactAt=now; io.to(room.code).emit('reaction',{id:pl.id,i:payload.i});});
   socket.on('photo',()=>{const {room,pl}=here(),now=Date.now(); if(!pl||!['LOBBY','RESULTS'].includes(room.game.phase)||now-(room.photoAt||0)<9000)return; room.photoAt=now; io.to(room.code).emit('photo',{by:pl.name});});
   socket.on('askBall',()=>{const {room,pl}=here();if(pl)fun.greet(room,pl.id);});
@@ -929,7 +933,7 @@ io.on('connection', socket => {
     const room=rooms.get(socketRoom.get(socket.data.pid)),pl=room?.players.get(socket.data.pid),to=room?.players.get(payload.to); if(!pl?.voice||!to?.voice||to===pl||typeof payload.data!=='string'||payload.data.length>20000)return;
     io.to(to.id).emit('voiceSignal',{from:pl.id,data:payload.data});
   });
-  socket.on('setCharacter',(look)=>{const name=validLook(look);const room=rooms.get(socketRoom.get(socket.data.pid)),pl=room?.players.get(socket.data.pid);if(!pl||room.game.phase!=='LOBBY'||!name||pl.character===name)return;pl.character=name;emitRoom(room);});
+  socket.on('setCharacter',(look)=>{const name=validLook(look);const room=rooms.get(socketRoom.get(socket.data.pid)),pl=room?.players.get(socket.data.pid);if(!pl||room.game.phase!=='LOBBY'||!name||pl.character===name)return;pl.character=name;book.addLook(pl.name,name);emitRoom(room);});
 
   socket.on('submitNightAction',(payload={})=>{
     const code=socketRoom.get(socket.data.pid),room=rooms.get(code); if(!room?.game)return; const me=room.players.get(socket.data.pid); if(me)submitNight(room,me,payload.targetId);

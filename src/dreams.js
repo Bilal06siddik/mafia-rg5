@@ -1,5 +1,8 @@
 // The dreams a sleeper plays with closed eyes: drawing, sounds and the text around them. The games themselves are in shared/dreams.js.
 import { DREAM_NAME, LIVES, DREAM_W as W, DREAM_H as H, GROUND, BASKET_Y, RUNNER_X, FLYER_X, FALLER_Y, FENCE_X, comboOf, newDream, stepDream } from '../shared/dreams.js';
+import { DREAM_LEVEL } from '../shared/dreams.js';
+import { MORE_HAND } from '../shared/dreams-more.js';
+import { MORE_HOW, MORE_KEYS, MORE_SKY, MORE_SPOT, PLAIN, moreScenes } from './dreams-more.js';
 import { chime } from './sounds.js';
 import { myBest, keepBest, points } from './dreamboard.js';
 
@@ -14,31 +17,36 @@ const HOW = {
   LANTERNS: 'Watch the lanterns, then repeat their order.',
   FALL: 'Fall through the gaps.',
   EXAM: 'Is the sum right or wrong? Mind the clock.',
+  ...MORE_HOW,
 };
 /** The keys of each dream, shown as buttons in the list and while it runs: [key, what it does]. */
 const KEYS = {
   STARS: [['A', 'Left'], ['D', 'Right']], SHADOW: [['Space', 'Jump (hold: higher)']], MOON: [['Hold Space', 'Rise'], ['Let go', 'Sink']], SHEEP: [['Space', 'Count the sheep']], CLOUDS: [['A', 'Left'], ['D', 'Right']],
   TROUSERS: [['Hold D', 'Sneak'], ['Let go', 'Stop and hide']], PILLOWS: [['Space', 'Drop the pillow']], LANTERNS: [['A', 'Left'], ['Space', 'Middle'], ['D', 'Right']], FALL: [['A', 'Left'], ['D', 'Right']], EXAM: [['A', 'Wrong'], ['D', 'Right']],
+  ...MORE_KEYS,
 };
 function showKeys(box, kind) { if (box.dataset.kind === kind) return; box.dataset.kind = kind; box.replaceChildren(...KEYS[kind].map(([key, does]) => { const s = document.createElement('span'), k = document.createElement('kbd'); k.textContent = key; s.append(k, does); return s; })); }
-const SKY = { STARS: ['#120c33', '#43307c', '#a5668f'], SHADOW: ['#0a0f22', '#1d2b50', '#4a5f8a'], MOON: ['#07152e', '#14466b', '#5fa3a8'], SHEEP: ['#0d1638', '#2c4a7c', '#7fa0b8'], CLOUDS: ['#1a1446', '#5a4a9c', '#e09ab0'], TROUSERS: ['#1b1238', '#5c3a6e', '#d98a6a'], PILLOWS: ['#1c0f2e', '#54305f', '#b0708a'], LANTERNS: ['#0b1030', '#2a2a5e', '#8a5a78'], FALL: ['#0a0a24', '#2b2260', '#6a4a9a'], EXAM: ['#0e1a24', '#1f4040', '#4a7a68'] };
+const SKY = { STARS: ['#120c33', '#43307c', '#a5668f'], SHADOW: ['#0a0f22', '#1d2b50', '#4a5f8a'], MOON: ['#07152e', '#14466b', '#5fa3a8'], SHEEP: ['#0d1638', '#2c4a7c', '#7fa0b8'], CLOUDS: ['#1a1446', '#5a4a9c', '#e09ab0'], TROUSERS: ['#1b1238', '#5c3a6e', '#d98a6a'], PILLOWS: ['#1c0f2e', '#54305f', '#b0708a'], LANTERNS: ['#0b1030', '#2a2a5e', '#8a5a78'], FALL: ['#0a0a24', '#2b2260', '#6a4a9a'], EXAM: ['#0e1a24', '#1f4040', '#4a7a68'], ...MORE_SKY };
 const $ = (s) => document.querySelector(s), put = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 const dot = (i, n) => { const x = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return x - Math.floor(x); }; // the same "random" number every time
 const REPORT = 3; // seconds between two reports of a running score
 
-let offer = null, dream = null, pick = 0, note = '', readyAt = 0, shown = false, socket = null, audio = () => null;
+let level = 1; const picks = [0, 0, 0, 0];
+let offer = null, dream = null, note = '', readyAt = 0, shown = false, socket = null, audio = () => null;
 const paused = new Map(); // kind -> the run that waits to be continued
 export function initDreams(io, ensureAudio) { socket = io; audio = ensureAudio; }
 /** The server offers tonight's dreams: { kinds, round, match, records }. After a lost connection the same night is offered again. */
 export function offerDream(d) {
   const same = offer && offer.match === d.match && offer.round === d.round; if (offer?.match !== d.match) { paused.clear(); dream = null; }
   offer = { ...d, records: d.records || {}, kinds: d.kinds.filter((k) => HOW[k]) }; // the host may run a newer version with dreams this one cannot draw
-  if (same) return; if (dream) pauseDream(); pick = 0; note = ''; readyAt = 0;
+  if (same) return; if (dream) pauseDream(); picks.fill(0); if (!group().length) level = 1; note = ''; readyAt = 0;
 }
 export const dreamNow = () => dream; // for the QA hook in main.js
+/** One picture of a dream after `seconds` of play by the simple hand, for the visual tests. */
+export function paintDream(canvas, kind, seconds) { const d = Object.assign(newDream(kind), { sparks: [] }); for (let i = 0; i < seconds * 30 && !d.over; i++) stepDream(d, 1 / 30, HAND[kind](d)); for (let i = 0; i < 60; i++) paint(canvas.getContext('2d'), canvas.width, canvas.height, d, 0); return d; }
 export function forgetDreams() { offer = null; dream = null; note = ''; paused.clear(); }
 
-const kindNow = () => offer.kinds[pick % offer.kinds.length];
+const group = () => offer.kinds.filter((k) => DREAM_LEVEL[k] === level), kindNow = () => { const g = group(); return g.length ? g[picks[level] % g.length] : offer.kinds[0]; };
 function begin() {
   const kind = kindNow(), old = paused.get(kind); paused.delete(kind); dream = old || Object.assign(newDream(kind), { sparks: [] }); note = '';
   dream.ready = old ? 1.6 : .7; dream.beat = myBest(kind); dream.sentAt = dream.t; dream.sent = dream.count; dream.shownAt = performance.now();
@@ -58,7 +66,8 @@ function finish() {
 export function dreamKey(e) {
   if (!offer || !shown || !offer.kinds.length) return false;
   if (dream) { if (e.code !== 'KeyQ' || e.repeat) return false; pauseDream(); return true; }
-  const side = ['KeyA', 'ArrowLeft'].includes(e.code) ? -1 : ['KeyD', 'ArrowRight'].includes(e.code) ? 1 : 0; if (side) { pick = (pick + side + offer.kinds.length) % offer.kinds.length; note = ''; return true; }
+  const side = ['KeyA', 'ArrowLeft'].includes(e.code) ? -1 : ['KeyD', 'ArrowRight'].includes(e.code) ? 1 : 0; if (side) { const n = group().length || 1; picks[level] = (picks[level] + side + n) % n; note = ''; return true; }
+  const step = ['KeyW', 'ArrowUp'].includes(e.code) ? 1 : ['KeyS', 'ArrowDown'].includes(e.code) ? -1 : 0; if (step) { do level = (level + step + 2) % 3 + 1; while (!group().length); note = ''; return true; } // harder or easier
   if (e.code !== 'Space' || e.repeat || performance.now() < readyAt) return false; begin(); return true;
 }
 
@@ -68,7 +77,7 @@ const tone = (f, at = 0, gain = .05, length = .9) => chime(audio(), f, { at, gai
 const tune = (notes) => notes.forEach((f, i) => tone(f, i * .13, .05, 1.3));
 const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319], LAMP = [392, 523, 659];
 function happened(d, e) {
-  if (e === 'good') { tone(d.kind === 'LANTERNS' ? LAMP[d.pressed] : SCALE[Math.min(SCALE.length - 1, d.streak % 10)]); burst(d, '#ffe9a3'); if (d.streak && d.streak % 10 === 0 && d.streak <= 40) tune([784, 1047]); }
+  if (e === 'good') { tone(d.kind === 'LANTERNS' ? LAMP[d.pressed] : d.kind === 'DRUMS' ? LAMP[d.hit.indexOf(Math.max(...d.hit))] : SCALE[Math.min(SCALE.length - 1, d.streak % 10)]); burst(d, '#ffe9a3'); if (d.streak && d.streak % 10 === 0 && d.streak <= 40) tune([784, 1047]); }
   else if (e === 'bad') { tone(165, 0, .07, .6); burst(d, '#ff6a5e'); d.hurt = d.t; } else if (e === 'heal') { tune([659, 784, 1047]); burst(d, '#ff8fa8'); } else if (e.startsWith('note')) tone(LAMP[e[4]], 0, .06, .5); else tone(300, 0, .02, .12);
 }
 
@@ -80,7 +89,7 @@ export function dreamFrame(dt, night, keys) {
   shown = can; veil.classList.toggle('dreaming', Boolean(dream)); $('#dreamAsk').classList.toggle('hidden', !can || Boolean(dream)); if (!can || dream) put($('#dreamNote'), '');
   if (!can) return;
   if (!dream) {
-    const kind = kindNow(), old = paused.get(kind), best = myBest(kind); put($('#dreamPick'), DREAM_NAME[kind]); showKeys($('#dreamKeys'), kind); drawPicture(kind, dt); put($('#dreamAskText'), old ? `Go on from ${points(old.score)}` : 'Start this dream');
+    const kind = kindNow(), old = paused.get(kind), best = myBest(kind); put($('#dreamPick'), DREAM_NAME[kind]); const g = group(); $('#dreamLevels').dataset.level = level; put($('#dreamPlace'), `${g.indexOf(kind) + 1} of ${g.length}`); showKeys($('#dreamKeys'), kind); drawPicture(kind, dt); put($('#dreamAskText'), old ? `Go on from ${points(old.score)}` : 'Start this dream');
     put($('#dreamBests'), `${best ? `Your best: ${points(best)}` : 'You have no score here yet'} · ${recordOf(kind)}`); put($('#dreamNote'), note || HOW[kind]); return;
   }
   const d = dream;
@@ -100,17 +109,18 @@ const HAND = {
   MOON: (d) => ({ up: d.y + d.vy * .16 > (d.rings.find((r) => r.x > FLYER_X)?.y ?? 450) }), SHEEP: (d) => ({ up: d.sheep.some((s) => !s.wolf && !s.counted && Math.abs(s.x - FENCE_X) < 55) }),
   CLOUDS: (d) => toward(d, d.clouds[d.clouds.findLastIndex((c) => c.h <= d.h + d.vy * Math.abs(d.vy) / 3000 && (d.vy > 0 || c.h <= d.h))]), TROUSERS: (d) => ({ right: d.mood === 'away' }), PILLOWS: (d) => ({ up: Math.abs(d.x - (d.tower.at(-1) ?? 800)) < 50 }),
   LANTERNS: (d) => (d.showing || Math.floor(d.t * 10) % 4 ? {} : { [['left', 'up', 'right'][d.seq[d.pos]]]: true }), FALL: (d) => toward(d, d.bars.find((b) => !b.done)), EXAM: (d) => (d.pause > 0 || d.limit - d.left < 1.3 ? {} : { [d.q.right ? 'right' : 'left']: true }),
+  ...MORE_HAND,
 };
 const toward = (d, to) => (to ? { left: to.x < d.x - 30, right: to.x > d.x + 30 } : {});
 let demo = null;
 function drawPicture(kind, dt) {
-  if (demo?.kind !== kind || demo.over || demo.t > 40) { demo = Object.assign(newDream(kind), { sparks: [] }); while (demo.t < 5) stepDream(demo, 1 / 30, HAND[kind](demo)); demo.cam = Math.max(0, (demo.h || 0) - 40); demo.lift = Math.max(0, (demo.tower?.length || 0) * 50 - 200); demo.edge = 500; }
+  if (demo?.kind !== kind || demo.over || demo.t > 40) { demo = Object.assign(newDream(kind), { sparks: [] }); while (demo.t < 5 && !demo.over) stepDream(demo, 1 / 30, HAND[kind](demo)); demo.cam = Math.max(0, (demo.h || 0) - 40); demo.lift = Math.max(0, (demo.tower?.length || 0) * 50 - 200); demo.edge = 500; }
   else if (document.body.classList.contains('reduce-motion')) { if (demo.drawn) return; } else stepDream(demo, Math.min(dt, .1), HAND[kind](demo));
   demo.events.length = 0; demo.drawn = true; paint($('#dreamPicture').getContext('2d'), 640, 360, demo, dt);
 }
 
 // ---- drawing -------------------------------------------------------------------------------
-const SPOT = { STARS: (d) => [d.x, BASKET_Y], MOON: (d) => [FLYER_X, d.y], SHADOW: (d) => [RUNNER_X, d.y - 60], SHEEP: () => [FENCE_X, 470], CLOUDS: (d) => [d.x, cloudY(d, d.h)], TROUSERS: (d) => [homeward(d, d.way), GROUND - 70], PILLOWS: (d) => [d.tower.at(-1) ?? 800, pillowY(d, d.tower.length - 1)], LANTERNS: (d) => [lampX(Math.max(0, d.pressed)), 430], FALL: (d) => [d.x, FALLER_Y], EXAM: () => [800, 480] };
+const SPOT = { STARS: (d) => [d.x, BASKET_Y], MOON: (d) => [FLYER_X, d.y], SHADOW: (d) => [RUNNER_X, d.y - 60], SHEEP: () => [FENCE_X, 470], CLOUDS: (d) => [d.x, cloudY(d, d.h)], TROUSERS: (d) => [homeward(d, d.way), GROUND - 70], PILLOWS: (d) => [d.tower.at(-1) ?? 800, pillowY(d, d.tower.length - 1)], LANTERNS: (d) => [lampX(Math.max(0, d.pressed)), 430], FALL: (d) => [d.x, FALLER_Y], EXAM: () => [800, 480], ...MORE_SPOT };
 const spot = (d) => SPOT[d.kind](d);
 const cloudY = (d, h) => 600 - h + (d.cam ?? 0); // the camera follows the climber
 const homeward = (d, way) => 240 + (way - Math.max(0, d.way - 4)) * 98; // where something stands in the street: it moves along with the dreamer
@@ -140,6 +150,7 @@ function dreamer(c, x, y, { lean = 0, step = 0, air = false, arms = 0, dir = 1 }
 function sky(c, d) {
   const g = c.createLinearGradient(0, 0, 0, H); SKY[d.kind].forEach((s, i) => g.addColorStop(i / 2, s)); c.fillStyle = g; c.fillRect(0, 0, W, H);
   for (let i = 0; i < 70; i++) { c.globalAlpha = .25 + .55 * Math.abs(Math.sin(d.t * (.5 + dot(i, 3)) + i)); c.fillStyle = '#fff'; c.beginPath(); c.arc(dot(i, 1) * W, dot(i, 2) * H * .7, 1 + dot(i, 4) * 2.2, 0, 7); c.fill(); } c.globalAlpha = 1;
+  if (PLAIN.has(d.kind)) return;
   const mx = d.kind === 'SHADOW' ? 1180 : 1240, my = 210; glow(c, mx, my, 330, '#fff3c444'); c.fillStyle = '#fff3cf'; c.beginPath(); c.arc(mx, my, 84, 0, 7); c.fill(); c.fillStyle = '#eadcae'; for (const [x, y, r] of [[-28, -18, 16], [24, 22, 22], [30, -34, 9], [-20, 38, 10]]) { c.beginPath(); c.arc(mx + x, my + y, r, 0, 7); c.fill(); }
 }
 const SCENE = {
@@ -253,6 +264,7 @@ const SCENE = {
     dreamer(c, 800, GROUND + 60, { arms: said && d.mark === '✗' ? 1 : 0, step: d.t * 2 }); c.fillStyle = '#8a5a34'; c.beginPath(); c.roundRect(690, GROUND + 6, 220, 20, 6); c.roundRect(704, GROUND + 20, 14, 90, 4); c.roundRect(882, GROUND + 20, 14, 90, 4); c.fill(); c.fillStyle = '#fff'; c.fillRect(770, GROUND - 2, 70, 8);
   },
 };
+Object.assign(SCENE, moreScenes({ W, H, glow, cloud, hills, star, dreamer, dot, comboOf }));
 function paint(c, w, h, d, dt) {
   c.setTransform(w / W, 0, 0, h / H, 0, 0); sky(c, d); SCENE[d.kind](c, d);
   for (const s of d.sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt * 1.8; c.globalAlpha = Math.max(0, s.life); c.fillStyle = s.color; c.beginPath(); c.arc(s.x, s.y, 7 * Math.max(0, s.life), 0, 7); c.fill(); } c.globalAlpha = 1; d.sparks = d.sparks.filter((s) => s.life > 0);

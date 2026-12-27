@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DREAM_KINDS, DREAM_RATE, DREAM_NAME, FALLER_Y, RUNNER_X, FLYER_X, FENCE_X, MAX_GAIN, comboOf, newDream, stepDream, believable, rankDreamers } from '../shared/dreams.js';
 
+import { MORE_HAND } from '../shared/dreams-more.js';
+
 const seeded = (s) => () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
 const beat = (d) => Math.floor(d.t * 10) % 3 === 0; // press and let go again
 // A calm player: looks at the next thing coming and reacts, without knowing the future.
@@ -16,11 +18,13 @@ const PLAYER = {
   LANTERNS: (d) => { const n = d.seq[d.pos], on = !d.showing && beat(d); return { left: on && n === 0, up: on && n === 1, right: on && n === 2 }; },
   FALL: (d) => { const b = d.bars.find((x) => x.y > FALLER_Y); return b ? { left: b.x < d.x - 30, right: b.x > d.x + 30 } : {}; },
   EXAM: (d) => { const on = d.pause <= 0 && d.limit - d.left > .8 && beat(d); return { left: on && !d.q.right, right: on && d.q.right }; },
+  ...MORE_HAND,
 };
 /** Plays until the dream is over, `stop` says so, or `limit` seconds have passed. */
 const play = (kind, seed, keys, limit, stop = () => false) => { const d = newDream(kind, seeded(seed)); while (!d.over && d.t < limit && !stop(d)) stepDream(d, 1 / 30, keys(d)); return d; };
 // What a calm beginner should manage in half a minute.
-const START_COUNT = { STARS: 14, SHADOW: 11, MOON: 8, SHEEP: 9, CLOUDS: 10, TROUSERS: 14, PILLOWS: 7, LANTERNS: 14, FALL: 10, EXAM: 10 };
+const START_COUNT = { STARS: 14, SHADOW: 11, MOON: 8, SHEEP: 9, CLOUDS: 10, TROUSERS: 14, PILLOWS: 7, LANTERNS: 14, FALL: 10, EXAM: 10,
+  SOCKS: 16, FISH: 9, MOLES: 12, PUMP: 10, RIVER: 12, ROPE: 14, TRAFFIC: 14, JUGGLE: 10, HUNT: 11, ORBIT: 9, FLIP: 14, SNAKE: 8, WALLS: 10, MIRROR: 10, DRUMS: 20 };
 const reached = (d) => d.count >= START_COUNT[d.kind];
 
 test('A calm player gets a good start in every dream within half a minute, and doing nothing loses all hearts', () => {
@@ -33,7 +37,7 @@ test('A calm player gets a good start in every dream within half a minute, and d
 });
 
 test('Hammering or holding every key does not win', () => {
-  for (const kind of ['SHEEP', 'CLOUDS', 'TROUSERS', 'PILLOWS', 'LANTERNS', 'FALL', 'EXAM']) for (const keys of [() => ({ up: true, right: true }), (d) => ({ up: Math.floor(d.t * 8) % 2 === 0, right: true }), (d) => ({ right: Math.floor(d.t * 8) % 2 === 0 })]) {
+  for (const kind of ['SHEEP', 'CLOUDS', 'TROUSERS', 'PILLOWS', 'LANTERNS', 'FALL', 'EXAM', 'SOCKS', 'MOLES', 'RIVER', 'ROPE', 'TRAFFIC', 'JUGGLE', 'HUNT', 'ORBIT', 'FLIP', 'SNAKE', 'WALLS', 'MIRROR', 'DRUMS']) for (const keys of [() => ({ up: true, right: true }), (d) => ({ up: Math.floor(d.t * 8) % 2 === 0, right: true }), (d) => ({ right: Math.floor(d.t * 8) % 2 === 0 })]) {
     let won = 0; for (let s = 1; s <= 200; s++) won += reached(play(kind, s, keys, 60));
     assert.ok(won <= 12, `${kind}: mindless keys won ${won} of 200`);
   }

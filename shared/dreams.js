@@ -1,9 +1,12 @@
 // The dreams a sleeper can play, without any drawing. The browser runs them; the server only needs the names and how fast points can come.
 // A dream has no end of its own: it speeds up until three hearts are lost. `count` is what was caught, cleared or answered; `score` is the points for it.
-export const DREAM_NAME = { STARS: 'Falling stars', SHADOW: 'The shadow', MOON: 'Moon rings', SHEEP: 'Counting sheep', CLOUDS: 'Up in the clouds', TROUSERS: 'No trousers!', PILLOWS: 'Pillow tower', LANTERNS: 'Follow the lanterns', FALL: 'The endless fall', EXAM: 'Surprise exam' };
+import { MORE_LEVEL, MORE_NAME, MORE_RATE, moreDreams } from './dreams-more.js';
+
+export const DREAM_NAME = { STARS: 'Falling stars', SHADOW: 'The shadow', MOON: 'Moon rings', SHEEP: 'Counting sheep', CLOUDS: 'Up in the clouds', TROUSERS: 'No trousers!', PILLOWS: 'Pillow tower', LANTERNS: 'Follow the lanterns', FALL: 'The endless fall', EXAM: 'Surprise exam', ...MORE_NAME };
 export const DREAM_KINDS = Object.keys(DREAM_NAME);
+export const DREAM_LEVEL = { STARS: 1, SHEEP: 1, MOON: 1, TROUSERS: 1, SHADOW: 2, CLOUDS: 2, PILLOWS: 2, EXAM: 2, LANTERNS: 3, FALL: 3, ...MORE_LEVEL }, LEVELS = ['', 'Easy', 'Medium', 'Hard'];
 /** The most that can be counted in a second, with room to spare. The server turns down anything faster. */
-export const DREAM_RATE = { STARS: 2.4, SHADOW: 1.6, MOON: 1.6, SHEEP: 2.6, CLOUDS: 1.6, TROUSERS: 3.2, PILLOWS: 2.6, LANTERNS: 9, FALL: 1.8, EXAM: 4 };
+export const DREAM_RATE = { STARS: 2.4, SHADOW: 1.6, MOON: 1.6, SHEEP: 2.6, CLOUDS: 1.6, TROUSERS: 3.2, PILLOWS: 2.6, LANTERNS: 9, FALL: 1.8, EXAM: 4, ...MORE_RATE };
 export const LIVES = 3, MAX_COMBO = 5, HEAL_EVERY = 25, POINTS = 10, MAX_GAIN = POINTS * MAX_COMBO * 2; // MAX_GAIN: the most points one count can give
 export const DREAM_W = 1600, DREAM_H = 900, GROUND = 740, BASKET_Y = 575; // every dream is drawn on a stage of this size
 export const RUNNER_X = 560, FLYER_X = 420, FALLER_Y = 330;
@@ -129,6 +132,8 @@ const PLAY = {
     const good = said === d.q.right; d.mark = good ? '✓' : '✗'; d.markAt = d.t; d.pause = good ? .22 : .7; if (good) gain(d); else slip(d);
   },
 };
+
+{ const more = moreDreams({ STEP, W: DREAM_W, H: DREAM_H, clamp, ramp, hardness, gain, slip }); Object.assign(START, more.START); Object.assign(PLAY, more.PLAY); }
 
 export function newDream(kind, rng = Math.random) { return { kind, t: 0, rest: 0, over: false, events: [], rng, score: 0, count: 0, streak: 0, lives: LIVES, held: {}, ...START[kind](rng) }; }
 /** Moves the dream on by `dt` seconds. `keys`: { left, right, up }. What happened is added to d.events: good, bad, jump, heal, and note0 to note2 for the lanterns. */

@@ -91,6 +91,19 @@ DANCES.SHAABI = { period: 2, pose(t) { // an Egyptian wedding dance: shaking sho
     hipsY: -.03 * (.5 + .5 * Math.cos(p * 8)), upperlegl: q(X, -13 * Math.max(0, beat)), lowerlegl: q(X, 23 * Math.max(0, beat)), upperlegr: q(X, -13 * Math.max(0, -beat)), lowerlegr: q(X, 23 * Math.max(0, -beat)),
   };
 } };
+// Crouch, jump, over backwards, land and shake it off.
+DANCES.BACKFLIP = { period: 1.8, pose(t) {
+  const p = t / 1.8, down = p < .22 ? Math.sin(p / .22 * Math.PI) : p > .66 && p < .86 ? Math.sin((p - .66) / .2 * Math.PI) * .8 : 0, u = Math.max(0, Math.min(1, (p - .2) / .46)), air = Math.sin(u * Math.PI), turn = ease(u) * 360, tuck = air * .9, win = p > .86 ? Math.sin((p - .86) / .14 * Math.PI) : 0;
+  const leg = -down * 62 - tuck * 88, shin = down * 88 + tuck * 96;
+  return { hips: q(X, -turn + down * 14), chest: q(X, down * 12 + tuck * 16), head: q(X, -tuck * 14), hipsY: -down * .13 + air * .52, upperlegl: q(X, leg), upperlegr: q(X, leg), lowerlegl: q(X, shin), lowerlegr: q(X, shin),
+    upperarml: arm(1, 62 - air * 40 - win * 90, -down * 50 + tuck * 60), upperarmr: arm(-1, 62 - air * 40 - win * 90, -down * 50 + tuck * 60), lowerarml: elbow(1, 20 + tuck * 50), lowerarmr: elbow(-1, 20 + tuck * 50) };
+} };
+// Juggling a football with both feet. The ball itself is drawn by src/party.js, in time with this.
+DANCES.KEEPUP = { period: 1.2, pose(t) {
+  const p = t / 1.2 * 2, left = p < 1, k = Math.max(0, Math.cos((p % 1) * TAU)) ** 1.5, sway = Math.sin(t / 1.2 * TAU);
+  return { hips: q(Z, sway * 4), chest: mul(q(X, 5), q(Z, -sway * 5)), head: q(X, 16), hipsY: -.02 * (1 - k), upperarml: arm(1, 38 + sway * 8, 8), upperarmr: arm(-1, 38 - sway * 8, 8), lowerarml: elbow(1, 26), lowerarmr: elbow(-1, 26),
+    upperlegl: q(X, left ? -52 * k : 0), lowerlegl: q(X, left ? 30 * k : 4), upperlegr: q(X, left ? 0 : -52 * k), lowerlegr: q(X, left ? 4 : 30 * k) };
+} };
 export const DANCE_NAMES = Object.keys(DANCES);
 
 // Hand signs. They only move the arms, head and chest, so they are laid over standing, walking or sitting.
@@ -102,6 +115,7 @@ const SIGNS = {
   THUMBS_UP: { period: 1.2, pose(t) { const s = Math.sin(t / 1.2 * TAU); return { upperarmr: arm(-1, 52, 52 + s * 4), lowerarmr: mul(q(X, -48), elbow(-1, 30)), head: q(X, 6 + s * 6) }; } },
   CLAP: { period: .48, pose(t) { const k = .5 + .5 * Math.cos(t / .48 * TAU), a = 78 + k * 34; return { upperarml: arm(1, 56, 42), lowerarml: elbow(1, a), upperarmr: arm(-1, 56, 42), lowerarmr: elbow(-1, a), chest: q(X, 2 + k * 3), head: q(X, k * 5) }; } },
   LAUGH: { period: .37, pose(t) { const s = Math.sin(t / .37 * TAU); return { chest: q(X, 13 + s * 5), head: q(X, -17 + s * 5), upperarml: arm(1, 58, 34), lowerarml: elbow(1, 92 + s * 4), upperarmr: arm(-1, 58, 34), lowerarmr: elbow(-1, 92 - s * 4) }; } },
+  DAB: { period: 1.6, pose(t) { const k = ease(Math.min(1, Math.sin(Math.PI * t / 1.6) * 2.2)); return { chest: mul(q(Z, 12 * k), q(Y, -10 * k)), head: mul(q(X, 26 * k), q(Y, -22 * k)), upperarmr: mul(q(Y, -k * 58), q(Z, 62 - 74 * k)), lowerarmr: elbow(-1, 78 * k), upperarml: arm(1, 62 - 92 * k, 0, 8 * k), lowerarml: elbow(1, 0) }; } },
   NO: { period: .8, pose(t) { const s = Math.sin(t / .8 * TAU); return { head: q(Y, s * 24), upperarmr: arm(-1, 56, 48, 8 + s * 10), lowerarmr: mul(q(X, -62), elbow(-1, 30 + s * 12)) }; } },
 };
 // Bent knees and a forward lean, added on top of any standing or walking movement.

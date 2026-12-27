@@ -23,6 +23,11 @@ export function toLocal(i, n, x, z) { const h = houseOrigin(i, n), c = Math.cos(
 /** The well stands between two paths, never on one. */
 export function wellSpot(n) { const s = Math.max(n, 4), a = (Math.floor(s * .6) + .5) * Math.PI * 2 / s; return { x: Math.sin(a) * 15, z: Math.cos(a) * 15 }; }
 
+/** The gramophone and the trampoline stand between two paths, behind the noticeboard and next to it. Only in the lobby and after a match. */
+export function gramophoneSpot(n) { const a = Math.PI / Math.max(n, 4); return { x: Math.sin(a) * 13.4, z: Math.cos(a) * 13.4, a }; }
+export const TRAMPOLINE = { r: 1.35, top: .12 };
+export function trampolineSpot(n) { const a = 3 * Math.PI / Math.max(n, 4); return { x: Math.sin(a) * 14.3, z: Math.cos(a) * 14.3 }; }
+
 // Benches, carts, woodpiles, barrels, etc. placed around the village ring (shared between client drawing/collision and server validation).
 const GREEN = [
   ['bench', { w: 1.7, d: .65, h: .95, top: .46, surface: 'HOLLOW_WOOD' }],
@@ -84,7 +89,7 @@ export function standInfo(n, x, z) {
     for (let h = 1; h <= n; h++) {
       const l = toLocal(h, n, x, z);
       if (Math.abs(l.x - PORCH_STEP.x) < PORCH_STEP.w / 2 + .08 && Math.abs(l.z - PORCH_STEP.z) < PORCH_STEP.d / 2 + .08) return { top: PORCH_STEP.top, surface: 'STONE_RIM' };
-      const sx = 2.55, sz = HOUSE.D / 2 + .58;
+      const sx = h % 2 ? 2.55 : -2.5, sz = HOUSE.D / 2 + .58;
       if (Math.hypot(l.x - sx, l.z - sz) < .42 + .12) return { top: .68, surface: 'HOLLOW_WOOD' };
     }
   }

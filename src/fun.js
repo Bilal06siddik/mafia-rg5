@@ -1,6 +1,7 @@
-// The football in the lobby, the tomatoes, last letters and the group's record book. None of it changes the rules.
+// The football teams, the gramophone, the trampoline and the last letters. None of it changes the rules.
 import * as THREE from 'three';
 import { BALL_R, GOAL, KICK_REACH, goalSpots, stepBall, rolling, kick } from '../shared/ball.js';
+import { gramophoneSpot, trampolineSpot, TRAMPOLINE } from '../shared/world.js';
 import { play, chime } from './sounds.js';
 
 const $ = (id) => document.getElementById(id), OPEN = ['LOBBY', 'RESULTS'];
@@ -44,7 +45,7 @@ const thump = (power, at) => { const d = Math.hypot(at.x - h.player.position.x, 
 const roll = new THREE.Quaternion(), axis = new THREE.Vector3();
 /** Every frame. `v` is how fast this player walks, in world directions. */
 export function funFrame(dt, v, free) {
-  const on = playing(); if (goals) goals.visible = on; if (ballMesh) ballMesh.visible = shadow.visible = on; $('goalScore').classList.toggle('hidden', !on || !(score[0] + score[1]) || !h.started());
+  const on = playing(); if (goals) goals.visible = on; if (ballMesh) ballMesh.visible = shadow.visible = on; $('goalScore').classList.toggle('hidden', !on || !(score[0] + score[1] + sides[0].length + sides[1].length) || !h.started()); rings(on); corner(on, dt);
   if (on) {
     if (!ballMesh) makeBall(); if (goalsFor !== h.houses()) buildGoals(h.houses());
     const fast = Math.hypot(v.x, v.z), p = h.player.position;
@@ -54,54 +55,38 @@ export function funFrame(dt, v, free) {
     if (m > 1e-4) ballMesh.quaternion.premultiply(roll.setFromAxisAngle(axis.set(mz / m, 0, -mx / m), m / BALL_R));
     ballMesh.position.copy(shown); const top = Math.hypot(shown.x, shown.z) < 3.4 ? .79 : .02; shadow.position.set(shown.x, top, shown.z); shadow.material.opacity = .34 / (1 + (shown.y - top) * 1.4);
   }
-  flyTomatoes(dt);
 }
-function drawScore() { const s = $('goalScore'); s.replaceChildren(el('b', 'red', `Red ${score[0]}`), el('b', 'blue', `${score[1]} Blue`)); }
+function drawScore() { const s = $('goalScore'), [a, b] = sides.map((x) => x.length); s.replaceChildren(el('b', 'red', `Red ${score[0]}`), ...(a + b ? [el('i', '', `${a} v ${b}`)] : []), el('b', 'blue', `${score[1]} Blue`)); if (sides.some((x) => x.includes(h.me()))) s.append(el('small', '', 'J: change side')); }
+// Everybody who plays stands in a ring of their colour.
+let sides = [[], []]; const ringOf = new Map(), ringShape = new THREE.RingGeometry(.4, .54, 36), ringPaint = TINT.map((color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .85, depthWrite: false, toneMapped: false }));
+function rings(on) {
+  const want = new Map(); if (on) sides.forEach((ids, side) => ids.forEach((id) => want.set(id, side)));
+  for (const [id, m] of ringOf) if (!want.has(id)) { h.scene.remove(m); ringOf.delete(id); }
+  for (const [id, side] of want) { const root = id === h.me() ? h.player : h.people.get(id)?.root; if (!ringOf.has(id)) { const m = new THREE.Mesh(ringShape, ringPaint[side]); m.rotation.x = -Math.PI / 2; h.scene.add(m); ringOf.set(id, m); } const m = ringOf.get(id); m.material = ringPaint[side]; m.visible = Boolean(root?.visible); if (root) m.position.set(root.position.x, .035, root.position.z); }
+}
 
-// ---- Tomatoes -----------------------------------------------------------------------------------------------------------------
-const flying = [], stains = [], ray = new THREE.Raycaster(); let fruit = null, splatMap = null;
-function parts() {
-  if (fruit) return fruit; const g = new THREE.SphereGeometry(.095, 14, 10); g.scale(1, .86, 1);
-  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#c9281e'; x.beginPath();
-  for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 2, r = 36 + Math.sin(a * 5 + 1) * 8 + Math.sin(a * 3) * 6 + Math.sin(a * 8 + 2) * 4; x.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } x.fill(); for (const [a, b, d] of [[16, 40, 6], [108, 30, 7], [100, 106, 6], [30, 110, 5], [118, 74, 4]]) { x.beginPath(); x.arc(a, b, d, 0, 7); x.fill(); } x.fillStyle = '#e8583a'; x.beginPath(); x.arc(58, 58, 17, 0, 7); x.fill(); x.fillStyle = '#f3d27a'; for (const [a, b] of [[50, 52], [66, 50], [60, 68], [74, 64], [46, 70]]) { x.beginPath(); x.ellipse(a, b, 4, 2.4, a, 0, 7); x.fill(); }
-  splatMap = new THREE.CanvasTexture(c); splatMap.colorSpace = THREE.SRGBColorSpace;
-  return fruit = { g, red: new THREE.MeshStandardMaterial({ color: 0xd6321f, roughness: .35 }), leaf: new THREE.MeshStandardMaterial({ color: 0x3f7a32 }), star: new THREE.ConeGeometry(.05, .03, 5) };
+// ---- The gramophone and the trampoline ------------------------------------------------------------------------------------------
+let corner_ = null, cornerFor = 0, song = null, sprung = 0;
+function buildCorner(n) {
+  if (corner_) { h.scene.remove(corner_.all); corner_.all.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } cornerFor = n; const all = new THREE.Group(), std = (color, roughness = .6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness }), add = (to, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
+  const g = new THREE.Group(), at = gramophoneSpot(n), wood = std(0x7a4526, .5), brass = std(0xd9a441, .28, .75); g.position.set(at.x, 0, at.z); g.rotation.y = at.a + Math.PI; add(g, new THREE.CylinderGeometry(.34, .4, .62, 8), wood, 0, .31, 0); add(g, new THREE.CylinderGeometry(.44, .44, .06, 8), std(0x5a3018, .5), 0, .65, 0); add(g, new THREE.CylinderGeometry(.36, .38, .16, 8), wood, 0, .76, 0);
+  const disc = add(g, new THREE.CylinderGeometry(.27, .27, .02, 32), std(0x15151b, .3), 0, .86, 0); add(disc, new THREE.CylinderGeometry(.09, .09, .024, 24), std(0xc9403a, .6), 0, 0, 0); add(disc, new THREE.BoxGeometry(.05, .026, .016), std(0xf3e7c8), .06, 0, 0);
+  const horn = new THREE.Group(); horn.position.set(0, 1.02, -.24); add(horn, new THREE.LatheGeometry([[.02, 0], [.035, .16], [.05, .34], [.09, .5], [.18, .64], [.34, .74], [.36, .75]].map(([x, y]) => new THREE.Vector2(x, y)), 28), Object.assign(brass, { side: THREE.DoubleSide }), 0, 0, 0); horn.rotation.x = .95; g.add(horn); add(g, new THREE.CylinderGeometry(.02, .02, .26, 8), brass, 0, .95, -.28); const arm = add(g, new THREE.BoxGeometry(.02, .02, .3), brass, .1, .9, -.12); arm.rotation.y = .5; all.add(g);
+  const t = trampolineSpot(n), tr = new THREE.Group(); tr.position.set(t.x, 0, t.z); add(tr, new THREE.TorusGeometry(TRAMPOLINE.r, .075, 10, 40), std(0x3f7fd8, .5), 0, TRAMPOLINE.top, 0).rotation.x = Math.PI / 2; const mat = add(tr, new THREE.CircleGeometry(TRAMPOLINE.r - .06, 36), std(0x20242e, .85), 0, TRAMPOLINE.top, 0); mat.rotation.x = -Math.PI / 2; const mark = add(tr, new THREE.RingGeometry(.34, .44, 32), std(0xf3f0e6, .8), 0, TRAMPOLINE.top + .008, 0); mark.rotation.x = -Math.PI / 2; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; add(tr, new THREE.CylinderGeometry(.04, .04, TRAMPOLINE.top, 8), std(0x9aa3b2, .4, .6), Math.sin(a) * TRAMPOLINE.r, TRAMPOLINE.top / 2, Math.cos(a) * TRAMPOLINE.r); } all.add(tr);
+  h.scene.add(all); corner_ = { all, disc, horn, mat, mark, at, t };
 }
-const rootOf = (id) => (id === h.me() ? h.player : h.people.get(id)?.root), chest = (id, out) => { const r = rootOf(id); if (!r) return null; const mode = id === h.me() ? h.pose() : h.people.get(id).mode; return out.copy(r.position).setY(r.position.y + (mode === 'sit' ? 1.12 : 1.42)); };
-/** Whoever is closest to the middle of the screen. */
-function aimed() {
-  const look = h.camera.getWorldDirection(new THREE.Vector3()), to = new THREE.Vector3(); let best = null, top = .965;
-  for (const [id, r] of h.people) { if (!r.root.visible || r.eliminated || !chest(id, to)) continue; const d = to.sub(h.camera.position), far = d.length(); if (far > 24) continue; const k = d.normalize().dot(look); if (k > top) { top = k; best = id; } }
-  return best;
+function corner(on, dt) {
+  const show = on || Boolean(corner_) && OPEN.includes(h.phase()) && h.inRoom(); if (corner_) corner_.all.visible = show; if (!show) return; if (!corner_ || cornerFor !== h.houses()) buildCorner(h.houses());
+  if (song) { corner_.disc.rotation.y += dt * 4.6; corner_.horn.scale.setScalar(1 + Math.sin(performance.now() / 110) * .025); } sprung = Math.max(0, sprung - dt * 3.5); const dip = -Math.sin(sprung * Math.PI) * .09; corner_.mat.position.y = TRAMPOLINE.top + dip; corner_.mark.position.y = TRAMPOLINE.top + .008 + dip;
 }
-export const canThrow = () => h.inRoom() && h.settings()?.tomatoes !== false && h.alive() && [...OPEN, 'DISCUSSION', 'VOTING'].includes(h.phase());
-export function throwAt() {
-  if (!canThrow()) { if (h.settings()?.tomatoes !== false && h.inRoom() && h.alive()) h.toast('Tomatoes are for the lobby and the table.'); return; }
-  const id = aimed(); if (!id) { h.toast('Look at somebody first, then press X.'); return; }
-  socket.emit('throwTomato', { targetId: id }, (r) => { if (r?.left === 0) h.toast('That was your last tomato for this meeting.'); else if (r?.left > 0) h.toast(`${r.left} ${r.left === 1 ? 'tomato' : 'tomatoes'} left for this meeting.`, 1400); });
-}
-function launch({ from, to }) {
-  const a = chest(from, new THREE.Vector3()), b = chest(to, new THREE.Vector3()); if (!a || !b) return; const { g, red, leaf, star } = parts(), m = new THREE.Mesh(g, red), s = new THREE.Mesh(star, leaf); s.position.y = .085; m.add(s); m.castShadow = true;
-  a.add(new THREE.Vector3().subVectors(b, a).setY(0).normalize().multiplyScalar(.35)); m.position.copy(a); h.scene.add(m); flying.push({ m, a, to, t: 0, long: Math.max(.35, a.distanceTo(b) / 13) }); h.thrown(from);
-  play(h.audio(), 'cloth0', { gain: .3, rate: 1.5, pan: h.side(a) });
-}
-function flyTomatoes(dt) {
-  const to = new THREE.Vector3();
-  for (let i = flying.length - 1; i >= 0; i--) {
-    const f = flying[i]; f.t += dt / f.long; const end = chest(f.to, to), k = Math.min(1, f.t); if (!end) { h.scene.remove(f.m); flying.splice(i, 1); continue; }
-    f.m.position.lerpVectors(f.a, end, k); f.m.position.y += Math.sin(k * Math.PI) * Math.min(1.6, f.long * 1.1); f.m.rotation.x += dt * 9; f.m.rotation.z += dt * 6;
-    if (k >= 1) { h.scene.remove(f.m); flying.splice(i, 1); splat(f); }
-  }
-  const now = performance.now(); for (let i = stains.length - 1; i >= 0; i--) { const s = stains[i], left = s.until - now; s.m.material.opacity = Math.min(1, left / 1500); s.m.visible = !(s.mine && h.firstPerson()); if (left <= 0 || !s.m.parent?.parent) { s.m.removeFromParent(); s.m.material.dispose(); stains.splice(i, 1); } }
-}
-function splat({ to, a }) {
-  const root = rootOf(to); if (!root) return; const at = chest(to, new THREE.Vector3()), d = new THREE.Vector3().subVectors(a, at).setY(0).normalize(), m = new THREE.Mesh(new THREE.PlaneGeometry(.5, .5), new THREE.MeshBasicMaterial({ map: splatMap, color: 0xd8d0d0, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 }));
-  at.y += (Math.random() - .5) * .16;
-  // Where the fruit really touches them: heads, hats and seated bodies all stick out differently.
-  ray.set(at.clone().addScaledVector(d, 1.6), d.clone().negate()); ray.far = 1.7; ray.camera = h.camera; const hit = ray.intersectObject(root, true).find((x) => x.object.isMesh && x.object.visible); m.position.copy(at).addScaledVector(d, hit ? 1.6 - hit.distance + .03 : .5); m.lookAt(m.position.clone().add(d)); m.rotateZ(Math.random() * 6); h.scene.attach(m); root.attach(m); stains.push({ m, mine: to === h.me(), until: performance.now() + 9000 });
-  const far = 1 / (1 + at.distanceTo(h.player.position) * .15); play(h.audio(), 'punch', { gain: .4 * far, rate: 1.7, cut: 1500, pan: h.side(at) }); play(h.audio(), 'cloth1', { gain: .5 * far, rate: .7, pan: h.side(at) });
-  if (to === h.me()) { const s = $('tomatoFace'); s.style.setProperty('--x', `${32 + Math.random() * 36}%`); s.style.setProperty('--y', `${26 + Math.random() * 34}%`); s.classList.remove('hit'); void s.offsetWidth; s.classList.add('hit'); }
-}
+/** The song that plays, as something that can be heard: { name, d } or null. */
+export function songNear() { if (!song || !corner_?.all.visible) return null; return { name: song, d: Math.hypot(corner_.at.x - h.player.position.x, corner_.at.z - h.player.position.z) * .75 }; }
+export const gramophoneNear = () => Boolean(corner_?.all.visible) && Math.hypot(corner_.at.x - h.player.position.x, corner_.at.z - h.player.position.z) < 2.1;
+export const gramophoneText = () => (song ? `Next song (now: ${song[0]}${song.slice(1).toLowerCase()})` : 'Play a song');
+export function turnGramophone() { socket.emit('nextSong'); play(h.audio(), 'latch', { gain: .5 }); }
+/** Is somebody at `at` standing on the trampoline? */
+export const onTrampoline = (at) => Boolean(corner_?.all.visible) && Math.hypot(at.x - corner_.t.x, at.z - corner_.t.z) < TRAMPOLINE.r - .1;
+export function spring(at) { sprung = 1; const d = Math.hypot(at.x - h.player.position.x, at.z - h.player.position.z); play(h.audio(), 'thud', { gain: .4 / (1 + d * .2), rate: 1.9, pan: h.side(at) }); chime(h.audio(), 190, { gain: .05 / (1 + d * .2), length: .35 }); }
 
 // ---- Last letters -------------------------------------------------------------------------------------------------------------
 let mine = '', letterTimer = 0;
@@ -123,20 +108,7 @@ export function drawLetters(body, { state, selfId, history }) {
   for (const l of read.reverse()) { const i = el('div', 'j-item'), t = el('div', 'j-top'); t.append(el('b', '', l.name), el('span', '', `Round ${l.round}`)); i.append(t, el('p', '', l.text)); body.append(i); }
 }
 
-// ---- The group's record book -----------------------------------------------------------------------------------------------------
-export const recordsOpen = () => !$('recordsPanel').classList.contains('hidden');
-export function closeRecords() { $('recordsPanel').classList.add('hidden'); h.resume(); }
-function openRecords() {
-  if (document.pointerLockElement) document.exitPointerLock(); $('recordsPanel').classList.remove('hidden'); $('recordsBody').replaceChildren(el('p', 'j-empty', 'Loading…'));
-  socket.timeout(5000).emit('getRecords', (err, list) => {
-    const body = $('recordsBody'); if (err) { body.replaceChildren(el('p', 'j-empty', 'The server did not answer. Try again.')); return; }
-    if (!list.length) { body.replaceChildren(el('p', 'j-empty', 'No matches yet. Finish one with at least two real players.')); return; }
-    const t = el('table', 'r-table records'), head = el('tr', 'cap'); for (const x of ['', 'Player', 'Matches', 'Wins', 'Best player', 'Mafia wins', 'Survived']) head.append(el('td', '', x)); t.append(head);
-    const name = h.name().toLowerCase(); list.forEach((p, i) => { const r = el('tr', p.name.toLowerCase() === name ? 'me' : ''); const rate = Math.round(p.won / Math.max(1, p.played) * 100); for (const x of [['🥇', '🥈', '🥉'][i] || i + 1, p.name, p.played, `${p.won} (${rate}%)`, p.best || '–', p.mafia ? `${p.mafiaWon} of ${p.mafia}` : '–', p.survived || '–']) r.append(el('td', '', x)); t.append(r); }); body.replaceChildren(t);
-  });
-}
-
-export function forgetFun() { ball = null; score = [0, 0]; mine = ''; hideLetter(); for (const f of flying) h.scene.remove(f.m); flying.length = 0; }
+export function forgetFun() { ball = null; score = [0, 0]; mine = ''; sides = [[], []]; song = null; hideLetter(); rings(false); if (corner_) corner_.all.visible = false; }
 export function initFun(s, hooks) {
   socket = s; h = hooks;
   socket.on('ball', (d) => {
@@ -144,8 +116,10 @@ export function initFun(s, hooks) {
     const own = d.by === h.me(); if (d.by && !own) thump(Math.min(1, Math.hypot(d.vx, d.vz) / 14), d); if (own && ball && Math.hypot(ball.x - d.x, ball.z - d.z) < 1.5) { if (d.score) { score = d.score; drawScore(); } return; } // already drawn here
     ball = { x: d.x, y: d.y, z: d.z, vx: d.vx, vy: d.vy, vz: d.vz }; if (d.score) { score = d.score; drawScore(); }
   });
-  socket.on('goal', (d) => { score = d.score; drawScore(); h.toast(`⚽ Goal for ${SIDE[d.by]}! Last touch: ${d.name}. ${score[0]} : ${score[1]}`, 3600); [523, 659, 784, 1047].forEach((f, i) => chime(h.audio(), f, { at: i * .1, gain: .1 })); });
-  socket.on('tomato', launch); socket.on('myLetter', (d) => { mine = d?.text || ''; });
-  document.querySelectorAll('.group-records').forEach((b) => b.addEventListener('click', openRecords)); $('recordsClose').onclick = closeRecords; $('letterClose').onclick = hideLetter;
+  socket.on('goal', (d) => { score = d.score; drawScore(); h.toast(d.won ? `🏆 ${SIDE[d.by]} wins ${score[0]} : ${score[1]}! Last goal: ${d.name}.` : d.own ? `🙈 Own goal by ${d.name}! ${score[0]} : ${score[1]}` : `⚽ Goal for ${SIDE[d.by]} by ${d.name}! ${score[0]} : ${score[1]}`, d.won ? 5000 : 3600); if (d.won) h.cheer(); (d.won ? [523, 659, 784, 1047, 1319, 1568] : d.own ? [392, 330, 262] : [523, 659, 784, 1047]).forEach((f, i) => chime(h.audio(), f, { at: i * .1, gain: .1 })); });
+  socket.on('teams', (d) => { sides = Array.isArray(d?.[0]) && Array.isArray(d?.[1]) ? d : [[], []]; drawScore(); });
+  socket.on('song', (d) => { const was = song; song = d?.name || null; if (d?.by) h.toast(song ? `🎵 ${d.by} plays ${song[0]}${song.slice(1).toLowerCase()}` : was ? `${d.by} turned the music off` : '', 2200); });
+  socket.on('myLetter', (d) => { mine = d?.text || ''; });
+  $('letterClose').onclick = hideLetter;
 }
 export const resetLetter = () => { mine = ''; };
