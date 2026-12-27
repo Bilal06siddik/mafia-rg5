@@ -60,7 +60,7 @@ function fly(dt) {
 }
 
 // ---- landing --------------------------------------------------------------------------------------------------------------------
-function noise(at) { const far = 1 / (1 + at.distanceTo(h.player.position) * .15), pan = h.side(at); play(h.audio(), 'punch', { gain: .32 * far, rate: rand(1.55, 1.85), cut: 1400, pan }); play(h.audio(), 'cloth1', { gain: .5 * far, rate: rand(.62, .78), pan }); play(h.audio(), 'thud', { gain: .22 * far, rate: 1.7, cut: 900, pan }); }
+function noise(at) { const far = 1 / (1 + at.distanceTo(h.ears()) * .15), pan = h.side(at); play(h.audio(), 'punch', { gain: .32 * far, rate: rand(1.55, 1.85), cut: 1400, pan }); play(h.audio(), 'cloth1', { gain: .5 * far, rate: rand(.62, .78), pan }); play(h.audio(), 'thud', { gain: .22 * far, rate: 1.7, cut: 900, pan }); }
 function juice(at, out, count = 13) { const { ball, pulp, jelly } = parts(); if (h.reduce()) count = 5; for (let i = 0; i < count; i++) { const m = new THREE.Mesh(ball, i % 3 ? pulp : jelly); m.scale.setScalar(rand(.008, .03)); m.position.copy(at); h.scene.add(m); drops.push({ m, v: out.clone().multiplyScalar(rand(.6, 2.6)).add(new THREE.Vector3(rand(-1.7, 1.7), rand(.4, 2.6), rand(-1.7, 1.7))), t: 0 }); } }
 /** Pieces that stick out: a torn half, lumps of pulp and a few seeds. In the space of `g`, whose z axis points away from the surface. */
 function chunks(g, size) {
