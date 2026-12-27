@@ -3,11 +3,12 @@
 // it runs, and keeps it for the next start. Only files signed with this project's key are used, and the signature names the
 // version, so an older game cannot be passed off as a new one. .github/workflows/release.yml publishes game.json and game.tar.gz.
 use std::{borrow::Cow, collections::HashMap, fs, io::Read, path::PathBuf, sync::{Arc, Mutex, RwLock}, time::Duration};
-use tauri::{App, AppHandle, Assets, Emitter, Manager, Wry, utils::assets::{AssetKey, AssetsIter, CspHash}};
+use tauri::{App, AppHandle, async_runtime, Assets, Emitter, Manager, Wry, utils::assets::{AssetKey, AssetsIter, CspHash}};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 const ENDPOINT: &str = "https://github.com/Bilal06siddik/mafia-rg5/releases/latest/download/game.json";
 const LOOK_AGAIN: Duration = Duration::from_secs(15 * 60);
+const NO_ANSWER: Duration = Duration::from_secs(30); // a silent connection must not block the next look
 
 struct Files {
     version: String,
@@ -18,6 +19,7 @@ struct Files {
 pub struct Game {
     shown: Arc<RwLock<Option<Files>>>, // None: the files built into the app
     ready: Mutex<Option<Files>>,       // newer, waiting until the page is loaded again
+    looking: async_runtime::Mutex<()>, // one look at a time: the button and the clock share a download
 }
 
 /// What the window loads: the downloaded game if there is one, otherwise the built-in files.
@@ -64,6 +66,7 @@ fn updater(app: &AppHandle, newer_than: &str) -> Result<tauri_plugin_updater::Up
     let have = newer_than.parse().map_err(|_| "this game has no proper version")?;
     let endpoint = check_setting("RG5_GAME_ENDPOINT").unwrap_or(ENDPOINT.into()).parse().map_err(|_| "bad address")?;
     let mut builder = app.updater_builder().target("game").version_comparator(move |_, new| new.version > have);
+    builder = builder.configure_client(|client| client.connect_timeout(NO_ANSWER).read_timeout(NO_ANSWER));
     builder = builder.endpoints(vec![endpoint]).map_err(|e| e.to_string())?;
     if let Some(key) = check_setting("RG5_GAME_KEY") {
         builder = builder.pubkey(key);
@@ -114,8 +117,17 @@ fn kept(app: &AppHandle) -> Result<Option<Files>, String> {
     unpack(&update.version, &bytes).map(Some)
 }
 
+/// How far the download is, for the bar on the start screen (src/window.js). Sent once for every percent.
+#[derive(Clone, serde::Serialize)]
+struct Progress<'a> {
+    version: &'a str,
+    got: u64,
+    total: u64,
+}
+
 async fn look(app: &AppHandle) -> Result<(), String> {
     let game = app.state::<Game>();
+    let _one = game.looking.lock().await;
     let version = |files: &Option<Files>| files.as_ref().map(|f| f.version.clone());
     let have = version(&game.ready.lock().unwrap()).or_else(|| version(&game.shown.read().unwrap())).unwrap_or_else(built_in_version);
     let updater = updater(app, &have)?;
@@ -125,7 +137,20 @@ async fn look(app: &AppHandle) -> Result<(), String> {
     if !fits(app, &update) {
         return Ok(());
     }
-    let bytes = update.download(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    let (mut got, mut shown) = (0, None);
+    let progress = |chunk: usize, total: Option<u64>| {
+        got += chunk as u64;
+        let total = total.unwrap_or(0);
+        let percent = (got * 100).checked_div(total);
+        if shown.is_none() || percent != shown {
+            shown = percent;
+            let _ = app.emit("game-progress", Progress { version: &update.version, got, total });
+        }
+    };
+    let bytes = update.download(progress, || {}).await.map_err(|e| {
+        let _ = app.emit("game-failed", ()); // takes the bar away
+        e.to_string()
+    })?;
     let files = unpack(&update.version, &bytes)?;
     // If this stops halfway, the two files do not match, and the next start ignores them and looks again.
     let folder = folder(app)?;
@@ -165,6 +190,13 @@ impl Game {
 #[tauri::command]
 pub fn new_game(game: tauri::State<Game>) -> Option<String> {
     game.ready.lock().unwrap().as_ref().map(|files| files.version.clone())
+}
+
+/// The "Check for updates" button: looks right now, downloads what is new, and returns the version that is waiting, if any.
+#[tauri::command]
+pub async fn look_for_game(app: AppHandle) -> Result<Option<String>, String> {
+    look(&app).await?;
+    Ok(new_game(app.state()))
 }
 
 /// Switches to the waiting version. The page has to load itself again right after this.
