@@ -92,17 +92,17 @@ export function moreDreams({ STEP, W, H, clamp, ramp, hardness, gain, slip }) {
       const v = ramp(d, .62, 1, 1.45); d.run += v * STEP; d.safe = Math.max(0, d.safe - STEP); // a row comes from 0, far away, to 1, where you are
       if (k.tapLeft && d.lane > 0) { d.lane--; d.events.push('jump'); } if (k.tapRight && d.lane < 2) { d.lane++; d.events.push('jump'); } d.x += (d.lane - d.x) * .28;
       if (d.t > d.next) { d.next = d.t + ramp(d, 1.2, .82, .56); const two = rng() < ramp(d, .3, .65, .85), pick = rng() < .5 ? d.lane : Math.floor(rng() * 3), open = [0, 1, 2].filter((l) => l !== pick); d.rows.push({ z: 0, block: two ? [pick, open[Math.floor(rng() * 2)]] : [pick], look: Math.floor(rng() * 4) }); }
-      for (const r of d.rows) { r.z += v * STEP; if (r.done || r.z < 1) continue; r.done = true; if (r.block.includes(d.lane) && !d.safe) { r.hit = true; d.safe = .7; slip(d); } else gain(d); }
+      for (const r of d.rows) { r.z += v * STEP; if (r.done || r.z < 1) continue; r.done = true; if (!r.block.includes(d.lane)) gain(d); else if (!d.safe) { r.hit = true; d.safe = .7; slip(d); } }
       d.rows = d.rows.filter((r) => r.z < 1.25);
     },
     // Keep the moons in the air with a pillow. After a while there is a second one, then a third.
     JUGGLE(d, k, rng) {
-      d.vx += ((k.right - k.left) * ramp(d, 1050, 1250, 1450) - d.vx) * .2; d.x = clamp(d.x + d.vx * STEP, 200, W - 200); const half = ramp(d, 105, 88, 74);
-      if (d.served < 3 && d.count >= [0, 8, 26][d.served]) { d.served++; d.wait.push(d.t + .8); }
+      d.vx += ((k.right - k.left) * ramp(d, 1050, 1250, 1450) - d.vx) * .2; d.x = clamp(d.x + d.vx * STEP, 200, W - 200); const half = d.half = ramp(d, 124, 104, 86);
+      if (d.served < 3 && d.count >= [0, 14, 45][d.served]) { d.served++; d.wait.push(d.t + .8); }
       d.wait = d.wait.filter((at) => { if (d.t < at) return true; d.balls.push({ x: 400 + rng() * 800, y: -40, vx: (rng() - .5) * 200, vy: 0, n: d.served }); return false; });
       for (const b of d.balls) {
         b.vy += 900 * STEP; b.x += b.vx * STEP; const was = b.y; b.y += b.vy * STEP; if (b.x < 200) { b.x = 200; b.vx = Math.abs(b.vx); } if (b.x > 1400) { b.x = 1400; b.vx = -Math.abs(b.vx); }
-        if (b.vy > 0 && was < JUGGLE_Y && b.y >= JUGGLE_Y && Math.abs(b.x - d.x) < half) { b.y = JUGGLE_Y; b.vy = -(820 + rng() * 130); b.vx = clamp(b.vx * .3 + (b.x - d.x) * 2.2 + (rng() - .5) * ramp(d, 330, 520, 700), -520, 520); b.at = d.t; gain(d); }
+        if (b.vy > 0 && was < JUGGLE_Y && b.y >= JUGGLE_Y && Math.abs(b.x - d.x) < half) { b.y = JUGGLE_Y; b.vy = -(820 + rng() * 130); b.vx = clamp(b.vx * .3 + (b.x - d.x) * 2.2 + (rng() - .5) * ramp(d, 240, 380, 540), -460, 460); b.at = d.t; gain(d); }
         else if (b.y > H + 40) { b.gone = true; d.wait.push(d.t + .7); slip(d); }
       }
       d.balls = d.balls.filter((b) => !b.gone);

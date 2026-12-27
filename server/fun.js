@@ -3,6 +3,7 @@ import { newBall, stepBall, rolling, kick, goalSpots, GOAL, KICK_REACH } from '.
 import { DANCES } from '../shared/emotes.js';
 
 export const TOMATOES = 3, GOALS_TO_WIN = 5;                                  // for each player at each meeting; for a football match
+const up = (g, id) => g.phase === 'LOBBY' || g.alive.has(id) || Boolean(g.risen?.has(id)); // on their feet, also those who got up again after the match
 const OPEN = ['LOBBY', 'RESULTS'], TALK = ['DISCUSSION', 'VOTING'], HIT = .8;  // how close to the aimed spot somebody has to be, in metres
 const r2 = (v) => Math.round(v * 100) / 100, gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -11,8 +12,8 @@ export function createFun(io, housesOf, { clear = () => true, seen = () => {}, s
   const all = (room, event, data) => io.to(room.code).emit(event, data);
   const send = (room, extra = {}) => { const f = room.football, b = f.ball; all(room, 'ball', { x: r2(b.x), y: r2(b.y), z: r2(b.z), vx: r2(b.vx), vy: r2(b.vy), vz: r2(b.vz), score: f.score, ...extra }); f.sentAt = Date.now(); };
   function football(room) {
-    const n = housesOf(room); if (!room.football) room.football = { ball: newBall(n), score: [0, 0], n, sentAt: 0, goalAt: 0, last: null, playedAt: 0, side: new Map(), told: '[[],[]]' };
-    const f = room.football; if (f.n !== n) { f.n = n; f.ball = newBall(n); f.goalAt = 0; send(room, { reset: true }); } return f;
+    const n = housesOf(room); if (!room.football) room.football = { ball: newBall(n), score: [0, 0], n, sentAt: 0, goalAt: 0, last: null, side: new Map(), told: '[[],[]]' };
+    const f = room.football; if (f.n !== n) { f.n = n; f.ball = newBall(n); f.goalAt = 0; if (f.won) { f.won = false; f.score = [0, 0]; } send(room, { reset: true }); } return f;
   }
 
   // ---- teams: people first, then bots fill both sides until they are equal -------------------------------------------------------
@@ -20,7 +21,8 @@ export function createFun(io, housesOf, { clear = () => true, seen = () => {}, s
   /** Puts somebody on the side with fewer people, or on `want`. */
   function join(room, f, pl, want = null) { const side = want ?? (people(room, f, 0) <= people(room, f, 1) ? 0 : 1); if (f.side.get(pl.id) === side) return; f.side.set(pl.id, side); pl.ballAt = Date.now(); io.to(pl.id).emit('notice', { message: `You play for ${side ? 'Blue' : 'Red'}. J changes sides.` }); }
   function teams(room, f, now) {
-    const on = room.game.phase === 'LOBBY' && now - f.playedAt < 20000;
+    for (const [id] of f.side) { const p = room.players.get(id); if (p && !p.isBot && p.moving && now - (p.lastMoveAt || 0) < 1500) p.ballAt = now; } // running along counts as playing, also without touching the ball
+    const on = room.game.phase === 'LOBBY' && [...f.side].some(([id]) => { const p = room.players.get(id); return p && !p.isBot && p.connected && now - (p.ballAt || 0) < 20000; });
     for (const [id] of f.side) { const p = room.players.get(id); if (!p || !p.connected || !p.isBot && now - (p.ballAt || 0) > 60000 || p.isBot && !on) f.side.delete(id); }
     if (on) {
       const bots = [...room.players.values()].filter((p) => p.isBot && !p.sitting), a = people(room, f, 0), b = people(room, f, 1), each = Math.max(Math.floor((a + b + bots.length) / 2), a, b), need = [each - a, each - b];
@@ -48,7 +50,7 @@ export function createFun(io, housesOf, { clear = () => true, seen = () => {}, s
         if (near < 1.15 && ball.y < 1 && (ahead > .1 || b === keeper) && now - (b.kickedAt || 0) > 1300) { // the table is in the way of some shots: then go around it
           const cross = ball.x * gz - ball.z * gx, mid = Math.abs(cross) / gd < 4.6 && ball.x * gx + ball.z * gz < 0, r = Math.hypot(ball.x, ball.z) || 1, turn = cross > 0 ? 1 : -1, miss = (Math.random() - .5) * .5;
           let dx = mid ? -ball.z / r * turn + ball.x / r * .25 : gx / gd, dz = mid ? ball.x / r * turn + ball.z / r * .25 : gz / gd; const c = Math.cos(miss), s = Math.sin(miss); [dx, dz] = [dx * c - dz * s, dx * s + dz * c];
-          if (kick(ball, at, dx, dz, b === keeper ? .6 : mid ? .3 : .4 + Math.random() * .3)) { b.kickedAt = now; f.last = b.id; send(room, { by: b.id }); }
+          if (kick(ball, at, dx, dz, b === keeper ? .6 : mid ? .3 : .4 + Math.random() * .3)) { b.kickedAt = now; f.last = b.id; f.lastSide = side; send(room, { by: b.id }); }
         }
         if (b === keeper) { const ux = Math.sin(own.a), uz = Math.cos(own.a), side_ = Math.max(-1.3, Math.min(1.3, ball.x * uz - ball.z * ux)); return walk(room, b, near < 2 ? ball : { x: ux * (GOAL.at - .8) + uz * side_, z: uz * (GOAL.at - .8) - ux * side_ }, dt, 3.4); }
         if (b === chaser) return walk(room, b, near < 1.2 && ahead > .1 ? ball : { x: ball.x - gx / gd * .8, z: ball.z - gz / gd * .8 }, dt, 3.7);
@@ -58,25 +60,25 @@ export function createFun(io, housesOf, { clear = () => true, seen = () => {}, s
     for (const b of room.players.values()) if (b.isBot && b.playing && !playing.has(b)) stand(room, b);
   }
   function tick(room, dt) {
-    if (!OPEN.includes(room.game?.phase)) { for (const p of room.players?.values() || []) if (p.isBot) p.playing = false; room.football?.side.clear(); return; }
+    if (!OPEN.includes(room.game?.phase)) { for (const p of room.players?.values() || []) if (p.isBot) p.playing = false; if (room.football) { room.football.side.clear(); room.football.score = [0, 0]; room.football.won = false; } if (room.song) { room.song = null; all(room, 'song', { name: null }); } return; }
     const f = football(room), now = Date.now(); botsPlay(room, f, teams(room, f, now), dt, now);
     if (f.goalAt) { if (now - f.goalAt > (f.won ? 5000 : 2200)) { f.goalAt = 0; if (f.won) { f.won = false; f.score = [0, 0]; } f.ball = newBall(f.n); send(room, { reset: true }); } return; }
     if (!rolling(f.ball)) return;
     const side = stepBall(f.ball, f.n, dt);
     if (side >= 0) {
-      const by = 1 - side, who = room.players.get(f.last), own = who && f.side.get(who.id) === side; f.goalAt = now; f.score[by]++; f.won = f.score[by] >= GOALS_TO_WIN; f.ball.vx *= .15; f.ball.vz *= .15; if (who && !who.isBot && !own) scored(room, who);
+      const by = 1 - side, who = room.players.get(f.last), own = Boolean(who) && f.lastSide === side; f.goalAt = now; f.score[by]++; f.won = f.score[by] >= GOALS_TO_WIN; f.ball.vx *= .15; f.ball.vz *= .15; if (who && !who.isBot && !own) scored(room, who);
       all(room, 'goal', { by, own, won: f.won, name: who?.name || 'Somebody', score: f.score }); send(room);
     } else if (!rolling(f.ball) || now - f.sentAt > 300) send(room);
   }
   function kickBall(room, pl, d) {
     if (!OPEN.includes(room.game?.phase) || !pl.connected || pl.sitting || pl.sleeping || typeof d !== 'object' || !d) return; const f = football(room), now = Date.now();
     if (f.goalAt || now - (pl.kickedAt || 0) < 180 || !kick(f.ball, pl.position, d.dx, d.dz, d.power, KICK_REACH + 1)) return; // a metre more than in the browser, for the delay on the way
-    pl.kickedAt = pl.ballAt = f.playedAt = now; f.last = pl.id; if (!f.side.has(pl.id)) join(room, f, pl); send(room, { by: pl.id });
+    pl.kickedAt = pl.ballAt = now; f.last = pl.id; if (!f.side.has(pl.id)) join(room, f, pl); f.lastSide = f.side.get(pl.id); send(room, { by: pl.id });
   }
-  /** J: join, or change sides. Nobody may leave their own side two people short. */
+  /** J: join, or change sides, as long as both sides can still be made equal. */
   function changeSide(room, pl) {
-    if (!OPEN.includes(room.game?.phase) || pl.sitting || Date.now() - (pl.sideAt || 0) < 600) return; pl.sideAt = Date.now(); const f = football(room), mine = f.side.get(pl.id); if (mine === undefined) { f.playedAt = Date.now(); return join(room, f, pl); }
-    if (people(room, f, 1 - mine) > people(room, f, mine)) { io.to(pl.id).emit('notice', { message: 'The other side already has more people.' }); return; } join(room, f, pl, 1 - mine);
+    if (!OPEN.includes(room.game?.phase) || pl.sitting || !up(room.game, pl.id) || Date.now() - (pl.sideAt || 0) < 600) return; pl.sideAt = Date.now(); const f = football(room), mine = f.side.get(pl.id); if (mine === undefined) return join(room, f, pl);
+    const after = people(room, f, 1 - mine) + 1 - (people(room, f, mine) - 1), bots = room.game.phase === 'LOBBY' ? [...room.players.values()].filter((p) => p.isBot).length : 0; if (after > 1 && bots < after) { io.to(pl.id).emit('notice', { message: 'The sides would not be equal. Somebody has to come over first.' }); return; } join(room, f, pl, 1 - mine);
   }
   const leaveSide = (room, pl) => room.football?.side.delete(pl.id);
 
@@ -92,8 +94,8 @@ export function createFun(io, housesOf, { clear = () => true, seen = () => {}, s
     all(room, 'tomato', { n, from: pl.id, ...spot, high: target ? (target.sitting ? 1.12 : 1.36) : .05, ms }); later(() => land(room, pl, n, spot, phase, target), ms); return { left };
   }
   function land(room, pl, n, spot, phase, target) {
-    const g = room.game; if (g.phase !== phase) { all(room, 'splat', { n, hit: null, ...spot }); return; }
-    const hit = [...room.players.values()].filter((p) => p !== pl && !p.sleeping && (phase === 'LOBBY' || g.alive.has(p.id)) && gap(p.position, spot) < HIT).sort((p, q) => gap(p.position, spot) - gap(q.position, spot))[0]; all(room, 'splat', { n, hit: hit?.id || null, ...spot });
+    const g = room.game; if (g.phase !== phase && !(TALK.includes(g.phase) && TALK.includes(phase))) { all(room, 'splat', { n, hit: null, ...spot }); return; }
+    const hit = [...room.players.values()].filter((p) => p !== pl && !p.sleeping && up(g, p.id) && gap(p.position, spot) < HIT).sort((p, q) => gap(p.position, spot) - gap(q.position, spot))[0]; all(room, 'splat', { n, hit: hit?.id || null, ...spot });
     const cross = hit?.isBot ? hit : target?.isBot ? target : null; // bots do not take that sitting down
     if (cross && !pl.isBot && Math.random() < .6) later(() => { if (room.players.has(cross.id) && room.players.has(pl.id) && room.game.phase === phase) throwTomato(room, cross, { targetId: pl.id }); }, 1300 + Math.random() * 900);
   }

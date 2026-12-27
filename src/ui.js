@@ -234,6 +234,8 @@ export function drawLobby(room, selfId) {
     s.secretVotes ? ['🤫 Secret votes', 'accent'] : null,
     s.letters ? ['✉️ Last letters on', 'accent'] : null,
     [s.evidence ? 'Clues on' : 'Clues off', ''],
+    s.weather === false ? ['Always clear weather', ''] : null,
+    s.tomatoes === false ? ['No tomatoes at the table', ''] : null,
     s.infiltration && s.footprints ? ['Detective trails on', 'accent'] : null,
     [s.roleReveal ? 'Roles shown after' : 'Roles stay secret', s.roleReveal ? '' : 'accent'],
     s.doctorRepeat === false ? ['Doctor: no repeats', ''] : null,

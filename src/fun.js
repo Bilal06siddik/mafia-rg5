@@ -95,6 +95,7 @@ export function readLetter(letter, wait = 0) {
   clearTimeout(letterTimer); if (!letter) return;
   letterTimer = setTimeout(() => { $('letterFrom').textContent = letter.name; $('letterText').textContent = letter.text; const c = $('letterCard'); c.classList.remove('hidden'); play(h.audio(), 'page', { gain: .4 }); letterTimer = setTimeout(() => c.classList.add('hidden'), 6500 + letter.text.length * 45); }, wait);
 }
+export const letterShown = () => !$('letterCard').classList.contains('hidden');
 export function hideLetter() { clearTimeout(letterTimer); $('letterCard').classList.add('hidden'); }
 /** The journal's Letter tab. */
 export function drawLetters(body, { state, selfId, history }) {

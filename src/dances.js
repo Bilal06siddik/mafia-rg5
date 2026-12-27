@@ -95,7 +95,7 @@ DANCES.SHAABI = { period: 2, pose(t) { // an Egyptian wedding dance: shaking sho
 DANCES.BACKFLIP = { period: 1.8, pose(t) {
   const p = t / 1.8, down = p < .22 ? Math.sin(p / .22 * Math.PI) : p > .66 && p < .86 ? Math.sin((p - .66) / .2 * Math.PI) * .8 : 0, u = Math.max(0, Math.min(1, (p - .2) / .46)), air = Math.sin(u * Math.PI), turn = ease(u) * 360, tuck = air * .9, win = p > .86 ? Math.sin((p - .86) / .14 * Math.PI) : 0;
   const leg = -down * 62 - tuck * 88, shin = down * 88 + tuck * 96;
-  return { hips: q(X, -turn + down * 14), chest: q(X, down * 12 + tuck * 16), head: q(X, -tuck * 14), hipsY: -down * .13 + air * .52, upperlegl: q(X, leg), upperlegr: q(X, leg), lowerlegl: q(X, shin), lowerlegr: q(X, shin),
+  return { hips: q(X, -turn + down * 14), chest: q(X, down * 12 + tuck * 16), head: q(X, -tuck * 14), hipsY: -down * .055 + air * .52, upperlegl: q(X, leg), upperlegr: q(X, leg), lowerlegl: q(X, shin), lowerlegr: q(X, shin),
     upperarml: arm(1, 62 - air * 40 - win * 90, -down * 50 + tuck * 60), upperarmr: arm(-1, 62 - air * 40 - win * 90, -down * 50 + tuck * 60), lowerarml: elbow(1, 20 + tuck * 50), lowerarmr: elbow(-1, 20 + tuck * 50) };
 } };
 // Juggling a football with both feet. The ball itself is drawn by src/party.js, in time with this.

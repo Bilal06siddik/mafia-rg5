@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, readdirSync, mkdirSync, readFile, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { gzip } from 'node:zlib';
-import { hostname, networkInterfaces } from 'node:os';
+import { homedir, hostname, networkInterfaces } from 'node:os';
 import { createHash } from 'node:crypto';
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,16 +35,27 @@ const io = new Server(httpServer, {
 
 // The group's record book: one file for each computer that hosts, all in data/records. The folder is shared through GitHub; two computers never write the same file.
 // A broken or read-only file never stops a match: the records then last until the server closes.
-const BOOKS = process.env.RECORDS_DIR || (process.env.NODE_ENV === 'test' ? '' : fileURLToPath(new URL('./data/records/', import.meta.url)));
-const MINE = `${createHash('sha256').update(process.env.RECORDS_HOST || hostname()).digest('hex').slice(0, 8)}.json`; // the same after every restart, without telling the computer's name
+const BOOKS = process.env.RECORDS_DIR || (process.env.NODE_ENV === 'test' ? '' : fileURLToPath(new URL('./data/records/', import.meta.url))), OLD = join(BOOKS, '..', 'records.json');
+const MINE = `${createHash('sha256').update(process.env.RECORDS_HOST || `${hostname()}|${homedir()}`).digest('hex').slice(0, 8)}.json`; // the same after every restart, without telling whose computer it is
+/** One player a line, so even a file that git or a crash has damaged gives back every line that is whole. */
+function readRecords(file) {
+  let text = ''; try { text = readFileSync(file, 'utf8').replace(/^\uFEFF/, ''); return JSON.parse(text); } catch (e) {
+    const best = new Map(); for (const line of text.split(/\r?\n/)) try { const p = JSON.parse(line.trim().replace(/,$/, '')); if (typeof p?.name === 'string' && !(best.get(p.name)?.played > p.played)) best.set(p.name, p); } catch { /* not a whole line */ }
+    console.error(`The records in ${file} are damaged. ${best.size} players could be saved.`, e.message); try { writeFileSync(`${file}.${Date.now()}.broken`, text); } catch { /* nothing more to do */ } return { players: [...best.values()] };
+  }
+}
+let othersKey = '';
 const RECORDS = !BOOKS ? null : {
-  read(file) { try { return JSON.parse(readFileSync(file, 'utf8')); } catch (e) { console.error(`The records in ${file} could not be read and are left out.`, e.message); return null; } },
-  load() {
-    const names = existsSync(BOOKS) ? readdirSync(BOOKS).filter((f) => f.endsWith('.json')) : [], old = join(BOOKS, '..', 'records.json'); let mine = null;
-    if (names.includes(MINE)) { mine = this.read(join(BOOKS, MINE)); if (!mine) try { renameSync(join(BOOKS, MINE), join(BOOKS, `${MINE}.broken`)); } catch { /* nothing more to do */ } } else if (existsSync(old)) mine = this.read(old); // from version 0.25
-    return { mine, others: names.filter((f) => f !== MINE).map((f) => this.read(join(BOOKS, f))) };
+  names: () => (existsSync(BOOKS) ? readdirSync(BOOKS).filter((f) => f.endsWith('.json') && f !== MINE) : []),
+  key() { try { return this.names().map((f) => { const s = statSync(join(BOOKS, f)); return `${f}:${s.mtimeMs}:${s.size}`; }).join(); } catch { return othersKey; } },
+  /** The files of the other computers, or null when nothing changed since the last time. */
+  others() { const key = this.key(); if (key === othersKey) return null; othersKey = key; return this.names().map((f) => readRecords(join(BOOKS, f))); },
+  load() { const own = join(BOOKS, MINE); return { mine: existsSync(own) ? readRecords(own) : existsSync(OLD) ? readRecords(OLD) : null, others: this.others() || [] }; }, // records.json is from version 0.25
+  save(data) {
+    try { mkdirSync(BOOKS, { recursive: true }); const file = join(BOOKS, MINE), lines = data.players.map((p) => JSON.stringify(p)).join(',\n'); writeFileSync(`${file}.new`, `{"players":[\n${lines}\n]}\n`); renameSync(`${file}.new`, file); if (existsSync(OLD)) renameSync(OLD, `${OLD}.old`); } // moved in: never counted a second time
+    catch (e) { console.error('The group records could not be saved.', e.message); }
   },
-  save(data) { try { mkdirSync(BOOKS, { recursive: true }); const file = join(BOOKS, MINE), lines = data.players.map((p) => JSON.stringify(p)).join(',\n'); writeFileSync(`${file}.new`, `{"players":[\n${lines}\n]}\n`); renameSync(`${file}.new`, file); } catch (e) { console.error('The group records could not be saved.', e.message); } }
+  atExit(write) { process.on('exit', write); for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(0)); } // closing the window right after a match keeps it
 };
 const { rooms, tick } = createGame(io, { ...process.env, RECORDS });
 setInterval(tick, 100);

@@ -14,7 +14,7 @@
 - Click a player in the lobby to see their card: numbers, best dreams and badges (Champion, King of dreams, Top scorer, Godfather and more).
 
 **Football**
-- Two sides that are always equal: 2 v 2, 3 v 3, up to 6 v 6. Kick the ball or press J to join, J again to change sides. Bots fill up both sides and one of them keeps the goal. Coloured rings show who plays where. Own goals are called out, and five goals win.
+- Two sides that are always equal: 2 v 2, 3 v 3, up to 6 v 6. Kick the ball or press J to join, J again to change sides. In the lobby bots fill up both sides and one of them keeps the goal. Coloured rings show who plays where. Own goals are called out, and five goals win.
 
 **Tomatoes**
 - They fly to the spot that was aimed at. Move away and it lands on the ground; walk into it and it hits you.
@@ -24,5 +24,17 @@
 - A gramophone that plays the dance songs for everybody, and a trampoline.
 - New emotes: Backflip, Keepy-uppy and Dab. The emote wheel has two rings: hand signs inside, dances outside.
 - By day the lantern no longer over-brightens faces next to you.
+
+**Found by ten testers and fixed**
+- After a match the dead stayed stuck as ghosts. Now everybody gets up again and can dance, play football and throw tomatoes.
+- The dream leaderboard no longer covers the winner screen.
+- A tomato aimed at the table lands on the table, not seven metres behind it.
+- Dance music stops when you sit down, leave or start a match. The gramophone and the football score start fresh after a match.
+- Football: a new match starts again at 0 : 0 when somebody joins during the cheering, own goals stay own goals, and J keeps the sides equal.
+- A killed player who leaves early keeps their last letter and their result.
+- Records: a damaged file saves every line that is still whole, the old file is not counted twice, pulled files count while the game runs, and closing the window right after a match loses nothing.
+- Dreams: the score stands in the corner instead of over the game, River hop's green light is always right, Moon juggler is easier, and the balloon does not fly off by itself after a pause.
+- Small screens: the controls card, the dream list and long names fit. Esc closes the emote wheel, the photo and the letter first.
+- After "Back to lobby" everybody sees you where you really are.
 
 Roles, rules and timers did not change. Everyone in a match needs this version.

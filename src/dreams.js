@@ -57,7 +57,7 @@ function report(d, extra = {}) {
   socket.emit('dreamScore', { kind: d.kind, score: d.score, count: d.count, ...extra });
 }
 /** Woken up, dawn, or Q: the run waits exactly as it is. */
-function pauseDream() { const d = dream; dream = null; paused.set(d.kind, d); d.held = {}; report(d, { pause: true }); note = `${DREAM_NAME[d.kind]} waits for you at ${points(d.score)} points.`; }
+function pauseDream() { const d = dream; dream = null; paused.set(d.kind, d); d.held = {}; if (d.pumping) d.pumping = false; report(d, { pause: true }); note = `${DREAM_NAME[d.kind]} waits for you at ${points(d.score)} points.`; }
 function finish() {
   const d = dream, best = d.score > d.beat; dream = null; readyAt = performance.now() + 900; report(d, { over: true }); tune(best && d.score ? [523, 659, 784, 1047] : [392, 330, 262]);
   note = `${points(d.score)} points. ${best && d.score ? 'Your new best!' : `Your best is ${points(d.beat)}.`}`;
@@ -93,7 +93,7 @@ export function dreamFrame(dt, night, keys) {
     put($('#dreamBests'), `${best ? `Your best: ${points(best)}` : 'You have no score here yet'} · ${recordOf(kind)}`); put($('#dreamNote'), note || HOW[kind]); return;
   }
   const d = dream;
-  if (keys) { if (d.ready > 0) d.ready -= dt; else stepDream(d, dt, { left: keys.KeyA || keys.ArrowLeft, right: keys.KeyD || keys.ArrowRight, up: keys.Space || keys.KeyW || keys.ArrowUp }); }
+  if (keys) { if (d.ready > 0) d.ready -= dt; else stepDream(d, dt, { left: keys.KeyA || keys.ArrowLeft, right: keys.KeyD || keys.ArrowRight, up: keys.Space || keys.KeyW || keys.ArrowUp }); } else if (d.pumping) d.pumping = false; // a menu is open: the balloon waits for a new breath
   for (const e of d.events) happened(d, e); d.events.length = 0;
   const record = offer.records[d.kind]?.score || 0, combo = comboOf(d);
   if (!d.over && d.t - d.sentAt > REPORT && d.count > d.sent) report(d);
@@ -200,7 +200,7 @@ const SCENE = {
     }
   },
   CLOUDS(c, d) {
-    d.cam = (d.cam ?? 0) + (Math.max(0, d.h - 40) - (d.cam ?? 0)) * .07;
+    d.cam = (d.cam ?? 0) + (Math.max(0, d.h - 40) - (d.cam ?? 0)) * (1 - .93 ** Math.min(60, (d.t - (d.camT ?? d.t)) * 60)); d.camT = d.t;
     c.fillStyle = '#ffffff12'; for (let i = 0; i < 6; i++) cloud(c, dot(i, 5) * W, ((dot(i, 6) * 1100 + d.cam * .3) % 1100) - 100, 1.2 + dot(i, 7));
     hills(c, 760 + d.cam * .5, 60, 0, '#3a2f70', 280);
     const by = cloudY(d, 0); if (by < H + 160) { c.fillStyle = '#2a2050'; c.fillRect(0, by + 80, W, H); c.fillStyle = '#7a4c2c'; c.beginPath(); c.roundRect(570, by - 60, 20, 146, 8); c.roundRect(1010, by - 20, 20, 106, 8); c.roundRect(576, by + 34, 448, 28, 8); c.fill(); c.fillStyle = '#f3f5ff'; c.beginPath(); c.roundRect(590, by, 420, 40, 16); c.fill(); c.fillStyle = '#d4504a'; c.beginPath(); c.roundRect(740, by - 4, 276, 48, 16); c.fill(); }

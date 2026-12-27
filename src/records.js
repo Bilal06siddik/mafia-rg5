@@ -17,7 +17,7 @@ export const freshRecords = () => { if (performance.now() - askedAt > 15000) loa
 
 // ---- the title screen: click your name and you are ready ---------------------------------------------------------------------------
 function drawNames() {
-  const box = $('knownNames'), known = [...list].sort((a, b) => b.seen - a.seen).slice(0, 8); box.classList.toggle('hidden', !known.length); if (!known.length) return;
+  const box = $('knownNames'), known = [...list].sort((a, b) => b.seen - a.seen).slice(0, 40); box.classList.toggle('hidden', !known.length); if (!known.length) return;
   box.replaceChildren(...known.map((p) => { const b = el('button', 'known-name'); b.type = 'button'; b.append(face(p.look), el('span', '', p.name)); if (p.played) b.append(el('small', '', `${p.won} W · ${p.lost} L`)); b.onclick = () => { h.pick(p.name, p.look); mark(); }; return b; })); mark();
 }
 export function mark() { const name = h.name().trim().toLowerCase(); document.querySelectorAll('.known-name').forEach((b) => b.classList.toggle('on', b.querySelector('span').textContent.toLowerCase() === name)); }

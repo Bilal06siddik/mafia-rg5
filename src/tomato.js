@@ -38,7 +38,8 @@ const hand = (id) => { const r = rootOf(id); return r ? r.position.clone().setY(
 function aim() {
   const look = h.camera.getWorldDirection(new THREE.Vector3()), from = h.camera.position, to = new THREE.Vector3(); let best = null, top = .968;
   for (const [id, r] of h.people) { if (!r.root.visible || r.eliminated) continue; to.copy(r.root.position); to.y += 1.1; to.sub(from); const far = to.length(); if (far > 26) continue; const k = to.normalize().dot(look); if (k > top) { top = k; best = id; } } if (best) return { targetId: best };
-  const me = h.player.position, far = look.y < -.02 ? Math.min(from.y / -look.y, 40) : 40, at = { x: from.x + look.x * far - me.x, z: from.z + look.z * far - me.z }, d = Math.hypot(at.x, at.z) || 1, k = Math.min(1, 16 / d); return { x: me.x + at.x * k, z: me.z + at.z * k };
+  // Walk along the line of sight until it meets the ground, the table or anything else one can stand on.
+  const me = h.player.position, n = h.houses(); let far = 40; for (let s = 1; s < 40; s += .15) if (from.y + look.y * s <= standHeight(n, from.x + look.x * s, from.z + look.z * s) + .02) { far = s; break; } const at = { x: from.x + look.x * far - me.x, z: from.z + look.z * far - me.z }, d = Math.hypot(at.x, at.z) || 1, k = Math.min(1, 16 / d); return { x: me.x + at.x * k, z: me.z + at.z * k };
 }
 export const canThrow = () => h.inRoom() && h.settings()?.tomatoes !== false && h.alive() && [...OPEN, 'DISCUSSION', 'VOTING'].includes(h.phase());
 export function throwAt() {

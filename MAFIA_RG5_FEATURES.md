@@ -100,9 +100,10 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 - Dance music gets quieter with distance; moving stops the dance
 
 ### Just for fun (none of it changes the rules)
-- **Football** in the lobby and after a match: a red and a blue side that are always equal (2 v 2, 3 v 3, up to 6 v 6). Kicking the ball or J joins the smaller side, J changes sides, bots fill both sides up and one of them keeps the goal. Walk into the ball to dribble, E shoots where you look. Five goals win
+- **Football** in the lobby and after a match: a red and a blue side that are always equal (2 v 2, 3 v 3, up to 6 v 6). Kicking the ball or J joins the smaller side, J changes sides, in the lobby bots fill both sides up and one of them keeps the goal. Walk into the ball to dribble, E shoots where you look. Five goals win
 - **Gramophone** (E) plays the dance songs for everybody and the bots dance to it; **trampoline** to jump on (hold Space for height). Both only in the lobby and after a match
 - **Fireworks** when a match ends
+- After a match **everybody who died gets up again** and joins in
 - **Group photo** (P) in the lobby and after a match: 3, 2, 1, and everybody gets a picture they can save
 - **Tomatoes** (X): they fly to the spot you aimed at. Whoever stands there gets it, whoever moved away is missed. Three for each player at each meeting, unlimited in the lobby. Everybody sees who threw it. Host option, on by default
 - **Last letters**: written by day in the journal, read out to everybody when the writer dies. Host option, off by default
@@ -155,7 +156,7 @@ Equal points: the winning side goes first, then whoever survived, then they shar
 - Jester on / off
 - 5-second Last Words spotlight on / off (warm spotlight on the voted-out player's chair without restricting other players)
 - Narrator calls each role: on / off
-- Secret votes on / off: the vote shows how many, never who
+- Secret votes on / off: the vote shows how many, not who. Points on the results screen can still tell after the match
 - Last letters, tomatoes and last words on / off
 - Rule presets: Classic, Speed, Chaos, Paranoia, plus live role deal breakdown and balance note
 - Dead players see one blurred, nameless figure moving live across the village and inside other houses during the Mafia turn, hidden near its own home so it never shows whose house it left

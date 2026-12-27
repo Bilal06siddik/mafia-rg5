@@ -70,3 +70,12 @@ test('Football: bots join in only while somebody plays, stay out of the table an
   } finally { Date.now = real; }
   assert.ok(goals > 6, `only ${goals} goals`);
 });
+test('Football: a won match starts again even when the village changes size, own goals stay own goals, and J never leaves uneven sides', () => {
+  const { fun, room, players, last } = world('LOBBY', 4), ids = [...players.keys()], press = (id) => { players.get(id).sideAt = 0; fun.changeSide(room, players.get(id)); fun.tick(room, .1); return last('teams').map((x) => x.length); };
+  for (const id of ids) press(id); assert.deepEqual(last('teams').map((x) => x.length), [2, 2]); assert.deepEqual(press('a'), [2, 2]); const f = room.football; f.score = [5, 0]; f.won = true; f.goalAt = Date.now(); f.n = 5; fun.tick(room, .1); assert.deepEqual(room.football.score, [0, 0]); assert.equal(room.football.won, false);
+  const a = players.get('a'), mine = f.side.get('a'), goal = fun.goals(6)[mine]; a.position = { x: goal.x * .9, z: goal.z * .9 }; f.ball = { x: goal.x * .92, y: .3, z: goal.z * .92, vx: 0, vy: 0, vz: 0 }; a.kickedAt = 0; fun.kickBall(room, a, { dx: goal.x, dz: goal.z, power: .4 }); fun.leaveSide(room, a); for (let i = 0; i < 20 && !f.goalAt; i++) fun.tick(room, .05); assert.equal(last('goal').own, true);
+});
+test('Records: the newest look wins, even when an older computer writes later; leaving after your own death is not a loss', () => {
+  const store = (others) => ({ load: () => ({ mine: null, others }), save() {} }), look = (i) => PRESETS[i].look, old = createRecords(store([{ players: [{ name: 'Ali', look: look(5), lookAt: Date.now() + 5000, seen: Date.now() - 5000 }] }])); old.addGoal('Ali'); assert.equal(old.find('ali').look, look(5));
+  const r = createRecords(null); r.addMatch({ roleReveal: true, best: [], players: [person('Ali', { alive: false, left: true, quit: false }), person('Omar', { alive: false, left: true, quit: true })] }); assert.deepEqual([r.find('Ali').won, r.find('Omar').won, r.find('Omar').lost], [1, 0, 1]);
+});
