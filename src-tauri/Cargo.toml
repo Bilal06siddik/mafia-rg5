@@ -34,3 +34,17 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# Unpacking a game takes many seconds in a debug build otherwise, which the check build is.
+[profile.dev.package.adler2]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.minisign-verify]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.tar]
+opt-level = 3

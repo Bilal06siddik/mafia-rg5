@@ -25,7 +25,9 @@ export async function setUpWindow({ friends, idle }) {
   // ---- Updates. The app looks by itself at the start, the game every 15 minutes (src-tauri/src/game.rs), and the button does both now.
   const button = $('updateBtn'), bar = $('updateBar'), again = $('checkUpdatesBtn'), mb = (bytes) => (bytes / 1e6).toFixed(1);
   const say = (text, label = '', press = null) => { $('updateText').textContent = text; bar.classList.add('hidden'); button.textContent = label; button.onclick = press; button.disabled = false; button.classList.toggle('hidden', !label); $('updateNote').classList.toggle('hidden', !text); };
+  let shown = '';
   const progress = (version, got, total) => {
+    const now = `${version} ${total ? Math.floor(got / total * 100) : ''}`; if (now === shown && !bar.classList.contains('hidden')) return; shown = now; // a download arrives in thousands of pieces
     say(total ? `Downloading version ${version}: ${Math.floor(got / total * 100)}% (${mb(got)} of ${mb(total)} MB)` : `Downloading version ${version}…`);
     if (total) { bar.max = total; bar.value = got; } else bar.removeAttribute('value'); bar.classList.remove('hidden');
   };

@@ -25,7 +25,7 @@ const web = createServer((req, res) => {
 }); await new Promise((r) => web.listen(47610, '127.0.0.1', r));
 const url = 'http://127.0.0.1:47610', publish = (version, app) => ({ version, app, platforms: { game: { url: `${url}/game.tar.gz`, signature } } });
 const app = (extra) => new Promise((done) => {
-  let out = ''; const p = spawn(exe, { env: { ...process.env, RG5_GAME_ENDPOINT: `${url}/game.json`, RG5_GAME_KEY: readFileSync(`${key}.pub`, 'utf8'), RG5_GAME_FOLDER: folder, ...extra } }), late = setTimeout(() => p.kill(), 60000);
+  let out = ''; const p = spawn(exe, { env: { ...process.env, RG5_GAME_ENDPOINT: `${url}/game.json`, RG5_GAME_KEY: readFileSync(`${key}.pub`, 'utf8'), RG5_GAME_FOLDER: folder, ...extra } }), late = setTimeout(() => p.kill(), 120000);
   p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; }); p.on('close', () => { clearTimeout(late); done(out); });
 });
 let failed = 0;
