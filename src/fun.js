@@ -41,7 +41,8 @@ function touch(dx, dz, power) {
   const now = performance.now(); if (now - touchedAt < 220 || !kick(ball, h.player.position, dx, dz, power)) return; touchedAt = now;
   socket.emit('kickBall', { dx, dz, power }); thump(power, h.player.position);
 }
-const thump = (power, at) => { const d = Math.hypot(at.x - h.player.position.x, at.z - h.player.position.z), far = 1 / (1 + d * .16); play(h.audio(), 'punch', { gain: (.12 + power * .4) * far, rate: 1.35 - power * .25, cut: 2200, pan: h.side(at) }); play(h.audio(), 'thud', { gain: (.1 + power * .3) * far, rate: 1.5, pan: h.side(at) }); };
+const earsTo = (at) => { const e = h.ears(); return Math.hypot(at.x - e.x, at.z - e.z, h.alive() ? 0 : e.y); }; // a ghost may hang high above
+const thump = (power, at) => { const d = earsTo(at), far = 1 / (1 + d * .16); play(h.audio(), 'punch', { gain: (.12 + power * .4) * far, rate: 1.35 - power * .25, cut: 2200, pan: h.side(at) }); play(h.audio(), 'thud', { gain: (.1 + power * .3) * far, rate: 1.5, pan: h.side(at) }); };
 const roll = new THREE.Quaternion(), axis = new THREE.Vector3();
 /** Every frame. `v` is how fast this player walks, in world directions. */
 export function funFrame(dt, v, free) {
@@ -80,13 +81,13 @@ function corner(on, dt) {
   if (song) { corner_.disc.rotation.y += dt * 4.6; corner_.horn.scale.setScalar(1 + Math.sin(performance.now() / 110) * .025); } sprung = Math.max(0, sprung - dt * 3.5); const dip = -Math.sin(sprung * Math.PI) * .09; corner_.mat.position.y = TRAMPOLINE.top + dip; corner_.mark.position.y = TRAMPOLINE.top + .008 + dip;
 }
 /** The song that plays, as something that can be heard: { name, d } or null. */
-export function songNear() { if (!song || !corner_?.all.visible) return null; return { name: song, d: Math.hypot(corner_.at.x - h.player.position.x, corner_.at.z - h.player.position.z) * .75 }; }
+export function songNear() { if (!song || !corner_?.all.visible) return null; return { name: song, d: earsTo(corner_.at) * .75 }; }
 export const gramophoneNear = () => Boolean(corner_?.all.visible) && Math.hypot(corner_.at.x - h.player.position.x, corner_.at.z - h.player.position.z) < 2.1;
 export const gramophoneText = () => (song ? `Next song (now: ${song[0]}${song.slice(1).toLowerCase()})` : 'Play a song');
 export function turnGramophone() { socket.emit('nextSong'); play(h.audio(), 'latch', { gain: .5 }); }
 /** Is somebody at `at` standing on the trampoline? */
 export const onTrampoline = (at) => Boolean(corner_?.all.visible) && Math.hypot(at.x - corner_.t.x, at.z - corner_.t.z) < TRAMPOLINE.r - .1;
-export function spring(at) { sprung = 1; const d = Math.hypot(at.x - h.player.position.x, at.z - h.player.position.z); play(h.audio(), 'thud', { gain: .4 / (1 + d * .2), rate: 1.9, pan: h.side(at) }); chime(h.audio(), 190, { gain: .05 / (1 + d * .2), length: .35 }); }
+export function spring(at) { sprung = 1; const d = earsTo(at); play(h.audio(), 'thud', { gain: .4 / (1 + d * .2), rate: 1.9, pan: h.side(at) }); chime(h.audio(), 190, { gain: .05 / (1 + d * .2), length: .35 }); }
 
 // ---- Last letters -------------------------------------------------------------------------------------------------------------
 let mine = '', letterTimer = 0;
