@@ -123,7 +123,7 @@ It never mentions doors, clues or suspicions. Vote results and the winner appear
 
 Ghosts and spectators fly with W A S D, Space (up), C (down) and Shift (faster).
 
-**Ghosts** (players who died in this match) see each other, and have their own text and voice chat, also at night. A ghost hears from where it flies: close to the living, their voices, steps and doors sound normal; from far away they are quieter, and voices are muffled with an echo. Other ghosts always sound clear. G opens the panel to bet on the Mafia (one bet a round, one point for each right one, shown with the results; dead Mafia members do not count, and there are no bets when roles stay secret). The living see and hear none of it. People who joined late only watch and are not ghosts.
+**Ghosts** (players who died in this match) see each other, and have their own text and voice chat, also at night. A ghost hears from where it flies: close to the living, their voices, steps and doors sound normal; from far away they are quieter, and voices are muffled. Other ghosts always sound clear. G opens the panel to bet on the Mafia (one bet a round, one point for each right one, shown with the results; dead Mafia members do not count, and there are no bets when roles stay secret). The living see and hear none of it. People who joined late only watch and are not ghosts.
 
 **Points** are worked out by the server after the match, never shown or sent before, because a score would give roles away. The results name the best player. Click a player's points to see what earned them. With role reveal off there are no points. Everybody on the winning side gets 3.
 

@@ -59,8 +59,8 @@ test('microphone help: says where the question is, and how to undo a no, for the
 });
 
 test('a ghost hears the living normally close by, and quieter and more muffled the farther it flies', () => {
-  for (const d of [0, 3, 7]) assert.deepEqual(voiceFromAbove(d), { gain: 1, cut: 20000, echo: 0 }, `${d} m`);
+  for (const d of [0, 3, 7]) assert.deepEqual(voiceFromAbove(d), { gain: 1, cut: 20000 }, `${d} m`);
   const [near, middle, far] = [7, 15, 26].map(voiceFromAbove);
-  for (const [a, b] of [[near, middle], [middle, far]]) assert.ok(a.gain > b.gain && a.cut > b.cut && a.echo < b.echo);
+  for (const [a, b] of [[near, middle], [middle, far]]) assert.ok(a.gain > b.gain && a.cut > b.cut);
   assert.deepEqual(voiceFromAbove(60), far); assert.ok(far.gain >= .3, 'still audible from the edge of the village');
 });
