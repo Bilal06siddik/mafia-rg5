@@ -1,4 +1,4 @@
-# MAFIA RG5: full feature list (v0.27.1)
+# MAFIA RG5: full feature list (v0.27.2)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
@@ -142,6 +142,8 @@ Equal points: the winning side goes first, then whoever survived, then they shar
 **Title screen:** name (remembered), create game, join by code or invite link, how to play, settings.
 
 **Tutorial:** eight short cards the first time you enter, skippable, and available from "How to play".
+
+**Server finder (desktop app):** the start screen lists open games from anywhere on the internet, with host, players and whether a match is running. Hosts choose in the lobby whether their game is listed; it starts switched off.
 
 **Lobby screen:** room code and invite link with copy buttons, players with portraits and host, bot and ready tags, your look with a button to the wardrobe, summary of the room settings, leave, walk around. The host also gets start game, fill with bots, add/remove bot and game rules.
 

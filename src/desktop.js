@@ -1,6 +1,6 @@
 // Which game to talk to. In a browser it is always the server the page came from. In the desktop app (src-tauri/) there is no server:
 // creating a game runs it inside this app, and joining connects directly to the friend who hosts (p2p.js).
-import { cleanCode, readJoin, unpackText } from '../shared/invite.js';
+import { cleanCode, readJoin, sameGame, unpackText } from '../shared/invite.js';
 
 const app = Boolean(globalThis.__TAURI_INTERNALS__);
 const $ = (id) => document.getElementById(id);
@@ -17,7 +17,7 @@ async function resolveServer() {
     const link = /^(localhost|127\.|\[::1\])/.test(location.hostname) ? null : location.origin + location.pathname;
     return { url: import.meta.env.VITE_SERVER_URL || location.origin, link, offline: 'The game server is not answering. Ask the host if the game is still running.' };
   }
-  p2p = await import('./p2p.js');
+  p2p = { ...await import('./p2p.js'), ...await import('./finder.js') };
   const target = session.get('target') || { mode: 'here' }, auto = session.get('auto'); session.set('auto', null);
   const made = { app, mode: target.mode, auto, url: 'http://game', link: null, label: 'Connected to the host' };
   const connect = (dial) => { made.transports = [p2p.channelTransport(async (signal) => { try { return await dial(signal); } catch (e) { if (e.cause === 'version') made.offline = e.message; throw e; } })]; };
@@ -57,10 +57,46 @@ if (app) {
   /** The current game does not know this code, so look for it on other computers. */
   server.elsewhere = (code, say) => server.code !== code && leaving(say, () => go({ mode: 'code', code }, 'join', code));
   /** Called with the room this player is in. A room on this computer becomes reachable by its code. */
-  server.onRoom = (code) => {
+  server.onRoom = (code, room) => {
+    if (host) { listed = room; $('openGame').classList.remove('hidden'); }
     if (!host || code === reachable) return; reachable = code; stop?.(); stop = null; navigator.wakeLock?.request('screen').catch(() => {}); // keep the host's computer awake
     p2p.hostByCode(code, letIn).then((end) => { if (reachable === code) stop = end; else end(); }, (e) => console.warn(`friends cannot join by code: ${e.message}`));
   };
+
+  // ---- Server finder (finder.js). A game is only listed while its host has the box ticked, and every new game starts without it.
+  let listed = null, unlist = null, search = 0, endSearch = null;
+  const about = () => { const { code, players, maxPlayers, hostId, game } = listed; return { code, host: players.find((p) => p.id === hostId)?.name, players: players.length, bots: players.filter((p) => p.isBot).length, max: maxPlayers, playing: game?.phase !== 'LOBBY', version: __VERSION__ }; };
+  const setOpen = (on) => {
+    unlist?.then((end) => end(), () => {}); unlist = null; $('openGameToggle').checked = on;
+    $('openGameNote').textContent = on ? 'Anyone can find and join this game. Players who join can see your internet address.' : 'Off: only people with the room code can join.';
+    if (!on) return; const mine = unlist = p2p.openToAll(about);
+    mine.catch((e) => { console.warn(`the game is not listed: ${e.message}`); if (unlist !== mine) return; setOpen(false); $('openGameNote').textContent = 'That did not work. Try again.'; });
+  };
+  $('openGameToggle').addEventListener('change', (e) => setOpen(e.target.checked)); setOpen(false);
+  server.onLeave = () => { setOpen(false); listed = null; };
+
+  const closeFinder = () => { search++; endSearch?.(); endSearch = null; $('finderPanel').classList.add('hidden'); };
+  const row = (game) => {
+    const line = document.createElement('div'), text = document.createElement('div'), name = document.createElement('strong'), info = document.createElement('small'), join = document.createElement('button');
+    const full = game.players >= game.max, fits = sameGame(game.version, __VERSION__), bots = game.bots ? `, ${game.bots} of them ${game.bots === 1 ? 'a bot' : 'bots'}` : '';
+    name.textContent = `${game.host}'s game`; info.textContent = `${game.players} of ${game.max} players${bots} · ${fits ? game.playing ? 'Match running, you can watch' : 'In the lobby' : `Version ${game.version}, you have ${__VERSION__}`}`;
+    Object.assign(join, { type: 'button', className: fits && !full && !game.playing ? 'primary-btn' : 'secondary-btn', textContent: full ? 'Full' : game.playing ? 'Watch' : 'Join', disabled: full || !fits });
+    join.dataset.code = game.code; join.addEventListener('click', () => { closeFinder(); $('roomCodeInput').value = game.code; $('joinRoomBtn').click(); });
+    text.append(name, info); line.append(text, join); return line;
+  };
+  const showGames = (games, reached, since) => {
+    const rank = (g) => (sameGame(g.version, __VERSION__) ? 0 : 4) + (g.players >= g.max ? 2 : 0) + (g.playing ? 1 : 0), held = document.activeElement?.dataset?.code;
+    $('finderList').replaceChildren(...games.sort((a, b) => rank(a) - rank(b) || b.players - a.players || a.code.localeCompare(b.code)).map(row));
+    if (held) $('finderList').querySelector(`[data-code="${held}"]`)?.focus(); // the list is drawn again while someone uses it with the keyboard
+    $('finderState').textContent = games.length ? '' : Date.now() - since < 6000 ? 'Looking for games…' : reached ? 'No open games right now. This list updates by itself. To start one, create a game and tick "Show in the server finder".' : 'The finder cannot be reached. Check your internet connection. Still trying…';
+  };
+  $('finderBtn').classList.remove('hidden');
+  $('finderBtn').addEventListener('click', () => {
+    closeFinder(); const mine = search, since = Date.now(); showGames([], 0, since); $('finderPanel').classList.remove('hidden');
+    p2p.findGames((games, reached) => { if (search === mine) showGames(games, reached, since); }).then((end) => { if (search === mine) endSearch = end; else end(); }, (e) => { console.warn(`the finder stopped: ${e.message}`); if (search === mine) $('finderState').textContent = 'The finder did not start. Close it and try again.'; });
+  });
+  $('finderClose').addEventListener('click', closeFinder);
+  $('finderPanel').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFinder(); });
 
   $('roomCodeInput').maxLength = 9000; $('roomCodeInput').placeholder = 'Room code or invite'; $('roomCodeInput').classList.add('any-text');
   $('inviteTextBtn').classList.toggle('hidden', !host);
