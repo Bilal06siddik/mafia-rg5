@@ -18,6 +18,7 @@ const good = readFileSync(join(work, 'game.tar.gz')), signature = readFileSync(j
 
 let about = null, file = good, asked = 0, hideFor = 0; // hideFor: how many times to answer "nothing new" first
 const web = createServer((req, res) => {
+  if (process.env.VERBOSE) { const at = Date.now(); console.log(`     asked for ${req.url}`); res.on('close', () => console.log(`     ${req.url} took ${Date.now() - at} ms, complete: ${res.writableFinished}`)); }
   if (req.url === '/latest.json' || (req.url === '/game.json' && asked++ < hideFor)) return res.writeHead(204).end();
   if (!about) return res.writeHead(404).end(); if (req.url === '/game.json') return res.end(JSON.stringify(about));
   if (!hideFor) return res.end(file); res.writeHead(200, { 'content-length': file.length }); sendSlowly(res, file);

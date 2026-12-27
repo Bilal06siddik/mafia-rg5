@@ -54,6 +54,15 @@ fn check_setting(_name: &str) -> Option<String> {
     None
 }
 
+/// Says in the check build how far a look is, and when.
+fn trace(_what: &str) {
+    #[cfg(feature = "check")]
+    {
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        eprintln!("[{:.2}s] {_what}", START.get_or_init(std::time::Instant::now).elapsed().as_secs_f32());
+    }
+}
+
 fn folder(app: &AppHandle) -> Result<PathBuf, String> {
     match check_setting("RG5_GAME_FOLDER") {
         Some(path) => Ok(path.into()),
@@ -127,7 +136,9 @@ struct Progress<'a> {
 
 async fn look(app: &AppHandle) -> Result<(), String> {
     let game = app.state::<Game>();
+    trace("look: waiting for my turn");
     let _one = game.looking.lock().await;
+    trace("look: asking what is new");
     let version = |files: &Option<Files>| files.as_ref().map(|f| f.version.clone());
     let have = version(&game.ready.lock().unwrap()).or_else(|| version(&game.shown.read().unwrap())).unwrap_or_else(built_in_version);
     let updater = updater(app, &have)?;
@@ -137,6 +148,7 @@ async fn look(app: &AppHandle) -> Result<(), String> {
     if !fits(app, &update) {
         return Ok(());
     }
+    trace("look: downloading");
     let (mut got, mut shown) = (0, None);
     let progress = |chunk: usize, total: Option<u64>| {
         got += chunk as u64;
@@ -144,6 +156,7 @@ async fn look(app: &AppHandle) -> Result<(), String> {
         let percent = (got * 100).checked_div(total);
         if shown.is_none() || percent != shown {
             shown = percent;
+            trace(&format!("look: {got} of {total}"));
             let _ = app.emit("game-progress", Progress { version: &update.version, got, total });
         }
     };
@@ -151,13 +164,16 @@ async fn look(app: &AppHandle) -> Result<(), String> {
         let _ = app.emit("game-failed", ()); // takes the bar away
         e.to_string()
     })?;
+    trace("look: downloaded and verified");
     let files = unpack(&update.version, &bytes)?;
+    trace("look: unpacked");
     // If this stops halfway, the two files do not match, and the next start ignores them and looks again.
     let folder = folder(app)?;
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     fs::write(folder.join("game.tar.gz"), &bytes).map_err(|e| e.to_string())?;
     fs::write(folder.join("game.json"), update.raw_json.to_string()).map_err(|e| e.to_string())?;
     *game.ready.lock().unwrap() = Some(files);
+    trace("look: kept");
     app.emit("game-ready", &update.version).map_err(|e| e.to_string())
 }
 

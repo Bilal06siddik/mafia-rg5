@@ -52,6 +52,7 @@ jobs:
       - name: Try game updates (Windows)
         if: runner.os == 'Windows'
         timeout-minutes: 8
+        env: { VERBOSE: '1' }
         run: node tests/update-check.mjs src-tauri/target/debug/mafia-rg5.exe
       - name: Add both Mac chips
         if: runner.os == 'macOS'
