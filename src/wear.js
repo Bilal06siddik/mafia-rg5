@@ -1,10 +1,10 @@
 // Dresses a character: loads only the chosen pieces and joins them into ONE skinned mesh painted with vertex colours,
 // so a player costs a single draw call whatever they wear. Pieces are made by tools/blender.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadModel } from './models.js';
 import { COLORS, ITEMS, SLOTS, readLook } from '../shared/wardrobe.js';
 
-const loader = new GLTFLoader(), parts = new Map();
+const parts = new Map();
 const ZONES = ['skin', 'hair', 'main', 'second', 'trim', 'leather', 'steel', 'gold', 'white', 'black', 'eye', 'linen', 'wood', 'red', 'glow', 'pale', 'fur', 'glass', 'green', 'dark', 'rose', 'blue'];
 const FIXED = { leather: '#8a5238', steel: '#a3b0b8', gold: '#e2ac3c', white: '#f1efe9', black: '#24242b', eye: '#14181b', linen: '#d8c7a4', wood: '#8a5c3a', red: '#c62f3a', glow: '#46e8ff', pale: '#cfd8dc', fur: '#85705f', glass: '#9adfe8', green: '#5a9a52', dark: '#4a3b3a', rose: '#d9688c', blue: '#4a74b8' };
 // What a hat hides: hair above `z` is pressed inside radius `r` and under `top`. `shut`: everything behind this depth is pressed in too (closed helmets).
@@ -16,7 +16,7 @@ const COLLARS = new Set(['ranger', 'viking', 'king', 'traveler', 'desert', 'phar
 
 function loadPart(kind, id) {
   const key = `${kind}_${id}`;
-  if (!parts.has(key)) { const p = loader.loadAsync(`/models/wear/${key}.glb`).then((g) => { let mesh = null; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isMesh) mesh ||= o; }); return mesh; }); p.catch(() => parts.delete(key)); parts.set(key, p); }
+  if (!parts.has(key)) { const p = loadModel(`/models/wear/${key}.glb`).then((g) => { let mesh = null; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isMesh) mesh ||= o; }); return mesh; }); p.catch(() => parts.delete(key)); parts.set(key, p); }
   return parts.get(key);
 }
 /** Fetch every piece of one kind at once, before showing them. */
