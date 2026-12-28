@@ -1,4 +1,4 @@
-# MAFIA RG5: full feature list (v0.27.4)
+# MAFIA RG5: full feature list (v0.27.5)
 
 **For the AI reading this:** this describes a finished, playable game. Please review it and suggest improvements: missing features, weak spots in the rules or balance, better UX, and ideas that make it feel more professional. Section 13 lists what is known to be missing. Rank your ideas by how much they add for the effort, and do not suggest anything listed in section 12.
 
@@ -194,7 +194,7 @@ Equal points: the winning side goes first, then whoever survived, then they shar
 **Bots:** walk home, sleep, use night roles, sneak and kill, walk to the table, vote, dance in the lobby and when they win. They remember who lives where, doors open at dawn, shared clues and votes, and decide from that with some randomness. They never receive secret roles.
 
 ## 12. Decided, please do not suggest
-- Voice chat is off until the host turns it on. Two players whose networks block direct connections cannot hear each other
+- Voice chat is on unless the host turns it off, and everyone enters muted. Two players whose networks block direct connections cannot hear each other
 - No hiding places, secret passages or hidden rooms
 - No town hall building
 - The narrator must not give away clues

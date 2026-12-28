@@ -22,7 +22,8 @@ export async function setUpWindow({ friends, idle }) {
   $('closeStay').addEventListener('click', () => $('closePanel').classList.add('hidden'));
   $('closeLeave').addEventListener('click', () => win.destroy());
 
-  // ---- Updates. The app looks by itself at the start, the game every 15 minutes (src-tauri/src/game.rs), and the button does both now.
+  // ---- Updates. This page looks for a new game and a new app at the start, every two minutes on the start screen, and when the player
+  // comes back to it. The button does the same at once. During a match only the app itself looks, for a new game (src-tauri/src/game.rs).
   const button = $('updateBtn'), bar = $('updateBar'), again = $('checkUpdatesBtn'), mb = (bytes) => (bytes / 1e6).toFixed(1);
   const say = (text, label = '', press = null) => { $('updateText').textContent = text; bar.classList.add('hidden'); button.textContent = label; button.onclick = press; button.disabled = false; button.classList.toggle('hidden', !label); $('updateNote').classList.toggle('hidden', !text); };
   let shown = '';
@@ -38,7 +39,7 @@ export async function setUpWindow({ friends, idle }) {
   let asking = false; // the player pressed the button and waits for an answer
   const offer = (version) => { if (!version) return; if (idle() && !touched) return start(); say(`Version ${version} is ready.`, 'Update now', start); };
   await listen('game-progress', ({ payload: p }) => progress(p.version, p.got, p.total));
-  await listen('game-failed', () => { if (!asking) say(''); });
+  await listen('game-failed', async () => { if (asking) return; const version = await invoke('new_game'); if (version) offer(version); else say(''); }); // an earlier download may still be waiting
   await listen('game-ready', (e) => offer(e.payload)); offer(await invoke('new_game'));
 
   // A new app around the game is rare. It needs the installer. Returns whether there is one.
@@ -54,13 +55,17 @@ export async function setUpWindow({ friends, idle }) {
     }
     say(`Version ${app.version} is ready.`, 'Restart now', install); return true;
   };
+  let looked = 0, misses = 0, busy = null; // misses: failed looks in a row, each doubles the wait, up to 16 minutes
+  // busy: a look by itself, which stays out of sight until it finds something
   const look = async (asked) => {
-    again.disabled = true; asking = asked; if (asked) say('Looking for updates…');
+    if (asked) { again.disabled = asking = true; say('Looking for updates…'); await busy; }
     try {
-      if (await lookForApp() || !asked) return;
-      const version = await invoke('look_for_game'); if (version) offer(version); else say('You have the latest version.');
-    } catch (e) { console.warn(`no update: ${e}`); if (asked) say('The update did not arrive. Check your internet connection and try again.'); else if (app) say(''); } finally { again.disabled = asking = false; }
+      if (await lookForApp()) return;
+      const version = await invoke('look_for_game'); misses = 0; if (!asked) return; /* game-ready has offered it */ if (version) offer(version); else say('You have the latest version.');
+    } catch (e) { console.warn(`no update: ${e}`); misses = Math.min(3, misses + 1); if (asked) say('The update did not arrive. Check your internet connection and try again.'); else if (app && !asking) say(''); } finally { looked = Date.now(); if (asked) again.disabled = asking = false; }
   };
+  const every = Number(import.meta.env.VITE_CHECK && sessionStorage.getItem('check.every')) || 120000; // tests/update-check.js does not wait two minutes
+  const lookAgain = (wait) => { if (!busy && !asking && !ready && Date.now() - looked >= wait * 2 ** misses && !$('menu').classList.contains('hidden')) busy = look(false).finally(() => { busy = null; }); };
   again.addEventListener('click', () => look(true)); again.classList.remove('hidden');
-  look(false);
+  lookAgain(0); setInterval(lookAgain, every / 4, every); addEventListener('focus', () => lookAgain(every / 4));
 }

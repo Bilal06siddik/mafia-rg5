@@ -14,15 +14,29 @@ export function whyNot(error, state, quick, where) {
   return state === 'prompt' && !quick ? 'unanswered' : 'blocked';
 }
 
+/**
+ * What the lobby says next to the level bar of a microphone that is on. `cut`: the computer or a switch on the headset sends no sound.
+ * `seconds`: how long the game has listened to this microphone without hearing anybody; `heard`: it did hear somebody.
+ */
+export function micNote({ muted, cut, heard, seconds }, { windows }) {
+  if (cut) return { text: `No sound arrives. Look for a mute switch on your headset, ${windows ? 'or for "Mute" under this microphone in Windows Settings > System > Sound' : 'or in the sound settings of your computer'}.`, silent: true };
+  if (heard) return { text: muted ? 'Your microphone works. You are muted: press M to talk.' : 'Your microphone works.' };
+  return seconds < 8 ? { text: muted ? 'You are muted, so only you can test: say something, and the bar should move.' : 'Say something: the bar should move.' } : { text: 'The game hears nothing from you. Say something, or check your settings.', silent: true };
+}
+
 /** The panel for each step: { title, text, steps, go, later }. `corner` means the question shows at the top left of the window. */
 export function micHelp(kind, where) {
   const { app, mac, windows, browser, program } = where, retry = { go: 'Try again', later: 'Just listen' };
-  if (kind === 'ask') return { title: 'Voice chat is on', text: 'Turn on your microphone so the others can hear you. You can mute it at any time with M.', go: 'Turn on microphone', later: 'Just listen' };
+  if (kind === 'ask') return { title: 'Voice chat is on', text: 'Set up your microphone now. You enter muted: nobody hears you until you press M.', go: 'Set up microphone', later: 'Just listen' };
   if (kind === 'waiting') {
     const corner = app ? !mac : browser !== 'Safari';
     return { title: 'Now press Allow', text: `${app ? mac ? 'Your Mac' : 'Windows' : browser} is asking if the game may use your microphone. ${corner ? 'Look at the top left of this window.' : 'Look for a small window on top of the game.'}${app || browser === 'Safari' ? '' : ' If nothing is there, click the microphone or settings sign next to the address.'}`, corner, later: 'Not now' };
   }
   if (kind === 'unanswered') return { title: 'Your microphone is still off', text: 'The question was closed before you pressed Allow. Try again, then press Allow.', ...retry };
+  if (kind === 'silent') return { title: 'The game hears nothing', text: 'Your microphone is connected, but no voice arrives. Say something and watch the bar. If it stays empty:', system: true, pick: true, go: 'Try again', later: 'Close', steps: [
+    'Pick another microphone above.', 'Look for a mute switch on your headset or its cable.',
+    ...(windows ? ['In Windows Settings > System > Sound, choose your microphone under Input and turn its volume up.', 'In Windows Settings > Privacy & security > Microphone, turn on "Microphone access" and "Let desktop apps access your microphone".']
+      : mac ? ['In System Settings > Sound > Input, choose your microphone and turn its volume up.', `In System Settings > Privacy & Security > Microphone, turn on ${program}.`] : ['In the sound settings of your computer, choose your microphone and turn its volume up.'])] };
   if (kind === 'missing') return { title: 'No microphone found', text: 'Plug in a microphone or headset, then try again.', ...retry };
   if (kind === 'busy') return { title: 'The microphone did not start', text: 'Another program may be using it. Close that program, or pick another microphone in Settings, then try again.', ...retry };
   if (kind === 'insecure') return { title: 'You can only listen here', text: 'Browsers allow the microphone only on https or localhost addresses. To talk, play in the desktop app.', later: 'OK' };
