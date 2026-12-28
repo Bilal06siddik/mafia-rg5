@@ -10,6 +10,7 @@ tauri-build = { version = "2", features = [] }
 flate2 = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1" # used by the code Tauri generates for the plugin settings
+sha2 = "0.11"
 tar = { version = "0.4", default-features = false }
 tauri = { version = "2", features = [] }
 tauri-plugin-process = "2"
@@ -47,4 +48,8 @@ opt-level = 3
 [profile.dev.package.miniz_oxide]
 opt-level = 3
 [profile.dev.package.tar]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.brotli-decompressor]
 opt-level = 3
