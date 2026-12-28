@@ -56,7 +56,7 @@ On by default; the host can turn it off in the lobby: **Change rules > Voice cha
 ## Development
 ```bash
 npm run dev        # live reload at http://localhost:5173
-npm test           # unit, contract and full-match tests (about 3 minutes)
+npm test           # unit, contract and full-match tests (about 20 seconds: all matches are played at the same time)
 npm run test:mp    # movement, seat and door checks; start `npm run server` first
 npm run app        # the desktop app with live reload (needs Rust, see tauri.app)
 npm run app:build  # the installer for this system
