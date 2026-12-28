@@ -482,7 +482,7 @@ function startNightTurn(room){
   if(g.turnIndex>=g.nightOrder.length){g.turnRole=null;return resolveNight(room);}
   const role=g.nightOrder[g.turnIndex]; g.turnRole=role; g.shadow=null; const ids=roleIds(room,role);
   // The public countdown is always the same length, so it never tells whether anyone still holds this role.
-  const floor=turnFloor(role,ids.length>0,g.settings.nightSeconds,g.settings.infiltration),seconds=ids.length?g.settings.nightSeconds:TEST?Math.min(g.settings.nightSeconds,6):floor;
+  const floor=turnFloor(role,ids.length>0,g.settings.nightSeconds,g.settings.infiltration),seconds=ids.length?g.settings.nightSeconds:TEST?Math.min(g.settings.nightSeconds,1):floor;
   g.turnFloorAt=Date.now()+(TEST&&!env.TEST_FLOOR?0:floor*1000);
   g.deadline=Date.now()+g.settings.nightSeconds*1000;
   for(const id of ids){const pl=room.players.get(id);pl.awake=true;stopDreaming(pl);pl.viewAt=null;pl.sees=new Set(ids);pl.atHouse=null;pl.goal=null;pl.sleeping=false;pl.plan=null;pl.route=[];pl.wait=0;const ex=houseBedExit(hc,pl.house);pl.position={x:ex.x,y:0,z:ex.z};pl.lastPositionAt=Date.now();tapeStep(room,pl,true);}
@@ -645,7 +645,7 @@ io.on('connection', socket => {
   // Movement has its own allowance, so a burst of moves after a lag spike can never swallow a vote, a kill or a reconnect.
   const quota = (size, perMs) => { let left = size, last = Date.now(); return () => { const now = Date.now(); left = Math.min(size, left + (now - last) * perMs); last = now; if (left < 1) return false; left -= 1; return true; }; };
   const moves = quota(120, .06), voice = quota(400, .05), others = quota(60, .02); // starting a voice chat with 11 others takes many small messages at once
-  socket.use(([event], next) => { if (event === 'playerMove' || event === 'ghostMove' ? moves() : event === 'voiceSignal' ? voice() : others()) next(); });
+  socket.use(([event], next) => { if (TEST && event === 'testSync') next(); else if (event === 'playerMove' || event === 'ghostMove' ? moves() : event === 'voiceSignal' ? voice() : others()) next(); });
   socket.emit('serverReady', { online: true, rooms: rooms.size });
 
   socket.on('resumeSession', (payload = {}, ack = () => {}) => {
@@ -966,6 +966,9 @@ io.on('connection', socket => {
     // The host can cut a timer short; outcomes are still decided by the normal rules.
     if(g.phase==='ROLE_CONFIRMATION'){stopGameTimer(g);beginNight(room);}else if(g.phase==='RETURN_HOME')beginNightActions(room,true);else if(g.phase==='MORNING')beginDiscussion(room);else if(g.phase==='DISCUSSION')beginVoting(room);else if(g.phase==='ROUND_COMPLETE')afterVote(room);else if(g.phase==='VOTING'){const here=[...g.alive].filter(id=>{const p=room.players.get(id);return p&&!p.isBot&&p.connected;});
       if(here.filter(id=>g.votes.has(id)).length*2<here.length||(g.alive.has(room.hostId)&&here.length>1&&here.every(id=>id===room.hostId||!g.votes.has(id))))return socket.emit('notice',{message:'Wait until more players have voted.'});resolveVotes(room);}});
+  if(TEST)socket.on('testSync',ack=>ack()); // the tests ask whether everything sent before has been handled
+  // The tests do not sit out a turn or a vote once everyone in it has done what the test wants. The same thing happens as when the time runs out.
+  if(TEST)socket.on('testTimeUp',role=>{const room=rooms.get(socketRoom.get(socket.data.pid)),g=room?.game;if(g?.phase==='VOTING')resolveVotes(room);else if(g?.phase==='NIGHT_ACTIONS'&&role&&g.turnRole===role)nextNightTurn(room);});
   socket.on('addBot',()=>{const room=rooms.get(socketRoom.get(socket.data.pid));if(!room||room.hostId!==socket.data.pid||room.game?.phase!=='LOBBY')return;const bot=addBot(room);if(!bot){socket.emit('actionRejected',{message:'The room is full.'});return;}emitRoom(room);io.to(room.code).emit('playerJoined',{id:bot.id,name:bot.name});});
   socket.on('removeBot',()=>{const room=rooms.get(socketRoom.get(socket.data.pid));if(!room||room.hostId!==socket.data.pid||room.game?.phase!=='LOBBY')return;const bot=[...room.players.values()].reverse().find(p=>p.isBot);if(bot)removePlayer(room,bot);});
   socket.on('setReady', (ready) => {

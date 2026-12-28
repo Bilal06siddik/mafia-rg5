@@ -1,13 +1,23 @@
 // Plays real matches: a real server process and real Socket.IO clients. Roles are fixed and timers shortened with NODE_ENV=test.
-import test, { after } from 'node:test';
+import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { io } from 'socket.io-client';
 import { toWorld, HOUSE } from '../shared/world.js';
 import { DREAM_KINDS } from '../shared/dreams.js';
 import { PRESETS, validLook } from '../shared/wardrobe.js';
 
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Matches mostly wait for timers, so they are all played at the same time, each on its own server. See the end of this file.
+const matches = [], test = (name, play) => matches.push([name, play]);
+/** For the matches that take longest: they start first, so that no single one is left running at the end. */
+const longTest = (name, play) => matches.unshift([name, play]);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Waits at least this long, and until the server has handled everything the players of this match sent and they have all received the results. So a busy computer makes a test slower, but does not fail it. */
+const wait = async (ms) => { await sleep(ms); await settled(); await settled(); };
+const settled = () => Promise.all([...(players.getStore() || [])].filter((c) => c.s.connected).map((c) => c.handled()));
+const players = new AsyncLocalStorage();
 const procs = []; after(() => procs.forEach((p) => p.kill()));
 let nextPort = Number(process.env.TEST_PORT) || 3400 + Math.floor(Math.random() * 300);
 async function server(roles, env = {}) {
@@ -15,7 +25,7 @@ async function server(roles, env = {}) {
   procs.push(p); p.errors = ''; p.stderr.on('data', (d) => p.errors += d); await new Promise((r) => p.stdout.once('data', r)); return { port, p };
 }
 class Client {
-  constructor(port, name) { this.port = port; this.name = name; this.token = `token-${name}-${Math.random().toString(36).repeat(3)}`; this.log = []; this.journal = new Map(); this.open(); }
+  constructor(port, name) { this.port = port; this.name = name; this.token = `token-${name}-${Math.random().toString(36).repeat(3)}`; this.log = []; this.journal = new Map(); players.getStore()?.add(this); this.open(); }
   open() {
     const s = this.s = io(`http://127.0.0.1:${this.port}`, { transports: ['websocket'], forceNew: true, reconnection: false });
     s.onAny((e, d) => this.log.push({ e, d, phase: this.st?.phase, at: Date.now() }));
@@ -26,8 +36,10 @@ class Client {
   }
   ask(e, d) { return new Promise((r) => this.s.emit(e, d, r)); }
   got(e) { return this.log.filter((x) => x.e === e).map((x) => x.d); }
+  /** Resolves once the server has handled everything this player sent before. */
+  handled() { const s = this.s; return new Promise((r) => { s.once('disconnect', r); s.emit('testSync', () => { s.off('disconnect', r); r(); }); }); }
   me() { return this.room.players.find((p) => p.id === this.id); }
-  async until(f, ms = 15000) { const t = Date.now(); while (!f(this)) { if (Date.now() - t > ms) throw new Error(`${this.name}: timed out in ${this.st?.phase} waiting for ${f}`); await wait(15); } }
+  async until(f, ms = 15000) { const t = Date.now(); while (!f(this)) { if (Date.now() - t > ms) throw new Error(`${this.name}: timed out in ${this.st?.phase} waiting for ${f}`); await sleep(15); } if (this.s.connected) await this.handled(); }
 }
 const FAST = { gatherSeconds: 1, nightSeconds: 3, returnSeconds: 1, discussionSeconds: 1, votingSeconds: 3, weather: false, infiltration: false };
 async function match(roles, settings = {}, env) {
@@ -37,16 +49,19 @@ async function match(roles, settings = {}, env) {
   cs[0].s.emit('updateSettings', { ...FAST, ...settings }); await wait(60); cs[0].s.emit('startMatch');
   for (const c of cs) await c.until((x) => x.role); cs.forEach((c, i) => assert.equal(c.role, roles[i])); cs.forEach((c) => c.s.emit('confirmRole'));
   const alive = () => cs.filter((c) => cs[0].st.players.find((p) => p.id === c.id)?.alive);
-  /** choices: {ROLE: target index | [indexes for each holder]} */
-  const night = async (choices = {}, onTurn) => {
-    for (const c of cs) if (c.s.connected) await c.until((x) => x.st.phase === 'NIGHT_ACTIONS'); let last = null;
+  const timeUp = async (role) => { await settled(); cs.find((c) => c.s.connected)?.s.emit('testTimeUp', role); };
+  /** The host skips a phase in which this test does nothing. */
+  const skip = async (phase) => { const host = cs.find((c) => c.s.connected && c.room.hostId === c.id); if (host?.st.phase !== phase) return; host.s.emit('hostSkip'); await host.until((c) => c.st.phase !== phase); };
+  /** choices: {ROLE: target index | [indexes for each holder]}. sitOut: let every turn run until its timer ends. */
+  const night = async (choices = {}, onTurn, sitOut = false) => {
+    if (!sitOut) await skip('RETURN_HOME'); for (const c of cs) if (c.s.connected) await c.until((x) => x.st.phase === 'NIGHT_ACTIONS'); let last = null;
     while (cs[0].st.phase === 'NIGHT_ACTIONS') { const role = cs.find((c) => c.st?.nightTurn)?.st.nightTurn || null;
       if (role && role !== last) { last = role; await wait(40); await onTurn?.(role); const holders = alive().filter((c) => c.role === role && c.s.connected), pick = choices[role];
-        holders.forEach((c, i) => { const t = Array.isArray(pick) ? pick[i] : pick; if (t != null) c.s.emit('submitNightAction', { targetId: typeof t === 'string' ? t : cs[t].id }); }); await wait(60); holders.forEach((c) => c.s.emit('sleepAtHome')); }
-      await wait(15); }
-    await cs[0].until((x) => ['MORNING', 'RESULTS'].includes(x.st.phase));
+        holders.forEach((c, i) => { const t = Array.isArray(pick) ? pick[i] : pick; if (t != null) c.s.emit('submitNightAction', { targetId: typeof t === 'string' ? t : cs[t].id }); }); await wait(60); holders.forEach((c) => c.s.emit('sleepAtHome')); if (!sitOut) await timeUp(role); }
+      await sleep(15); }
+    await cs[0].until((x) => ['MORNING', 'RESULTS'].includes(x.st.phase)); await settled();
   };
-  const vote = async (map) => { for (const c of cs) if (c.s.connected) await c.until((x) => ['VOTING', 'RESULTS'].includes(x.st.phase)); if (cs[0].st.phase === 'RESULTS') return; for (const [v, t] of Object.entries(map)) cs[v].s.emit('submitVote', { targetId: t === null ? null : cs[t].id }); await cs[0].until((x) => x.st.phase !== 'VOTING'); };
+  const vote = async (map) => { await skip('MORNING'); await skip('DISCUSSION'); for (const c of cs) if (c.s.connected) await c.until((x) => ['VOTING', 'RESULTS'].includes(x.st.phase)); if (cs[0].st.phase === 'RESULTS') return; for (const [v, t] of Object.entries(map)) cs[v].s.emit('submitVote', { targetId: t === null ? null : cs[t].id }); await timeUp(); await cs[0].until((x) => x.st.phase !== 'VOTING'); await settled(); };
   const close = () => { cs.forEach((c) => c.s.close()); assert.equal(srv.p.errors, '', srv.p.errors); srv.p.kill(); };
   return { srv, cs, code, night, vote, alive, close };
 }
@@ -103,29 +118,32 @@ test('H. A Mafia player who leaves for good: village wins, role stays hidden unt
   const m = await match(six); await m.cs[1].until((c) => c.st.phase === 'NIGHT_ACTIONS'); m.cs[0].s.close(); await m.cs[1].until((c) => c.results, 8000);
   assert.equal(m.cs[1].results.winner, 'TOWN'); assert.equal(m.cs[1].results.players[0].fate, 'Left the game'); assert.notEqual(m.cs[1].room.hostId, m.cs[0].id); assert.ok(!JSON.stringify(m.cs[1].got('notice')).includes('MAFIA')); m.close();
 });
-test('I. Night privacy: nobody else learns who woke up, which door moved or where the Mafia went', async () => {
-  const m = await match(['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN'], { infiltration: true, nightSeconds: 25, returnSeconds: 1, gatherSeconds: 30 }), [maf] = m.cs, n = 6; let nightStart = 0;
+longTest('I. Night privacy: nobody else learns who woke up, which door moved or where the Mafia went', async () => {
+  const m = await match(['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN'], { infiltration: true, nightSeconds: 25, returnSeconds: 1, gatherSeconds: 30 }), [maf] = m.cs, n = 6; let nightStart = 0, victim, other;
+  // The victim lives at most two houses from the Mafia and from the Detective: a short walk, and the straight line between the two front doors misses the table.
+  const far = (a, b) => { const d = Math.abs(a.home.house - b.home.house); return Math.min(d, n - d); };
   await m.night({}, async (role) => { nightStart ||= Date.now(); if (role !== 'MAFIA') return;
-    const mine = maf.home.house, victim = m.cs[3], vh = victim.home.house, go = async (p) => { maf.pos ||= p; for (;;) { const dx = p.x - maf.pos.x, dz = p.z - maf.pos.z, d = Math.hypot(dx, dz); if (d < .02) return; const k = Math.min(1, .3 / d); maf.pos = { x: maf.pos.x + dx * k, z: maf.pos.z + dz * k }; maf.s.emit('playerMove', { position: { ...maf.pos, y: 0 }, yaw: Math.atan2(-dx, -dz), facing: 0, moving: true, sprinting: true }); await wait(50); } };
+    [victim, other] = m.cs.slice(3).sort((a, b) => Math.max(far(a, maf), far(a, m.cs[2])) - Math.max(far(b, maf), far(b, m.cs[2])));
+    const mine = maf.home.house, vh = victim.home.house, go = async (p) => { maf.pos ||= p; for (;;) { const dx = p.x - maf.pos.x, dz = p.z - maf.pos.z, d = Math.hypot(dx, dz); if (d < .02) return; const k = Math.min(1, .34 / d); maf.pos = { x: maf.pos.x + dx * k, z: maf.pos.z + dz * k }; maf.s.emit('playerMove', { position: { ...maf.pos, y: 0 }, yaw: Math.atan2(-dx, -dz), facing: 0, moving: true, sprinting: true }); await wait(50); } };
     const L = (h, x, z) => toWorld(h, n, x, z); maf.pos = { ...maf.me().position }; const start = { ...maf.pos };
     maf.s.emit('playerMove', { position: { ...L(mine, 0, 3.6), y: 0 }, yaw: 0, moving: true }); await wait(80); assert.deepEqual(maf.pos, { x: start.x, z: start.z }, 'cannot jump through a closed door');
     await go(L(mine, 0, 1.4)); maf.s.emit('doorState', { house: mine, open: true }); await wait(60); await go(L(mine, 0, 5));
-    const from = Math.atan2(maf.pos.x, maf.pos.z), to = Math.atan2(L(vh, 0, 6).x, L(vh, 0, 6).z); let da = ((to - from + Math.PI * 3) % (Math.PI * 2)) - Math.PI; for (let i = 1; i <= 10; i++) await go({ x: Math.sin(from + da * i / 10) * 17, z: Math.cos(from + da * i / 10) * 17 });
+    await go(L(vh, 0, 6));
     await go(L(vh, 0, 4.4)); maf.s.emit('submitNightAction', { targetId: victim.id }); await wait(80); assert.match(maf.got('actionRejected').at(-1).message, /inside/, 'no kill through the wall');
     maf.s.emit('doorState', { house: vh, open: true }); await wait(60); await go(L(vh, 0, 1.2)); await go(L(vh, -.7, -.6)); maf.s.emit('submitNightAction', { targetId: victim.id }); await wait(80); });
-  assert.equal(isAlive(m, 3), false, 'Mafia kill by walking there');
-  const seen = maf.got('nightView').at(-1).players.find((p) => p.id === m.cs[3].id), vb = toWorld(m.cs[3].home.house, n, -2, -1.5); assert.ok(seen.position && seen.sleeping && Math.hypot(seen.position.x - vb.x, seen.position.z - vb.z) < .6, 'the victim is in bed for the Mafia'); assert.ok(m.cs.slice(1).every((c) => !c.got('nightView').length));
+  assert.equal(m.alive().includes(victim), false, 'Mafia kill by walking there');
+  const seen = maf.got('nightView').at(-1).players.find((p) => p.id === victim.id), vb = toWorld(victim.home.house, n, -2, -1.5); assert.ok(seen.position && seen.sleeping && Math.hypot(seen.position.x - vb.x, seen.position.z - vb.z) < .6, 'the victim is in bed for the Mafia'); assert.ok(m.cs.slice(1).every((c) => !c.got('nightView').length));
   for (const c of m.cs.slice(1)) { const at = c.log.filter((x) => x.phase === 'NIGHT_ACTIONS' && x.at > nightStart && x.at < (c.log.find((y) => y.e === 'hostAnnouncement' && y.d.phase === 'MORNING')?.at ?? Infinity)); assert.equal(at.filter((x) => ['doorState', 'worldObjectState'].includes(x.e)).length, 0, 'door leak');
     assert.equal(at.filter((x) => x.e === 'playerMoved' && x.d.id === maf.id).length, 0, 'movement leak'); assert.equal(at.filter((x) => x.e === 'playerSleep' && x.d.id !== c.id).length, 0, 'sleep leak');
     for (const r of at.filter((x) => x.e === 'roomUpdated')) { const p = r.d.players.find((q) => q.id === maf.id), home = toWorld(maf.home.house, n, -2, -1.5); assert.ok(!p.position || Math.hypot(p.position.x - home.x, p.position.z - home.z) < .8, 'position leak'); assert.ok(Object.values(r.d.doors).every((o) => !o), 'door snapshot leak'); assert.equal(p.awake, undefined); }
     assert.ok(c.log.every((x) => x.e === 'privateRole' ? x.d.role !== 'MAFIA' : x.e !== 'roomUpdated' || x.d.players.every((p) => p.role === undefined)), 'role leak'); }
   assert.ok(m.cs.slice(1).some((c) => [...c.journal.values()].some((e) => e.source === 'heard')), 'sounds are written in the journal');
   // Morning: the door left open can be inspected and shared
-  const det = m.cs[2], vh = m.cs[3].home.house; await det.until((c) => c.st.phase === 'MORNING'); await wait(80); assert.equal(det.room.doors[vh], true, 'the open door is visible in the morning');
-  det.pos = { ...det.me().position }; const step = async (p) => { for (;;) { const dx = p.x - det.pos.x, dz = p.z - det.pos.z, d = Math.hypot(dx, dz); if (d < .02) return; const k = Math.min(1, .3 / d); det.pos = { x: det.pos.x + dx * k, z: det.pos.z + dz * k }; det.s.emit('playerMove', { position: { ...det.pos, y: 0 }, yaw: Math.atan2(-dx, -dz), moving: true, sprinting: true }); await wait(50); } }, W = (h, x, z) => toWorld(h, n, x, z), own = det.home.house;
-  await step(W(own, 0, 1.4)); det.s.emit('doorState', { house: own, open: true }); await wait(60); await step(W(own, 0, 5)); { const p = Math.atan2(det.pos.x, det.pos.z), t = W(vh, 0, 6), da = ((Math.atan2(t.x, t.z) - p + Math.PI * 3) % (Math.PI * 2)) - Math.PI; for (let i = 1; i <= 10; i++) await step({ x: Math.sin(p + da * i / 10) * 17, z: Math.cos(p + da * i / 10) * 17 }); } await step(W(vh, 0, 4.4));
+  const det = m.cs[2], vh = victim.home.house; await det.until((c) => c.st.phase === 'MORNING'); await wait(80); assert.equal(det.room.doors[vh], true, 'the open door is visible in the morning');
+  det.pos = { ...det.me().position }; const step = async (p) => { for (;;) { const dx = p.x - det.pos.x, dz = p.z - det.pos.z, d = Math.hypot(dx, dz); if (d < .02) return; const k = Math.min(1, .34 / d); det.pos = { x: det.pos.x + dx * k, z: det.pos.z + dz * k }; det.s.emit('playerMove', { position: { ...det.pos, y: 0 }, yaw: Math.atan2(-dx, -dz), moving: true, sprinting: true }); await wait(50); } }, W = (h, x, z) => toWorld(h, n, x, z), own = det.home.house;
+  await step(W(own, 0, 1.4)); det.s.emit('doorState', { house: own, open: true }); await wait(60); await step(W(own, 0, 5)); await step(W(vh, 0, 6)); await step(W(vh, 0, 4.4));
   det.s.emit('inspectNearbyEvidence'); await wait(80); const clue = [...det.journal.values()].find((e) => e.kind === 'DOOR' && e.source === 'inspected'); assert.ok(clue, 'inspecting the open door gives a clue'); assert.doesNotMatch(JSON.stringify(clue), /P\d/, 'no names');
-  det.s.emit('shareEvidence', { id: clue.id }); await wait(80); assert.equal([...m.cs[4].journal.values()].find((e) => e.source === 'shared').sharedBy, 'P2'); m.close();
+  det.s.emit('shareEvidence', { id: clue.id }); await wait(80); assert.equal([...other.journal.values()].find((e) => e.source === 'shared').sharedBy, 'P2'); m.close();
 });
 test('J. Late joiner is a spectator and plays the next match; names are unique; second match starts clean', async () => {
   const m = await match(six); const late = new Client(m.srv.port, 'P3'); await late.ready; const r = await late.ask('joinRoom', { name: 'P3', code: m.code, resumeToken: late.token }); late.id = r.selfId; assert.ok(r.ok && r.spectator);
@@ -178,12 +196,12 @@ test('M. New link: two players let someone back into their own seat and role; th
   const owner = new Client(m.srv.port, 'P2'); await owner.ready; assert.ok((await owner.ask('resumeSession', { resumeToken: m.cs[2].token })).ok); await back.until((c) => c.got('replaced').length); owner.s.close();
   const no = new Client(m.srv.port, 'P5'); await no.ready; const t = await no.ask('joinRoom', { name: 'P5', code: m.code, resumeToken: no.token }); assert.ok(!t.pending && t.spectator, 'a connected player cannot be claimed'); back.s.close(); no.s.close(); m.close();
 });
-test('N. The last night kill is announced, and a victim who leaves still has a name', async () => {
+longTest('N. The last night kill is announced, and a victim who leaves still has a name', async () => {
   const a = await match(['MAFIA', 'DOCTOR', 'CIVILIAN', 'CIVILIAN']); await a.night({ MAFIA: 2 }); if (a.cs[0].st.phase !== 'RESULTS') { await a.vote({}); await a.night({ MAFIA: 3 }); } await a.cs[0].until((c) => c.results); const last = a.cs[0].got('morningResult').at(-1); assert.ok(last.eliminated.name); assert.equal(a.cs[1].history.at(-1).night.died, last.eliminated.name); a.close();
   const b = await match(six, {}, { TEST_PAUSE: '.2' }); await b.cs[3].until((c) => c.st.phase === 'NIGHT_ACTIONS'); const nightOver = b.night({ MAFIA: 3 }).catch(() => {}); await b.cs[3].until((c) => c.got('youWereKilled').length); b.cs[3].s.emit('leaveRoom'); await nightOver; await b.cs[1].until((c) => c.got('morningResult').length); assert.equal(b.cs[1].got('morningResult')[0].eliminated.name, 'P3'); b.close();
 });
-test('O. A flood of moves cannot swallow a vote', async () => {
-  const m = await match(six); await m.night({}); await m.cs[1].until((c) => c.st.phase === 'VOTING'); for (let i = 0; i < 400; i++) m.cs[1].s.emit('playerMove', { position: { x: 0, y: 0, z: 9 } }); m.cs[1].s.emit('submitVote', { targetId: m.cs[4].id }); await m.cs[0].until((c) => c.st.phase !== 'VOTING'); assert.equal(m.cs[0].history[0].vote.votes[0].voter, 'P1'); m.close();
+longTest('O. A flood of moves cannot swallow a vote', async () => {
+  const m = await match(six, { nightSeconds: 1 }); await m.night({}, null, true); await m.cs[1].until((c) => c.st.phase === 'VOTING'); for (let i = 0; i < 400; i++) m.cs[1].s.emit('playerMove', { position: { x: 0, y: 0, z: 9 } }); m.cs[1].s.emit('submitVote', { targetId: m.cs[4].id }); await m.cs[0].until((c) => c.st.phase !== 'VOTING'); assert.equal(m.cs[0].history[0].vote.votes[0].voter, 'P1'); m.close();
 });
 
 test('P. The dead see one blurred shadow moving across the village and in other houses, hidden near its own home; the living see nothing', async () => {
@@ -338,7 +356,7 @@ test('Ghosts talk, fly and bet among themselves; the living learn nothing', asyn
   await m.vote({ 0: 4, 1: 0, 4: 0, 5: 0, 6: 0 }); await maf.until((c) => c.results); assert.deepEqual(maf.results.bets, [{ id: ghost.id, right: 1, total: 1, name: 'P2' }, { id: second.id, right: 0, total: 1, name: 'P3' }]); spy.s.close(); m.close();
 });
 
-test('A victim is a ghost at once, while the night goes on; the living see no change, and a saved player is told nothing', async () => {
+longTest('A victim is a ghost at once, while the night goes on; the living see no change, and a saved player is told nothing', async () => {
   const m = await match(six, { voice: true }), [, doc, det, victim, other, third] = m.cs, alive = (c, who) => c.st.players.find((p) => p.id === who.id).alive, seen = (c, who) => c.room.players.find((p) => p.id === who.id); let checked = false;
   victim.s.emit('voiceState', { key: 'key-victim', mic: 'on' }); await other.until((c) => seen(c, victim).voice);
   await m.night({ DOCTOR: 1, MAFIA: 3 }, async (role) => {
@@ -399,9 +417,9 @@ test('Agent finds: in the lobby a new house never lands on somebody', async () =
   a.s.emit('playerMove', { position: { x: at.x, y: 0, z: at.z }, yaw: 0, facing: 0, moving: true }); await wait(80); const r = await b.ask('joinRoom', { name: 'B', code: made.room.code, resumeToken: b.token }); assert.ok(r.ok); await a.until((c) => c.got('positionCorrection').some((x) => x.force)); const p = a.got('positionCorrection').at(-1).position; assert.ok(Math.hypot(p.x, p.z) < 9);
   a.s.close(); b.s.close(); assert.equal(srv.p.errors, ''); srv.p.kill();
 });
-test('Whoever jumped onto the table or a bed can walk around on it, from the very edge; walking in from the ground is refused', async () => {
+longTest('Whoever jumped onto the table or a bed can walk around on it, from the very edge; walking in from the ground is refused', async () => {
   const srv = await server(['MAFIA']), c = new Client(srv.port, 'Hop'), n = 5; await c.ready; const made = await c.ask('createRoom', { name: 'Hop', resumeToken: c.token }); c.id = made.selfId; c.room = made.room; c.pos = { ...c.me().position };
-  const send = async (x, z, jumping = false) => { c.pos = { x, z }; c.s.emit('playerMove', { position: { x, y: 0, z }, yaw: 0, facing: 0, moving: true, jumping }); await wait(65); };
+  const send = async (x, z, jumping = false) => { c.pos = { x, z }; c.s.emit('playerMove', { position: { x, y: 0, z }, yaw: 0, facing: 0, moving: true, sprinting: true, jumping }); await wait(42); };
   const go = async (x, z) => { for (let i = 0; i < 200; i++) { const dx = x - c.pos.x, dz = z - c.pos.z, d = Math.hypot(dx, dz); if (d < .02) return; const k = Math.min(1, .24 / d); await send(c.pos.x + dx * k, c.pos.z + dz * k); } }, refused = () => c.got('positionCorrection').length;
   const path = (at) => [Math.sin(.26) * at, Math.cos(.26) * at];
   await go(...path(5)); await go(...path(3.8)); assert.equal(refused(), 0); await send(...path(3)); assert.equal(refused(), 1, 'from the ground');
@@ -483,9 +501,14 @@ test('A killed player who leaves before dawn is still heard: the last letter is 
   await m.cs[1].until((c) => c.got('morningResult').length); assert.deepEqual(m.cs[1].got('morningResult')[0].letter, { name: 'P3', text: 'Look at P0' }); await m.vote({ 0: 1, 1: 0, 2: 0, 4: 0, 5: 0 }); await m.cs[1].until((c) => c.results); const p = m.cs[1].results.players.find((x) => x.name === 'P3'); assert.equal(p.left, true); assert.equal(p.quit, false); assert.equal(p.won, true); m.close();
 });
 
-test('After the match the dead get up again and can walk, wave and play; the music and the score do not come back', async () => {
+longTest('After the match the dead get up again and can walk, wave and play; the music and the score do not come back', async () => {
   const m = await match(['MAFIA', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN']), [a, b] = m.cs; await m.night({}); await m.vote({ 0: 1, 1: 0, 2: 1, 3: 1 }); await a.until((c) => c.st.phase === 'NIGHT_ACTIONS' || c.results); if (!a.results) await m.night({ MAFIA: 2 }); await a.until((c) => c.results);
-  const seen = () => a.st.players.find((p) => p.id === b.id).alive; assert.equal(seen(), false); b.s.emit('playerGesture', { gesture: 'WAVE' }); await wait(200); assert.equal(a.got('playerGesture').some((g) => g.id === b.id), false); await a.until(() => seen(), 6000); const spot = a.got('playersPlaced').at(-1).find((p) => p.id === b.id).position; assert.ok(Math.abs(Math.hypot(spot.x, spot.z) - 6.3) < .01);
-  assert.equal(a.results.players.find((p) => p.id === b.id).alive, false, 'the report still says who died'); await wait(900); b.s.emit('playerGesture', { gesture: 'WAVE' }); b.s.emit('playerMove', { position: { x: spot.x * 1.05, y: 0, z: spot.z * 1.05 }, yaw: 0, moving: true }); b.s.emit('changeSide'); await a.until((c) => c.got('playerGesture').some((g) => g.id === b.id) && c.got('playerMoved').some((p) => p.id === b.id) && c.got('teams').at(-1).flat().includes(b.id));
+  const seen = () => a.st.players.find((p) => p.id === b.id).alive; assert.equal(seen(), false); b.s.emit('playerGesture', { gesture: 'WAVE' }); await wait(200); assert.equal(a.got('playerGesture').some((g) => g.id === b.id), false); await a.until((c) => seen() && c.got('playersPlaced').length, 6000); const spot = a.got('playersPlaced').at(-1).find((p) => p.id === b.id).position; assert.ok(Math.abs(Math.hypot(spot.x, spot.z) - 6.3) < .01);
+  assert.equal(a.results.players.find((p) => p.id === b.id).alive, false, 'the report still says who died'); await wait(900); b.s.emit('playerGesture', { gesture: 'WAVE' }); b.s.emit('changeSide');
+  // The server may drop a single step while the connection is busy, so P1 keeps walking, as a browser does.
+  for (let k = 1.05; k < 1.3 && !a.got('playerMoved').some((p) => p.id === b.id); k += .02) { b.s.emit('playerMove', { position: { x: spot.x * k, y: 0, z: spot.z * k }, yaw: 0, moving: true }); await wait(60); }
+  await a.until((c) => c.got('playerGesture').some((g) => g.id === b.id) && c.got('playerMoved').some((p) => p.id === b.id) && c.got('teams').at(-1).flat().includes(b.id));
   a.s.emit('endMatch'); await a.until((c) => c.st.phase === 'LOBBY'); await wait(100); assert.equal(a.got('playersPlaced').at(-1).length, 4); m.close();
 });
+
+describe('Matches', { concurrency: Math.min(24, availableParallelism() * 6) }, () => { for (const [name, play] of matches) it(name, () => players.run(new Set(), play)); });
