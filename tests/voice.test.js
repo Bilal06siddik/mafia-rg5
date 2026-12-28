@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createGame } from '../server/game.js';
 import { silentReason } from '../shared/voice.js';
 import { voiceFromAbove } from '../shared/ghosts.js';
-import { micHelp, whereAmI, whyNot } from '../src/mic-help.js';
+import { micHelp, micNote, whereAmI, whyNot } from '../src/mic-help.js';
 
 test('voice chat: sleepers are silent, at night all the living are, and only ghosts hear ghosts', () => {
   const player = (id, more) => ({ id, alive: true, sleeping: false, connected: true, ...more });
@@ -28,12 +28,12 @@ function table() {
     return { id: s.id, say: (e, d) => { let answer; handlers[e](d, (a) => { answer = a; }); return answer; }, signals: () => s.heard.filter(([e]) => e === 'voiceSignal').map(([, d]) => d), room: () => s.heard.filter(([e]) => e === 'roomUpdated').at(-1)[1] };
   };
 }
-test('voice chat: off until the host turns it on; the server passes messages only between players who take part', () => {
+test('voice chat: on by default, only the host can turn it off; the server passes messages only between players who take part', () => {
   const sit = table(), [host, friend, other, outsider] = ['host', 'friend', 'other', 'outsider'].map(sit);
   const { room } = host.say('createRoom', { name: 'Host' }); for (const p of [friend, other]) assert.ok(p.say('joinRoom', { name: p.id, code: room.code }).ok);
   outsider.say('createRoom', { name: 'Else' }); outsider.say('updateSettings', { voice: true }); outsider.say('voiceState', { key: 'key-outsider', mic: 'on' });
   const voices = () => Object.fromEntries(host.room().players.map((p) => [p.id, p.voice]));
-  assert.equal(room.game.settings.voice, false); friend.say('voiceState', { key: 'key-friend', mic: 'on' }); assert.equal(voices()[friend.id], null);
+  assert.equal(room.game.settings.voice, true); host.say('updateSettings', { voice: false }); friend.say('voiceState', { key: 'key-friend', mic: 'on' }); assert.equal(voices()[friend.id], null);
   friend.say('updateSettings', { voice: true }); assert.equal(host.room().game.settings.voice, false, 'only the host changes rules');
   host.say('updateSettings', { voice: true }); host.say('voiceState', { key: 'key-host-1', mic: 'none' }); friend.say('voiceState', { key: 'key-friend', mic: 'on' });
   other.say('voiceState', { key: '<b>', mic: 'on' }); other.say('voiceState', { key: 'key-other', mic: 'loud' });
@@ -51,11 +51,18 @@ test('microphone help: says where the question is, and how to undo a no, for the
   const places = { winApp: whereAmI(`${win} Edg/140.0.0.0`, true), macApp: whereAmI(mac, true), chrome: whereAmI(win, false), edge: whereAmI(`${win} Edg/140.0.0.0`, false), safari: whereAmI(`${mac} Version/18.0 Safari/605.1.15`, false), firefox: whereAmI('Mozilla/5.0 (Windows NT 10.0; rv:140.0) Gecko/20100101 Firefox/140.0', false) };
   assert.deepEqual(['chrome', 'edge', 'safari', 'firefox'].map((k) => places[k].browser), ['Chrome', 'Edge', 'Safari', 'Firefox']);
   assert.deepEqual(Object.keys(places).filter((k) => micHelp('waiting', places[k]).corner), ['winApp', 'chrome', 'edge', 'firefox'], 'where the question is at the top left');
-  for (const [name, where] of Object.entries(places)) for (const kind of ['ask', 'waiting', 'unanswered', 'blocked', 'system', 'missing', 'busy', 'insecure']) { const h = micHelp(kind, where); assert.ok(h.title && h.text && h.later, `${name} ${kind}`); assert.doesNotMatch(JSON.stringify(h), /undefined|null/); }
+  for (const [name, where] of Object.entries(places)) for (const kind of ['ask', 'waiting', 'unanswered', 'blocked', 'system', 'missing', 'busy', 'insecure', 'silent']) { const h = micHelp(kind, where); assert.ok(h.title && h.text && h.later, `${name} ${kind}`); assert.doesNotMatch(JSON.stringify(h), /undefined|null/); }
   const no = (message = 'Permission denied') => ({ name: 'NotAllowedError', message });
   assert.equal(whyNot(no(), 'denied', true, places.chrome), 'blocked'); assert.equal(whyNot(no('Permission dismissed'), 'prompt', false, places.chrome), 'unanswered');
   assert.equal(whyNot(no('Permission denied by system'), 'granted', true, places.winApp), 'system'); assert.equal(whyNot(no(), '', false, places.macApp), 'system'); assert.equal(whyNot(no(), 'prompt', true, places.firefox), 'blocked', 'nobody can answer that quickly');
   assert.equal(whyNot({ name: 'NotFoundError' }, 'prompt', true, places.chrome), 'missing'); assert.equal(whyNot({ name: 'NotReadableError' }, 'granted', true, places.chrome), 'busy');
+});
+
+test('microphone check: warns about a silent microphone, but not before the player had time to speak', () => {
+  const note = (more) => micNote({ muted: false, cut: false, heard: false, seconds: 0, ...more }, { windows: true });
+  assert.equal(note({ seconds: 3 }).silent, undefined); assert.equal(note({ seconds: 8 }).silent, true); assert.match(note({ seconds: 8 }).text, /hears nothing/);
+  assert.equal(note({ heard: true, seconds: 60 }).silent, undefined); assert.match(note({ heard: true, cut: true }).text, /mute switch/);
+  assert.match(note({ muted: true, heard: true }).text, /press M to talk/); assert.equal(note({ muted: true, seconds: 8 }).silent, true, 'a muted player is warned too');
 });
 
 test('a ghost hears the living normally close by, and quieter and more muffled the farther it flies', () => {

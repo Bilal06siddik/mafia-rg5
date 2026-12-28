@@ -468,7 +468,7 @@ test('Fun: a last letter is read only after death and only when switched on; the
   const m = await match(six, { letters: true }, { RECORDS_DIR: dir }), secret = 'It was P0 and I knew it', write = (i, text) => m.cs[i].ask('writeLetter', { text });
   assert.deepEqual(await write(3, `  ${secret}\u0000 `), { ok: true, text: secret }); assert.equal((await write(1, 'Still here')).ok, true);
   await m.night({ MAFIA: 3 }, async () => assert.equal((await write(3, 'Changed at night')).ok, false));
-  await m.cs[0].until((c) => c.got('morningResult').length); const dawn = m.cs[0].log.findIndex((x) => x.e === 'history' && x.d.length);
+  for (const c of m.cs) await c.until((x) => x.got('morningResult').length); const dawn = m.cs[0].log.findIndex((x) => x.e === 'history' && x.d.length);
   for (const c of m.cs) { const at = c.log.findIndex((x) => x.e === 'morningResult'), h = c.log.findIndex((x) => x.e === 'history' && x.d?.[0]?.letters?.length); c.log.slice(0, Math.min(at, h)).forEach((x) => assert.ok(!JSON.stringify(x.d ?? '').includes(secret), `letter leaked in ${x.e}`)); assert.deepEqual(c.got('morningResult')[0].letter, { name: 'P3', text: secret }); }
   assert.ok(dawn > 0); assert.deepEqual(m.cs[0].history[0].letters, [{ name: 'P3', text: secret }]); assert.equal((await write(3, 'From beyond')).ok, false);
   await m.vote({ 0: 1, 1: 0, 2: 0, 4: 0, 5: 0 }); assert.equal(m.cs[1].got('voteResult')[0].letter, null, 'the Mafia wrote nothing');

@@ -2,7 +2,7 @@
 // Same interface as the old procedural character (root, label, head, setName, update) so game code is unchanged.
 import { DANCES, DANCE_MS, MOVES } from '../shared/emotes.js';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadModel as loadFile } from './models.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { buildDanceClips } from './dances.js';
 import { buildLook, handItem, wearMaterial } from './wear.js';
@@ -12,13 +12,12 @@ export const WORLD_K = 0.77;           // KayKit units -> metres (characters and
 export const BED_TOP = 0.3;          // height of the mattress the sleeper lies on
 const SIT_SHIFT = 0.36;               // the sit clip keeps the hips behind the root; move them onto the seat
 const LIE_SHIFT = 0.42;               // lying pose's body sits this far toward the foot of the bed
-const loader = new GLTFLoader();
 // Characters out of view are skipped. The sphere is wide enough for every pose, dance and bed.
 const REACH = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 2.6);
 // One skeleton and one set of movements for everybody (public/models/chars/rig.glb).
 let rigJob = null;
 export function loadRig() {
-  rigJob ||= loader.loadAsync('/models/chars/rig.glb').then((gltf) => {
+  rigJob ||= loadFile('/models/chars/rig.glb').then((gltf) => {
     let seed = null; gltf.scene.traverse((o) => { if (o.isSkinnedMesh) { seed ||= o; o.visible = false; } });
     const dances = buildDanceClips(gltf.scene), bones = new Map(seed.skeleton.bones.map((b, i) => [b.name, i]));
     return { gltf, bones, scale: WORLD_K, clips: { ...Object.fromEntries(gltf.animations.map((c) => [c.name, c])), ...Object.fromEntries(Object.values(dances).map((c) => [c.name, c])) } };

@@ -1,9 +1,8 @@
 // Static prop models (CC0 KayKit furniture / nature / props). Placed synchronously as an empty group
 // that fills in when the shared model has loaded; clones share geometry and materials.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadModel } from './models.js';
 
-const loader = new GLTFLoader();
 const cache = new Map();
 export const glowMaterials = new Set(); // lantern glass and candle flames; the village dims them by day
 // Every model file carries its own copy of its pack's colours. Sharing one saves a lot of graphics memory.
@@ -21,7 +20,7 @@ function lookOf(m, tree) {
   return out;
 }
 export function loadProp(path) {
-  if (!cache.has(path)) cache.set(path, loader.loadAsync(`/models/${path}.glb`).then((g) => {
+  if (!cache.has(path)) cache.set(path, loadModel(`/models/${path}.glb`).then((g) => {
     g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.material = lookOf(o.material, path.startsWith('nature/tree')); if (o.material.name === 'glow') o.castShadow = false; } });
     return g.scene;
   }));
