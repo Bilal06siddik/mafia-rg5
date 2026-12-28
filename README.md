@@ -19,7 +19,7 @@ The same game in its own window. There is no server: the match runs in the host'
 - **First start:** the app is not signed with a paid certificate, so the system warns once. Windows: **More info > Run anyway**. macOS: open it once, then **System Settings > Privacy & Security > Open Anyway**.
 - **Host:** create a game and send the room code. The match ends when the host closes the app.
 - **Join with the code:** type it and press Join. Public relays introduce the two computers (they see only encrypted text), then the game runs directly between them.
-- **Find open games:** press **Find open games** on the start screen to see games anywhere in the world, and join with one click. A game is only listed while its host has **Show in the server finder** ticked in the lobby. It is off for every new game.
+- **Find open games:** press **Find open games** on the start screen to see games anywhere in the world, and join with one click. New games are listed unless the host picks **Private** under **Who can join?** in the lobby. That choice is remembered for their next games.
 - **Join without any relay:** the host presses **Invite by text** and sends the text to one friend. The friend pastes it where the room code goes and sends the reply back.
 - **Good to know:** the host and each friend can see each other's internet address. Some strict networks (offices, some mobile internet) block direct connections; then try another network. Everyone needs the same version of the game.
 
@@ -34,7 +34,7 @@ Only the host needs the files. Friends open a link in Chrome or Edge.
 Create a room, send the 6-character code, add bots if you are fewer than 6, and start.
 
 ## Voice chat
-On by default; the host can turn it off in the lobby: **Change rules > Voice chat**. Everyone enters muted, and **M** (or the microphone button) unmutes and mutes.
+On by default; the host can turn it off in the lobby: **Change rules > Table > Voice chat**. Everyone enters muted, and **M** (or the microphone button) unmutes and mutes.
 
 - **The game does the silencing:** you are silent once you lie down to sleep, the living are all silent at night, and dead players hear the table but are heard only by other ghosts until the results.
 - **One loud friend:** click the microphone sign next to a name in the lobby or at the table to stop hearing that player. Volume and microphone are in Settings.

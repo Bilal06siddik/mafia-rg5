@@ -26,8 +26,8 @@
     const answer = await p2p.answerInvite(await unpackText(invite)); $('#inviteIn').value = answer.text; $('#inviteAccept').click(); await join('Texty', code, await answer.opened); say('a friend joined with an invite text'); $('#inviteClose').click();
     try { const stop = new AbortController(); setTimeout(() => stop.abort(), 30000); await join('Codey', code, await p2p.dialByCode(code, stop.signal)); say('a friend joined with the room code through the public relays'); } catch (e) { say(`NOT REACHED through the public relays: ${e.message}`); }
     try {
-      $('#openGameToggle').click(); let games = [], reached = 0; const stop = await p2p.findGames((g, n) => { games = g; reached = n; });
-      try { await until('this game in the server finder', () => games.some((g) => g.code === code), 30000); say(`the server finder shows this game through the public relays (${reached} answer)`); } finally { stop(); $('#openGameToggle').click(); }
+      let games = [], reached = 0; const stop = await p2p.findGames((g, n) => { games = g; reached = n; });
+      try { await until('this game in the server finder', () => games.some((g) => g.code === code), 30000); say(`the server finder shows this game through the public relays (${reached} answer)`); } finally { stop(); $('#openGamePrivate').click(); }
     } catch (e) { say(`NOT REACHED through the public relays: ${e.message}`); }
     $('#fillBotsBtn').click(); await until('bots', () => !$('#startMatchBtn').disabled); $('#startMatchBtn').click(); await until('a role', () => !$('#privateRoleCard').classList.contains('hidden')); say('the match started');
     say(`microphone support: ${typeof navigator.mediaDevices?.getUserMedia}, secure page: ${isSecureContext}`);
