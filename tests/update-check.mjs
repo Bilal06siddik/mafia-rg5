@@ -16,12 +16,12 @@ execFileSync('tar', ['-czf', 'game.tar.gz', '-C', 'dist', '.'], { cwd: work });
 run('sign', '-f', key, '--app-version', '99.0.0', join(work, 'game.tar.gz'));
 const good = readFileSync(join(work, 'game.tar.gz')), signature = readFileSync(join(work, 'game.tar.gz.sig'), 'utf8'), bad = Buffer.from(good); bad[bad.length >> 1] ^= 1;
 
-let about = null, file = good, asked = 0, hideFor = 0; // hideFor: how many times to answer "nothing new" first
+let about = null, file = good, asked = 0, slow = false, hideFor = 0; // hideFor: how many times to answer "nothing new" first
 const web = createServer((req, res) => {
   if (process.env.VERBOSE) { const at = Date.now(); console.log(`     asked for ${req.url}`); res.on('close', () => console.log(`     ${req.url} took ${Date.now() - at} ms, complete: ${res.writableFinished}`)); }
   if (req.url === '/latest.json' || (req.url === '/game.json' && asked++ < hideFor)) return res.writeHead(204).end();
   if (!about) return res.writeHead(404).end(); if (req.url === '/game.json') return res.end(JSON.stringify(about));
-  if (!hideFor) return res.end(file); res.writeHead(200, { 'content-length': file.length }); sendSlowly(res, file);
+  if (!slow) return res.end(file); res.writeHead(200, { 'content-length': file.length }); sendSlowly(res, file);
 }); await new Promise((r) => web.listen(47610, '127.0.0.1', r));
 const url = 'http://127.0.0.1:47610', publish = (version, app) => ({ version, app, platforms: { game: { url: `${url}/game.tar.gz`, signature } } });
 const app = (extra) => new Promise((done) => {
@@ -38,6 +38,8 @@ about = publish('99.0.0', '0.0.1'); file = bad; await expect('a changed download
 file = good; await expect('a new game is fetched and used without a restart', '99.0.0', 2);
 about = null; await expect('it is still there on the next start, without internet', '99.0.0', 1);
 mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, 'game.tar.gz'), bad); await expect('changed files on the disk are refused', 'built-in', 1);
-rmSync(folder, { recursive: true, force: true }); about = publish('99.0.0', '0.0.1'); asked = 0; hideFor = 2; // the look at the start, and the first press
+rmSync(folder, { recursive: true, force: true }); about = publish('99.0.0', '0.0.1'); asked = 0; hideFor = 2; // the app and the page both look at the start
+await expect('an open app finds a new game by itself', '99.0.0', 2);
+rmSync(folder, { recursive: true, force: true }); asked = 0; hideFor = 3; slow = true; // the same two, and the first press
 { const out = await app({ RG5_PRESS_BUTTON: '1' }), ok = out.includes('BUTTON OK'); if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} the button finds a new game and the bar follows the download`); console.log(out); }
 web.close(); rmSync(work, { recursive: true, force: true }); console.log(failed ? 'UPDATE CHECK FAILED' : 'UPDATE CHECK OK'); process.exit(failed ? 1 : 0);
