@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createGame } from '../server/game.js';
 import { silentReason } from '../shared/voice.js';
 import { voiceFromAbove } from '../shared/ghosts.js';
-import { micHelp, whereAmI, whyNot } from '../src/mic-help.js';
+import { micHelp, micNote, whereAmI, whyNot } from '../src/mic-help.js';
 
 test('voice chat: sleepers are silent, at night all the living are, and only ghosts hear ghosts', () => {
   const player = (id, more) => ({ id, alive: true, sleeping: false, connected: true, ...more });
@@ -56,6 +56,12 @@ test('microphone help: says where the question is, and how to undo a no, for the
   assert.equal(whyNot(no(), 'denied', true, places.chrome), 'blocked'); assert.equal(whyNot(no('Permission dismissed'), 'prompt', false, places.chrome), 'unanswered');
   assert.equal(whyNot(no('Permission denied by system'), 'granted', true, places.winApp), 'system'); assert.equal(whyNot(no(), '', false, places.macApp), 'system'); assert.equal(whyNot(no(), 'prompt', true, places.firefox), 'blocked', 'nobody can answer that quickly');
   assert.equal(whyNot({ name: 'NotFoundError' }, 'prompt', true, places.chrome), 'missing'); assert.equal(whyNot({ name: 'NotReadableError' }, 'granted', true, places.chrome), 'busy');
+});
+
+test('microphone check: warns about a silent microphone, but not before the player had time to speak', () => {
+  const note = (more) => micNote({ muted: false, cut: false, heard: false, seconds: 0, ...more }, { windows: true });
+  assert.equal(note({ seconds: 3 }).silent, undefined); assert.equal(note({ seconds: 8 }).silent, true); assert.match(note({ seconds: 8 }).text, /another microphone/);
+  assert.equal(note({ heard: true, seconds: 60 }).silent, undefined); assert.match(note({ heard: true, cut: true }).text, /mute switch/); assert.match(note({ muted: true, cut: true }).text, /You are muted/);
 });
 
 test('a ghost hears the living normally close by, and quieter and more muffled the farther it flies', () => {

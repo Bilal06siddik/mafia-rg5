@@ -356,7 +356,9 @@ body.reduce-motion * { animation-duration: .01s !important; } body.reduce-motion
 .voice-btn.talking, .mic.talking { box-shadow: 0 0 0 3px #4fd273; } .mic.talking { background: #4fd27355; }
 #talking { position: absolute; z-index: 4; left: 20px; bottom: 124px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } #talking span { padding: 4px 12px; border-radius: 10px; background: #1d2233e6; font-size: 14px; }
 body:has(#roster:not(.hidden)) #talking { display: none; }
-#micSelect { flex: 1; max-width: 200px; }
+.mic-select { flex: 1; min-width: 0; max-width: 200px; }
+.mic-check { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 10px 24px 0; background: var(--raised); } .mic-check label { display: flex; align-items: center; gap: 10px; font-size: 14px; } .mic-check .mic-select { width: 230px; max-width: 230px; } .mic-check small { flex: 1 1 260px; font-size: 14px; } .mic-check.silent small { color: var(--pick); }
+.mic-level { flex: none; width: 90px; height: 10px; border-radius: 5px; background: #0006; overflow: hidden; } .mic-level i { display: block; height: 100%; background: #4fd273; transform: scaleX(0); transform-origin: left; transition: transform .1s linear; }
 #micPanel { z-index: 16; } #micPanel p { font-size: 17px; } #micSteps { margin: 0 0 14px; padding-left: 22px; line-height: 1.6; } #micSteps:empty { display: none; }
 #micPanel.corner::before { content: '⬆'; position: absolute; left: 150px; top: 20px; color: var(--go); font-size: 90px; line-height: 1; animation: look-up 1s ease-in-out infinite alternate; } body.reduce-motion #micPanel::before { animation: none; }
 @keyframes look-up { to { transform: translateY(24px); } }

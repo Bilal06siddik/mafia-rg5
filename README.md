@@ -38,6 +38,7 @@ Off by default. The host turns it on in the lobby: **Change rules > Voice chat**
 
 - **The game does the silencing:** you are silent once you lie down to sleep, the living are all silent at night, and dead players hear the table but are heard only by other ghosts until the results.
 - **One loud friend:** click the microphone sign next to a name in the lobby or at the table to stop hearing that player. Volume and microphone are in Settings.
+- **Nobody hears you?** While your microphone is on, the lobby shows a level bar that moves when you speak. If it stays empty, pick another microphone next to it.
 - **Use headphones** if you can, so your microphone does not pick up the others.
 - **Microphone permission:** the Windows app needs no extra permission. A Mac asks once, and a browser asks too. The game says where to look, and if the microphone is blocked it lists the steps to undo that.
 - **In a browser** the microphone needs an `https` link or `localhost`. On a plain `http://192.168…` address people can only listen; the desktop app has no such limit.

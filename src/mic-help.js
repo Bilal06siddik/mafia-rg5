@@ -14,6 +14,17 @@ export function whyNot(error, state, quick, where) {
   return state === 'prompt' && !quick ? 'unanswered' : 'blocked';
 }
 
+/**
+ * What the lobby says next to the level bar of a microphone that is on. `cut`: the computer or a switch on the headset sends no sound.
+ * `seconds`: how long the game has listened to this microphone without hearing anybody; `heard`: it did hear somebody.
+ */
+export function micNote({ muted, cut, heard, seconds }, { windows }) {
+  if (muted) return { text: 'You are muted. Press the red button to talk.' };
+  if (cut) return { text: `No sound arrives. Look for a mute switch on your headset, ${windows ? 'or for "Mute" under this microphone in Windows Settings > System > Sound' : 'or in the sound settings of your computer'}.`, silent: true };
+  if (heard) return { text: 'Your microphone works.' };
+  return seconds < 8 ? { text: 'Say something: the bar should move.' } : { text: 'Nothing heard yet. Say something, and if the bar stays empty, pick another microphone here.', silent: true };
+}
+
 /** The panel for each step: { title, text, steps, go, later }. `corner` means the question shows at the top left of the window. */
 export function micHelp(kind, where) {
   const { app, mac, windows, browser, program } = where, retry = { go: 'Try again', later: 'Just listen' };
