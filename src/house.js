@@ -1,7 +1,7 @@
 // Builds one player house from the Quaternius Medieval Village MegaKit (CC0) modular pieces.
 // House-local space: 6 m x 6 m footprint centred on the origin, +z is the front (door) side facing the plaza.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadModel } from './models.js';
 import { FURNITURE } from '../shared/world.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { place } from './props.js';
@@ -13,7 +13,7 @@ export const DOOR = { hingeX: -0.54, width: 1.08, height: 2.35, z: 2.84 };
 
 let kitPromise = null;
 export function loadHouseKit() {
-  if (!kitPromise) kitPromise = new GLTFLoader().loadAsync('/models/house_kit.glb').then((gltf) => {
+  if (!kitPromise) kitPromise = loadModel('/models/house_kit.glb').then((gltf) => {
     const map = new Map();
     for (const sc of gltf.scenes) sc.traverse((o) => {
       if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
