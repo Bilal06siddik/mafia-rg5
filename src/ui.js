@@ -180,14 +180,14 @@ function drawPicker() {
 
 // ---- Rule presets ------------------------------------------------------------------------------
 export const RULE_PRESETS = {
-  classic: { label: 'Classic', rolePreset: 'expanded', mafiaCount: 0, jester: false, doctorRepeat: false, infiltration: true, evidence: true, footprints: false, weather: true, callRoles: true, roleReveal: true, lastWords: true, nightSeconds: 45, returnSeconds: 50, gatherSeconds: 40, discussionSeconds: 90, votingSeconds: 30 },
-  speed: { label: 'Speed', rolePreset: 'expanded', mafiaCount: 0, jester: false, doctorRepeat: false, infiltration: true, evidence: true, footprints: false, weather: true, callRoles: true, roleReveal: true, lastWords: true, nightSeconds: 30, returnSeconds: 30, gatherSeconds: 25, discussionSeconds: 45, votingSeconds: 20 },
-  chaos: { label: 'Chaos', rolePreset: 'expanded', mafiaCount: 0, jester: true, doctorRepeat: true, infiltration: true, evidence: true, footprints: true, weather: true, callRoles: true, roleReveal: true, lastWords: true, nightSeconds: 45, returnSeconds: 50, gatherSeconds: 40, discussionSeconds: 90, votingSeconds: 30 },
-  paranoia: { label: 'Paranoia', rolePreset: 'expanded', mafiaCount: 0, jester: true, doctorRepeat: false, infiltration: true, evidence: true, footprints: false, weather: true, callRoles: false, roleReveal: false, lastWords: true, nightSeconds: 45, returnSeconds: 50, gatherSeconds: 40, discussionSeconds: 90, votingSeconds: 30 },
+  classic: { label: 'Classic', about: 'The normal game.', rolePreset: 'expanded', mafiaCount: 0, jester: false, doctorRepeat: false, infiltration: true, evidence: true, footprints: false, weather: true, callRoles: true, roleReveal: true, lastWords: true, nightSeconds: 45, returnSeconds: 50, gatherSeconds: 40, discussionSeconds: 90, votingSeconds: 30 },
+  speed: { label: 'Speed', about: 'The normal game with shorter times.', rolePreset: 'expanded', mafiaCount: 0, jester: false, doctorRepeat: false, infiltration: true, evidence: true, footprints: false, weather: true, callRoles: true, roleReveal: true, lastWords: true, nightSeconds: 30, returnSeconds: 30, gatherSeconds: 25, discussionSeconds: 45, votingSeconds: 20 },
+  chaos: { label: 'Chaos', about: 'With a Jester, glowing trails, and a Doctor who can repeat.', rolePreset: 'expanded', mafiaCount: 0, jester: true, doctorRepeat: true, infiltration: true, evidence: true, footprints: true, weather: true, callRoles: true, roleReveal: true, lastWords: true, nightSeconds: 45, returnSeconds: 50, gatherSeconds: 40, discussionSeconds: 90, votingSeconds: 30 },
+  paranoia: { label: 'Paranoia', about: 'With a Jester. Night turns and roles stay secret.', rolePreset: 'expanded', mafiaCount: 0, jester: true, doctorRepeat: false, infiltration: true, evidence: true, footprints: false, weather: true, callRoles: false, roleReveal: false, lastWords: true, nightSeconds: 45, returnSeconds: 50, gatherSeconds: 40, discussionSeconds: 90, votingSeconds: 30 },
 };
 export function matchPreset(s = {}) {
   for (const [key, p] of Object.entries(RULE_PRESETS)) {
-    const ok = Object.entries(p).every(([k, v]) => k === 'label' || Boolean(s[k]) === Boolean(v) && (typeof v === 'boolean' || s[k] === v));
+    const ok = Object.entries(p).every(([k, v]) => ['label', 'about'].includes(k) || Boolean(s[k]) === Boolean(v) && (typeof v === 'boolean' || s[k] === v));
     if (ok) return key;
   }
   return null;
@@ -209,7 +209,8 @@ export function drawLobby(room, selfId) {
   const presetKey = matchPreset(s);
   const badge = $('#rulesPresetBadge'); if (badge) badge.textContent = presetKey ? RULE_PRESETS[presetKey].label : 'Custom';
   document.querySelectorAll('#rulesPresets button').forEach((b) => { const on = b.dataset.preset === presetKey; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-  const fpRow = $('#footprintsRuleRow'); if (fpRow) fpRow.classList.toggle('dim-rule', s.infiltration === false);
+  const fpRow = $('#footprintsRuleRow'); if (fpRow) fpRow.classList.toggle('dim-rule', s.infiltration === false); $('#settingFootprints').disabled = s.infiltration === false;
+  $('#rulesPresetNote').textContent = presetKey ? RULE_PRESETS[presetKey].about : 'Your own mix of rules.';
   const bd = $('#rulesBreakdown');
   if (bd) {
     bd.innerHTML = '';
@@ -220,26 +221,25 @@ export function drawLobby(room, selfId) {
     bd.append(line);
     const harsh = n >= 5 && mafiaFor(n, s.mafiaCount) * 2 >= n - 1;
     const tight = !harsh && maf >= 2 && size <= 10;
-    const note = harsh ? 'Careful: losing one villager wins it for the Mafia.' : tight ? `Tough for the village (${maf} Mafia in ${size} players). Try 1 Mafia or keep Bodyguard on.` : `Balanced for ${size} players${n < min ? ` (showing ${min}-player minimum)` : ''}.`;
+    const note = harsh ? 'Careful: losing one villager wins it for the Mafia.' : tight ? `Tough for the village (${maf} Mafia in ${size} players). Try 1 Mafia.` : `Balanced for ${size} players.`;
     bd.append(el('small', harsh ? 'warn' : tight ? 'caution' : 'ok', note));
   }
+  // Only what differs from the normal game, so that everybody sees at a glance what is special here.
   const chips = [
-    [`${maf} Mafia · ${size} players`, n >= 5 && mafiaFor(n, s.mafiaCount) * 2 >= n - 1 ? 'warn' : ''],
-    [s.rolePreset === 'expanded' ? (n >= 8 ? 'Bodyguard on' : 'Bodyguard at 8+') : 'Classic roles', ''],
-    s.jester ? ['🃏 Jester on', 'accent'] : null,
-    [s.infiltration ? 'Physical night walks' : 'List-based picks', ''],
-    [s.callRoles ? 'Narrator calls roles' : 'Secret night turns', s.callRoles ? '' : 'accent'],
-    s.voice ? ['🎤 Voice chat on', 'accent'] : null,
-    s.lastWords !== false ? ['5s Last Words', ''] : null,
-    s.secretVotes ? ['🤫 Secret votes', 'accent'] : null,
-    s.letters ? ['✉️ Last letters on', 'accent'] : null,
-    [s.evidence ? 'Clues on' : 'Clues off', ''],
-    s.weather === false ? ['Always clear weather', ''] : null,
-    s.tomatoes === false ? ['No tomatoes at the table', ''] : null,
-    s.infiltration && s.footprints ? ['Detective trails on', 'accent'] : null,
-    [s.roleReveal ? 'Roles shown after' : 'Roles stay secret', s.roleReveal ? '' : 'accent'],
-    s.doctorRepeat === false ? ['Doctor: no repeats', ''] : null,
     [`Night ${s.nightSeconds}s · Talk ${s.discussionSeconds}s · Vote ${s.votingSeconds}s`, 'dim'],
+    s.rolePreset !== 'expanded' && ['No Bodyguard', ''],
+    s.doctorRepeat && ['Doctor can repeat', ''],
+    !s.infiltration && ['No night walks', ''],
+    s.infiltration && s.footprints && ['Glowing trails', ''],
+    !s.evidence && ['No clues', ''],
+    !s.callRoles && ['Secret night turns', ''],
+    s.weather === false && ['Always clear weather', ''],
+    !s.voice && ['No voice chat', ''],
+    s.secretVotes && ['Secret votes', ''],
+    s.lastWords === false && ['No last words', ''],
+    s.letters && ['Last letters', ''],
+    !s.roleReveal && ['Roles stay secret', ''],
+    s.tomatoes === false && ['No tomatoes', ''],
   ];
   chips.filter(Boolean).forEach(([text, cls]) => sum.append(el('span', cls, text)));
   $('#readyNote').textContent = n < min ? `${min - n} more ${min - n === 1 ? 'player' : 'players'} needed` : waiting ? `Waiting for ${waiting} to be ready` : 'Ready to start';
@@ -332,6 +332,7 @@ export function initUi(h) {
   document.querySelectorAll('.howto').forEach((b) => b.addEventListener('click', () => tutorial(true)));
   document.querySelectorAll('.open-settings').forEach((b) => b.addEventListener('click', openSettings)); $('#settingsClose').onclick = closeSettings;
   document.querySelectorAll('#settingsPanel input[type=range]').forEach((i) => { i.after(el('output')); i.addEventListener('input', () => readout(i)); });
+  $('#rulesTabs').addEventListener('click', (e) => { const page = e.target.dataset.page; if (page) for (const b of e.currentTarget.children) { const on = b.dataset.page === page; b.setAttribute('aria-selected', String(on)); $(`#rules-${b.dataset.page}`).classList.toggle('hidden', !on); } });
   $('#readyBtn').onclick = () => hooks.ready();
   for (const k of Object.keys(volume)) { const i = $(`#vol-${k}`); i.value = Math.round(volume[k] * 100); i.addEventListener('input', () => setVolume(k, i.value / 100)); }
   const fov = $('#fovRange'); fov.value = comfort.fov; fov.addEventListener('input', () => { comfort.fov = Number(fov.value); store.set('fov', fov.value); });

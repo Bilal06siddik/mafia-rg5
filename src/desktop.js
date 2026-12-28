@@ -58,22 +58,27 @@ if (app) {
   server.elsewhere = (code, say) => server.code !== code && leaving(say, () => go({ mode: 'code', code }, 'join', code));
   /** Called with the room this player is in. A room on this computer becomes reachable by its code. */
   server.onRoom = (code, room) => {
-    if (host) { listed = room; $('openGame').classList.remove('hidden'); }
+    if (host && code !== left) { const first = !listed; listed = room; $('openGame').classList.remove('hidden'); if (first) setOpen(!keepPrivate()); else if (unlist) sayOpen(true); /* voice chat may have changed */ }
     if (!host || code === reachable) return; reachable = code; stop?.(); stop = null; navigator.wakeLock?.request('screen').catch(() => {}); // keep the host's computer awake
     p2p.hostByCode(code, letIn).then((end) => { if (reachable === code) stop = end; else end(); }, (e) => console.warn(`friends cannot join by code: ${e.message}`));
   };
 
-  // ---- Server finder (finder.js). A game is only listed while its host has the box ticked, and every new game starts without it.
-  let listed = null, unlist = null, search = 0, endSearch = null;
+  // ---- Server finder (finder.js). Every new game is listed, unless its host chose Private; that choice is remembered on this computer.
+  const keepPrivate = () => { try { return localStorage.getItem('rg5.private') === '1'; } catch { return false; } };
+  let listed = null, left = null /* the last room this player walked out of: a late message must not list it again */, unlist = null, search = 0, endSearch = null;
   const about = () => { const { code, players, maxPlayers, hostId, game } = listed; return { code, host: players.find((p) => p.id === hostId)?.name, players: players.length, bots: players.filter((p) => p.isBot).length, max: maxPlayers, playing: game?.phase !== 'LOBBY', version: __VERSION__ }; };
-  const setOpen = (on) => {
-    unlist?.then((end) => end(), () => {}); unlist = null; $('openGameToggle').checked = on;
-    $('openGameNote').textContent = on ? 'Anyone can find and join this game. Players who join can see your internet address.' : 'Off: only people with the room code can join.';
-    if (!on) return; const mine = unlist = p2p.openToAll(about);
-    mine.catch((e) => { console.warn(`the game is not listed: ${e.message}`); if (unlist !== mine) return; setOpen(false); $('openGameNote').textContent = 'That did not work. Try again.'; });
+  const sayOpen = (on) => {
+    const text = on ? `Anyone can find this game under Find open games. People who join can see your internet address${listed?.game?.settings?.voice ? ", and with voice chat on, the other players' too" : ''}.` : 'Only people with the room code or an invite can join.';
+    if ($('openGameNote').textContent !== text) $('openGameNote').textContent = text;
   };
-  $('openGameToggle').addEventListener('change', (e) => setOpen(e.target.checked)); setOpen(false);
-  server.onLeave = () => { setOpen(false); listed = null; };
+  const setOpen = (on) => {
+    unlist?.then((end) => end(), () => {}); unlist = null; $(on ? 'openGamePublic' : 'openGamePrivate').checked = true;
+    sayOpen(on);
+    if (!on) return; const mine = unlist = p2p.openToAll(about);
+    mine.catch((e) => { console.warn(`the game is not listed: ${e.message}`); if (unlist !== mine) return; setOpen(false); $('openGameNote').textContent = 'The game could not be listed, so only people with the room code can join. Press Everyone to try again.'; });
+  };
+  for (const id of ['openGamePublic', 'openGamePrivate']) $(id).addEventListener('change', () => { const on = $('openGamePublic').checked; try { localStorage.setItem('rg5.private', on ? '0' : '1'); } catch { /* storage is off */ } setOpen(on); });
+  server.onLeave = () => { setOpen(false); left = listed?.code ?? left; listed = null; };
 
   const closeFinder = () => { search++; endSearch?.(); endSearch = null; $('finderPanel').classList.add('hidden'); };
   const row = (game) => {
@@ -88,7 +93,7 @@ if (app) {
     const rank = (g) => (sameGame(g.version, __VERSION__) ? 0 : 4) + (g.players >= g.max ? 2 : 0) + (g.playing ? 1 : 0), held = document.activeElement?.dataset?.code;
     $('finderList').replaceChildren(...games.sort((a, b) => rank(a) - rank(b) || b.players - a.players || a.code.localeCompare(b.code)).map(row));
     if (held) $('finderList').querySelector(`[data-code="${held}"]`)?.focus(); // the list is drawn again while someone uses it with the keyboard
-    $('finderState').textContent = games.length ? '' : Date.now() - since < 6000 ? 'Looking for games…' : reached ? 'No open games right now. This list updates by itself. To start one, create a game and tick "Show in the server finder".' : 'The finder cannot be reached. Check your internet connection. Still trying…';
+    $('finderState').textContent = games.length ? '' : Date.now() - since < 6000 ? 'Looking for games…' : reached ? 'No open games right now. This list updates by itself. To start one, create a game.' : 'The finder cannot be reached. Check your internet connection. Still trying…';
   };
   $('finderBtn').classList.remove('hidden');
   $('finderBtn').addEventListener('click', () => {

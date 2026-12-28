@@ -143,18 +143,18 @@ Equal points: the winning side goes first, then whoever survived, then they shar
 
 **Tutorial:** eight short cards the first time you enter, skippable, and available from "How to play".
 
-**Server finder (desktop app):** the start screen lists open games from anywhere on the internet, with host, players and whether a match is running. Hosts choose in the lobby whether their game is listed; it starts switched off.
+**Server finder (desktop app):** the start screen lists open games from anywhere on the internet, with host, players and whether a match is running. New games are listed; the host can pick Private in the lobby, and that choice is remembered.
 
 **Lobby screen:** room code and invite link with copy buttons, players with portraits and host, bot and ready tags, your look with a button to the wardrobe, summary of the room settings, leave, walk around. The host also gets start game, fill with bots, add/remove bot and game rules.
 
-**Host game settings**
+**Host game settings** (four short pages, Roles, Night, Table and Times, with one line of explanation for each rule)
 - Reveal roles after the match
 - Physical Mafia infiltration (off = the Mafia picks from a list)
 - Private evidence clues
 - Dynamic weather
 - Doctor may repeat a target
 - Number of Mafia: auto, or 1 to 5. The lobby warns when losing one villager would already win the match
-- Role preset: classic / expanded (Bodyguard at 8+ players)
+- Bodyguard on / off (joins at 8+ players)
 - Jester on / off
 - 5-second Last Words spotlight on / off (warm spotlight on the voted-out player's chair without restricting other players)
 - Narrator calls each role: on / off

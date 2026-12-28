@@ -47,7 +47,7 @@ test('phases 4–8 systems have server/client event paths', () => {
 
 test('voice chat is a lobby option that starts switched on, with everybody muted, and sound never passes through the server', () => {
   assert.match(server, /DEFAULT_SETTINGS = \{[^}]*voice: true/); assert.match(readFileSync(resolve(root, 'src/voice.js'), 'utf8'), /muted = true/);
-  assert.match(html, /<input id="settingVoice" type="checkbox" checked> /);
+  assert.match(html, /<input id="settingVoice" type="checkbox" checked>/);
   assert.doesNotMatch(server, /getUserMedia|RTCPeerConnection|LiveKit|mediasoup/i);
 });
 
