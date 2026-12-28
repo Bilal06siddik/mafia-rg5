@@ -55,16 +55,17 @@ export async function setUpWindow({ friends, idle }) {
     }
     say(`Version ${app.version} is ready.`, 'Restart now', install); return true;
   };
-  let looked = 0, busy = null; // busy: a look by itself, which stays out of sight until it finds something
+  let looked = 0, misses = 0, busy = null; // misses: failed looks in a row, each doubles the wait, up to 16 minutes
+  // busy: a look by itself, which stays out of sight until it finds something
   const look = async (asked) => {
     if (asked) { again.disabled = asking = true; say('Looking for updates…'); await busy; }
     try {
       if (await lookForApp()) return;
-      const version = await invoke('look_for_game'); if (!asked) return; /* game-ready has offered it */ if (version) offer(version); else say('You have the latest version.');
-    } catch (e) { console.warn(`no update: ${e}`); if (asked) say('The update did not arrive. Check your internet connection and try again.'); else if (app && !asking) say(''); } finally { looked = Date.now(); if (asked) again.disabled = asking = false; }
+      const version = await invoke('look_for_game'); misses = 0; if (!asked) return; /* game-ready has offered it */ if (version) offer(version); else say('You have the latest version.');
+    } catch (e) { console.warn(`no update: ${e}`); misses = Math.min(3, misses + 1); if (asked) say('The update did not arrive. Check your internet connection and try again.'); else if (app && !asking) say(''); } finally { looked = Date.now(); if (asked) again.disabled = asking = false; }
   };
   const every = Number(import.meta.env.VITE_CHECK && sessionStorage.getItem('check.every')) || 120000; // tests/update-check.js does not wait two minutes
-  const lookAgain = (wait) => { if (!busy && !asking && !ready && Date.now() - looked >= wait && !$('menu').classList.contains('hidden')) busy = look(false).finally(() => { busy = null; }); };
+  const lookAgain = (wait) => { if (!busy && !asking && !ready && Date.now() - looked >= wait * 2 ** misses && !$('menu').classList.contains('hidden')) busy = look(false).finally(() => { busy = null; }); };
   again.addEventListener('click', () => look(true)); again.classList.remove('hidden');
   lookAgain(0); setInterval(lookAgain, every / 4, every); addEventListener('focus', () => lookAgain(every / 4));
 }
