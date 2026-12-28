@@ -10,8 +10,7 @@ const take = (end, name) => { cpSync(find(end), join('release', name)); return {
 const write = (name, about) => writeFileSync(join('release', name), JSON.stringify(about, null, 2));
 
 mkdirSync('release', { recursive: true });
-const small = files.some((f) => f.endsWith('game-small.tar.gz')) ? { 'game-small': take('game-small.tar.gz', 'game-small.tar.gz') } : {}; // not when the app is new too
-write('game.json', { version, app, platforms: { game: take('game.tar.gz', 'game.tar.gz'), ...small } });
+write('game.json', { version, app, platforms: { game: take('game.tar.gz', 'game.tar.gz') } });
 if (app === version) {
   const mac = take('.app.tar.gz', 'Mafia-RG5-Mac.app.tar.gz'); cpSync(find('.dmg'), join('release', 'Mafia-RG5-Mac.dmg'));
   write('latest.json', { version, platforms: { 'windows-x86_64': take('.exe', 'Mafia-RG5-Windows.exe'), 'darwin-aarch64': mac, 'darwin-x86_64': mac } });
