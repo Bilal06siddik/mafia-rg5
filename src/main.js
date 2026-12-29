@@ -6,7 +6,7 @@ import { io } from 'socket.io-client';
 import { server } from './desktop.js';
 import { WALL_H, loadHouseKit, buildHouseVisual, DOOR as HOUSE_DOOR, styleOf } from './house.js';
 import { place, createPropBatch, glowMaterials } from './props.js';
-import { initFx, blinkAwake, closeEyes, openEyes, narrate, setVoice, voiceEnabled, deathCinematic, clearDeath, clearNarration } from './fx.js';
+import { initFx, blinkAwake, closeEyes, openEyes, narrate, setVoice, voiceEnabled, deathCinematic, clearDeath, clearNarration, stopSpeech } from './fx.js';
 import { fetchSongs, playSong, SONG_NAMES } from './music.js';
 import { DANCE_MS } from '../shared/emotes.js';
 import { afterDrawing, askPhoto, fireworks, hidePhoto, initParty, photoShown, partyFrame, stopParty } from './party.js';
@@ -969,7 +969,7 @@ function endCine(){if(!cine)document.body.classList.remove('cine');}
 async function killedCinematic(){
  const me=cine={kind:'death'};document.body.classList.add('cine');firstPerson=true;poseMode='sleep';
  const h=homeHouse||1,o=houseWorld(h,BED.x,BED.z),w=houseWorld(h,BED.x-2,BED.z+.3);yaw=Math.atan2(-(w.x-o.x),-(w.z-o.z));pitch=.02; // facing the wall
- speechSynthesis?.cancel?.();
+ stopSpeech();
  await deathCinematic({ac:ensureAudio(),step:d=>sfx.footstep(ensureAudio(),{distance:d,surface:'WOOD'}),roll:on=>document.body.classList.toggle('death-roll',on)});
  if(cine!==me)return;cine=null;isSleeping=false;deathAt??=performance.now()-3000;endCine();
  showToast('You are a ghost now. The village finds out at dawn. Fly with W A S D, Space and C. Press G to bet.',7000);
