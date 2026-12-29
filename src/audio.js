@@ -22,9 +22,12 @@ export function air(ac, seconds = 1.1) {
 /** Where a sound should be plugged in: out(ac, 'effects' | 'ambience' | 'music' | 'echo'). */
 export const out = (ac, kind = 'effects') => graph(ac)[kind];
 export const narratorLevel = () => Math.min(1, volume.narrator * volume.master);
+const narratorListeners = new Set();
+export const onNarratorVolume = (fn) => { narratorListeners.add(fn); };
 export function setVolume(k, v) {
   volume[k] = v; try { localStorage.setItem('rg5.vol.' + k, String(v)); } catch { /* private mode */ }
   if (buses?.[k]) buses[k].gain.setTargetAtTime(v, ctx.currentTime, .05);
+  if (k === 'narrator' || k === 'master') for (const fn of narratorListeners) fn(narratorLevel());
 }
 /** Voice chat: ambience and music make room while another player talks. */
 export function duck(on) { if (on === talking) return; talking = on; buses?.bed.gain.setTargetAtTime(on ? .4 : 1, ctx.currentTime, on ? .08 : .5); }

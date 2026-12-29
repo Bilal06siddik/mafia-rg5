@@ -1,5 +1,5 @@
 // Screen-space cinematics: eyelids, narrator voice + subtitles, death effect.
-import { narratorLevel } from './audio.js';
+import { narratorLevel, onNarratorVolume } from './audio.js';
 import { heartbeat, hit } from './sounds.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let root, lidTop, lidBot, blurEl, subtitle, shade, flash, deathText, lid = 0;
@@ -13,6 +13,7 @@ export function initFx() {
   lidTop = root.querySelector('.lid.top'); lidBot = root.querySelector('.lid.bottom'); blurEl = root.querySelector('#wakeBlur');
   subtitle = root.querySelector('#subtitle'); shade = root.querySelector('#deathShade'); flash = root.querySelector('#deathFlash'); deathText = root.querySelector('#deathText');
   setLid(0, 0);
+  preloadNarrator();
 }
 function setLid(v, ms) {
   lid = v; for (const el of [lidTop, lidBot, blurEl]) el.style.transitionDuration = `${ms}ms`;
@@ -35,8 +36,44 @@ export async function blinkAwake() {
 export function closeEyes(ms = 1300) { run++; return lidTo(1, ms); }
 
 // ---- Narrator --------------------------------------------------------------------------------
+const EXACT_CLIPS = {
+  'Everyone, go to sleep.': 'everyone_sleep',
+  'Everyone, wake up.': 'everyone_wake',
+  'Mafia, wake up.': 'mafia_wake',
+  'Mafia, go back to sleep.': 'mafia_sleep',
+  'Doctor, wake up.': 'doctor_wake',
+  'Doctor, go back to sleep.': 'doctor_sleep',
+  'Detective, wake up.': 'detective_wake',
+  'Detective, go back to sleep.': 'detective_sleep',
+  'Bodyguard, wake up.': 'bodyguard_wake',
+  'Bodyguard, go back to sleep.': 'bodyguard_sleep',
+  'Nobody died last night.': 'nobody_died',
+  'Someone was found dead.': 'someone_died',
+};
+export const NARRATOR_CLIPS = Object.values(EXACT_CLIPS);
+export function clipForText(text) {
+  if (!text) return null;
+  if (EXACT_CLIPS[text]) return EXACT_CLIPS[text];
+  if (/was found dead\.$/i.test(text)) return 'someone_died';
+  return null;
+}
 let voiceOn = (() => { try { return localStorage.getItem('rg5.voice') !== 'off'; } catch { return true; } })();
-let voice = null, subBusy = false; const subQueue = [];
+let subBusy = false, speechBusy = false, currentAudio = null, speechGen = 0;
+const subQueue = [], speechQueue = [], clipUrls = new Map();
+function getClipUrl(name) {
+  if (!clipUrls.has(name)) {
+    const direct = `/narrator/${name}.mp3`;
+    const p = typeof fetch === 'function'
+      ? fetch(direct).then((r) => { if (!r.ok) throw new Error(`${name}: ${r.status}`); return r.blob(); }).then((b) => URL.createObjectURL(b)).catch(() => direct)
+      : Promise.resolve(direct);
+    clipUrls.set(name, p);
+  }
+  return clipUrls.get(name);
+}
+function preloadNarrator() {
+  if (typeof fetch !== 'function' || typeof URL?.createObjectURL !== 'function') return;
+  for (const name of NARRATOR_CLIPS) getClipUrl(name);
+}
 async function runSubtitles() {
   if (subBusy) return; subBusy = true;
   while (subQueue.length) {
@@ -45,24 +82,55 @@ async function runSubtitles() {
   }
   subBusy = false;
 }
-function pickVoice() {
-  const vs = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang)); if (!vs.length) return null;
-  const pref = [/(Ryan|Thomas|Guy|Christopher|Brian|Andrew).*Natural/i, /Natural/i, /Daniel|George|Ryan|Arthur|Guy|Christopher|\bMale/i, /en-GB/i]; // the natural voices sound far less like a robot
-  for (const p of pref) { const v = vs.find((x) => p.test(x.name) || p.test(x.lang)); if (v) return v; }
-  return vs[0];
+function playClip(url, gen) {
+  return new Promise((resolve) => {
+    if (gen !== speechGen || !voiceOn) return resolve();
+    const audio = new Audio(url);
+    audio.volume = narratorLevel();
+    currentAudio = audio;
+    const done = () => {
+      audio.onended = audio.onerror = null;
+      if (currentAudio === audio) currentAudio = null;
+      resolve();
+    };
+    audio.onended = done;
+    audio.onerror = done;
+    const started = audio.play();
+    if (started && typeof started.catch === 'function') started.catch(done);
+  });
 }
-if (typeof speechSynthesis !== 'undefined') speechSynthesis.onvoiceschanged = () => { voice = pickVoice(); };
-export function setVoice(on) { voiceOn = on; try { localStorage.setItem('rg5.voice', on ? 'on' : 'off'); } catch {} if (!on) speechSynthesis?.cancel(); }
+async function runSpeech() {
+  if (speechBusy) return; speechBusy = true;
+  const gen = speechGen;
+  while (speechQueue.length && gen === speechGen && voiceOn) {
+    const clip = speechQueue.shift();
+    const url = await getClipUrl(clip);
+    if (gen !== speechGen || !voiceOn) break;
+    await playClip(url, gen);
+    if (speechQueue.length && gen === speechGen && voiceOn) await wait(220);
+  }
+  if (gen === speechGen) speechBusy = false;
+}
+onNarratorVolume((level) => { if (currentAudio) currentAudio.volume = level; });
+export function stopSpeech() {
+  speechGen++;
+  speechQueue.length = 0;
+  if (currentAudio) {
+    currentAudio.onended = currentAudio.onerror = null;
+    try { currentAudio.pause(); currentAudio.currentTime = 0; } catch {}
+    currentAudio = null;
+  }
+  speechBusy = false;
+}
+export function setVoice(on) { voiceOn = on; try { localStorage.setItem('rg5.voice', on ? 'on' : 'off'); } catch {} if (!on) stopSpeech(); }
 export const voiceEnabled = () => voiceOn;
 export function narrate(text, { speak = true } = {}) {
   if (!text) return;
   subQueue.push(text); if (subQueue.length > 4) subQueue.shift(); runSubtitles();
-  if (!speak || !voiceOn || typeof speechSynthesis === 'undefined') return;
-  try {
-    voice ||= pickVoice();
-    const u = new SpeechSynthesisUtterance(text); if (voice) u.voice = voice; u.lang = voice?.lang || 'en-GB';
-    u.rate = .92; u.pitch = .92; u.volume = narratorLevel(); speechSynthesis.speak(u);
-  } catch {}
+  if (!speak || !voiceOn || typeof Audio === 'undefined') return;
+  const clip = clipForText(text);
+  if (!clip) return;
+  speechQueue.push(clip); if (speechQueue.length > 4) speechQueue.shift(); runSpeech();
 }
 
 // ---- Death -----------------------------------------------------------------------------------
@@ -85,5 +153,5 @@ export async function deathCinematic(hooks) {
   await lidTo(0, 1200);
   } catch { hooks.roll?.(false); }
 }
-export function clearNarration() { subQueue.length = 0; subtitle?.classList.remove('show'); try { speechSynthesis.cancel(); } catch {} }
+export function clearNarration() { subQueue.length = 0; subtitle?.classList.remove('show'); stopSpeech(); }
 export function clearDeath() { document.body.classList.remove('spectating', 'death-roll'); flash?.classList.remove('show'); shade?.classList.remove('show'); deathText?.classList.remove('show'); }
