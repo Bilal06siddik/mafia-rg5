@@ -6,6 +6,7 @@ import { WebSocket as WebSocketTransport } from 'engine.io-client';
 import { meet } from './relay.js';
 import { RTC } from '../shared/ice.js';
 import { cleanCode, packText, sameGame, unpackText } from '../shared/invite.js';
+import { getBookId, readSavedBooks, saveRecordBook } from './records.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -37,6 +38,8 @@ export async function answerInvite(invite) {
 /** The game server inside this app. connect() gives a new connection to it, shaped like a data channel. */
 export function startHost() {
   const worker = new Worker(new URL('./host.worker.js', import.meta.url), { type: 'module' }); worker.onerror = (e) => console.warn(`the game server stopped: ${e.message}`);
+  worker.onmessage = ({ data }) => { if (data?.type === 'saveRecordBook' && data.bookId && data.data) saveRecordBook(data.bookId, data.data); };
+  worker.postMessage({ type: 'initRecords', bookId: getBookId(), books: readSavedBooks() });
   return { connect() {
     const { port1, port2 } = new MessageChannel(), pipe = new EventTarget(); let open = true; worker.postMessage(null, [port2]);
     const end = () => { if (open) { open = false; pipe.dispatchEvent(new Event('close')); } };

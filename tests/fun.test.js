@@ -79,3 +79,24 @@ test('Records: the newest look wins, even when an older computer writes later; l
   const store = (others) => ({ load: () => ({ mine: null, others }), save() {} }), look = (i) => PRESETS[i].look, old = createRecords(store([{ players: [{ name: 'Ali', look: look(5), lookAt: Date.now() + 5000, seen: Date.now() - 5000 }] }])); old.addGoal('Ali'); assert.equal(old.find('ali').look, look(5));
   const r = createRecords(null); r.addMatch({ roleReveal: true, best: [], players: [person('Ali', { alive: false, left: true, quit: false }), person('Omar', { alive: false, left: true, quit: true })] }); assert.deepEqual([r.find('Ali').won, r.find('Omar').won, r.find('Omar').lost], [1, 0, 1]);
 });
+test('Records: per-host book sync persists across rooms and host changes without double-counting', () => {
+  const six = ['Ali', 'Omar', 'Nour', 'Sara', 'Ziad', 'Mona'].map((name, i) => person(name, { won: i < 5, role: i === 5 ? 'MAFIA' : 'CIVILIAN' }));
+  const makeHost = (id, saved = {}) => createRecords({ id, load: () => ({ mine: saved[id] || null, others: [], synced: saved }), save(d) { saved[id] = d; }, saveOther(k, d) { saved[k] = d; } });
+  const savedA = {}, hostA = makeHost('host-A', savedA);
+  assert.ok(hostA.addMatch({ roleReveal: true, best: ['Ali'], players: six }));
+  const fromA = hostA.exportBooks();
+  // Bob hosts a new room; joining players sync host-A's book to him.
+  const savedB = {}, hostB = makeHost('host-B', savedB);
+  assert.equal(hostB.mergeBooks(fromA), true);
+  assert.equal(hostB.mergeBooks(fromA), false); // identical sync is a no-op, no double-counting
+  assert.equal(hostB.find('Ali').played, 1);
+  assert.ok(hostB.addMatch({ roleReveal: true, best: ['Omar'], players: six }));
+  assert.equal(hostB.find('Ali').played, 2);
+  assert.equal(hostB.find('Mona').mafia, 2);
+  // Charlie hosts a third room and receives the combined books from any player who was in Bob's room.
+  const hostC = makeHost('host-C', {});
+  assert.equal(hostC.mergeBooks(hostB.exportBooks()), true);
+  assert.equal(hostC.list().length, 6);
+  assert.equal(hostC.find('Ali').played, 2);
+  assert.equal(hostC.find('Ali').won, 2);
+});

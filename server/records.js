@@ -3,10 +3,12 @@
 import { validLook } from '../shared/wardrobe.js';
 import { DREAM_KINDS } from '../shared/dreams.js';
 
-const FIELDS = ['played', 'won', 'lost', 'best', 'survived', 'mafia', 'mafiaWon', 'points', 'goals'], MOST = 200, whole = (v) => Number.isSafeInteger(v) && v >= 0;
+const FIELDS = ['played', 'won', 'lost', 'best', 'survived', 'mafia', 'mafiaWon', 'points', 'goals'], MOST = 200, MAX_BOOKS = 24, whole = (v) => Number.isSafeInteger(v) && v >= 0;
 export const MIN_HUMANS = 2;
 const keyOf = (name) => String(name).trim().toLowerCase();
 const blank = (name) => ({ name, ...Object.fromEntries(FIELDS.map((f) => [f, 0])), look: null, lookAt: 0, seen: 0, dreams: {} });
+const validBookId = (id) => typeof id === 'string' && /^[a-zA-Z0-9._-]{4,64}$/.test(id);
+const bookVolume = (book) => { let n = 0; for (const p of book.values()) n += p.played + p.goals + Object.keys(p.dreams).length + (p.look ? 1 : 0); return n; };
 
 /** Reads whatever was saved. Anything that does not look right is left out instead of stopping the game. */
 export function readBook(saved) {
@@ -26,16 +28,52 @@ export function sumBooks(books) {
   return sum;
 }
 export const listBook = (book) => [...book.values()].sort((a, b) => b.won - a.won || b.best - a.best || b.points - a.points || a.name.localeCompare(b.name));
-/** `store`: { load() -> { mine, others: [] }, save(data), others() -> [] or null, atExit(f) }. Without one, the records last until the server closes. */
+/** `store`: { id?, load() -> { mine, others: [], synced?: {} }, save(data), saveOther?(id, data), others() -> [] or null, atExit(f) }. Without one, the records last until the server closes. */
 export function createRecords(store) {
-  const saved = store?.load() || {}, mine = readBook(saved.mine); let others = (saved.others || []).map(readBook), timer = null, looked = Date.now();
+  const id = validBookId(store?.id) ? store.id : 'local';
+  const saved = store?.load() || {}, mine = readBook(saved.mine);
+  let mineAt = whole(saved.mine?.updatedAt) ? saved.mine.updatedAt : Date.now();
+  let others = (saved.others || []).map(readBook), timer = null, looked = Date.now();
+  const remote = new Map();
+  if (saved.synced && typeof saved.synced === 'object') {
+    for (const [bid, raw] of Object.entries(saved.synced)) {
+      if (bid === id || !validBookId(bid) || remote.size >= MAX_BOOKS) continue;
+      const parsed = readBook(raw);
+      if (parsed.size) remote.set(bid, { updatedAt: whole(raw?.updatedAt) ? raw.updatedAt : 0, book: parsed });
+    }
+  }
   store?.atExit?.(() => { if (timer) write(); });
   const entry = (name) => { const key = keyOf(name); if (!mine.has(key)) mine.set(key, blank(name)); const e = mine.get(key); e.name = name; e.seen = Date.now(); return e; };
-  const all = () => { if (store?.others && Date.now() - looked > 5000) { looked = Date.now(); const now = store.others(); if (now) others = now.map(readBook); } return sumBooks([...others, mine]); }; // files pulled while the game runs count at once
-  function write() { clearTimeout(timer); timer = null; if (mine.size > MOST) for (const e of [...mine.values()].sort((a, b) => b.seen - a.seen).slice(MOST)) mine.delete(keyOf(e.name)); store?.save({ players: listBook(mine) }); }
+  const all = () => { if (store?.others && Date.now() - looked > 5000) { looked = Date.now(); const now = store.others(); if (now) others = now.map(readBook); } return sumBooks([...others, ...[...remote.values()].map((r) => r.book), mine]); }; // files pulled while the game runs count at once
+  function write() { clearTimeout(timer); timer = null; mineAt = Date.now(); if (mine.size > MOST) for (const e of [...mine.values()].sort((a, b) => b.seen - a.seen).slice(MOST)) mine.delete(keyOf(e.name)); store?.save({ updatedAt: mineAt, players: listBook(mine) }); }
   const soon = () => { if (store && !timer) { timer = setTimeout(write, 3000); timer.unref?.(); } };
   return {
     list: () => listBook(all()), find: (name) => all().get(keyOf(name)) || null,
+    exportBooks() {
+      const out = {};
+      if (mine.size) out[id] = { updatedAt: mineAt, players: listBook(mine) };
+      for (const [bid, r] of remote) if (r.book.size) out[bid] = { updatedAt: r.updatedAt, players: listBook(r.book) };
+      return out;
+    },
+    mergeBooks(incoming) {
+      if (!incoming || typeof incoming !== 'object') return false;
+      let changed = false;
+      for (const [bid, raw] of Object.entries(incoming).slice(0, MAX_BOOKS)) {
+        if (bid === id || !validBookId(bid)) continue;
+        const parsed = readBook(raw);
+        if (!parsed.size) continue;
+        const at = whole(raw?.updatedAt) ? raw.updatedAt : 0;
+        const cur = remote.get(bid);
+        if (!cur && remote.size >= MAX_BOOKS) continue;
+        const nextVol = bookVolume(parsed), curVol = cur ? bookVolume(cur.book) : -1;
+        if (!cur || nextVol > curVol || (nextVol === curVol && at > cur.updatedAt)) {
+          remote.set(bid, { updatedAt: at, book: parsed });
+          store?.saveOther?.(bid, { updatedAt: at, players: listBook(parsed) });
+          changed = true;
+        }
+      }
+      return changed;
+    },
     /** One finished match. Wins only count with roles shown, because they would give them away, and with at least two real people. */
     addMatch(results) {
       const people = results.players.filter((p) => !p.bot); if (!results.roleReveal || people.length < MIN_HUMANS) return false;

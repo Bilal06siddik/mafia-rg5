@@ -4,7 +4,7 @@ import { RTC } from '../shared/ice.js';
 import { silentReason } from '../shared/voice.js';
 import { isGhost, voiceFromAbove } from '../shared/ghosts.js';
 import { duck, volume } from './audio.js';
-import { micHelp, micNote, whereAmI, whyNot } from './mic-help.js';
+import { formatMicDiag, micHelp, micNote, whereAmI, whyNot } from './mic-help.js';
 
 const $ = (id) => document.getElementById(id);
 const store = { get(k) { try { return localStorage.getItem('rg5.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('rg5.' + k, v); } catch { /* private mode */ } } };
@@ -17,6 +17,13 @@ let key = null; // names this page's part in the voice chat; a new one means "co
 let lobby = true; // the last state was the lobby
 let mic = null, asking = false, muted = true /* everybody enters muted */, meter = null, announcedAt = 0;
 let heard = false, silentFor = 0, levelAt = 0, noSignal = true, warned = false; // did any sound come from this microphone, and how many seconds has the game listened in vain; `noSignal`: not even room noise; `warned`: the panel about it was shown
+let peakLevel = 0, lastLevel = 0, lastMicError = '', lastPerm = '', knownMics = [], autoTriedRaw = false;
+const isRaw = () => store.get('micRaw') === '1';
+function syncRawToggles() { const on = isRaw(); for (const el of document.querySelectorAll('.mic-raw-toggle')) el.checked = on; }
+function diagText() {
+  const s = mic?.getSettings?.() || {};
+  return formatMicDiag({ label: mic?.label, readyState: mic?.readyState, trackMuted: mic?.muted, raw: isRaw(), sampleRate: s.sampleRate, channels: s.channelCount, acState: meter?.ac?.state, level: lastLevel, peak: peakLevel, permission: lastPerm, error: lastMicError, devices: knownMics });
+}
 
 const inVoice = () => key !== null;
 const voiceOf = (id) => room?.players?.find((p) => p.id === id)?.voice;
@@ -76,7 +83,8 @@ function showPanel(kind) {
   const h = micHelp(kind, where); panel = kind; $('micTitle').textContent = h.title; $('micText').textContent = h.text;
   $('micSteps').replaceChildren(...(h.steps || []).map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
   for (const [id, label] of [['micGo', h.go], ['micLater', h.later]]) { $(id).textContent = label || ''; $(id).classList.toggle('hidden', !label); }
-  $('micPick').classList.toggle('hidden', !h.pick); $('micSystem').classList.toggle('hidden', !(h.system && where.app)); $('micPanel').classList.toggle('corner', Boolean(h.corner)); $('micPanel').classList.remove('hidden');
+  $('micPick').classList.toggle('hidden', !h.pick); $('micDiagWrap').classList.toggle('hidden', !h.diag); $('micSystem').classList.toggle('hidden', !(h.system && where.app)); $('micPanel').classList.toggle('corner', Boolean(h.corner)); $('micPanel').classList.remove('hidden');
+  if (h.diag) { syncRawToggles(); fillMics().then(() => { if (panel) $('micDiag').textContent = diagText(); }); permission().then((p) => { lastPerm = p; if (panel) $('micDiag').textContent = diagText(); }); $('micDiag').textContent = diagText(); }
   if (document.pointerLockElement) document.exitPointerLock(); // after the panel opens, so the game does not take it for a pause
 }
 /** Returns false when it was not open. */
@@ -84,25 +92,27 @@ export function closePanel() {
   if (!panel) return false; answerLater = asking; panel = null; $('micPanel').classList.add('hidden'); hooks.closed?.(); return true;
 }
 /** The chosen microphone, or the computer's usual one when that is gone. Chromium ignores a choice that is only `ideal`, so it must be `exact`. */
-async function openMic(wanted) {
-  const ask = (more) => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...more } });
+async function openMic(wanted, raw = isRaw()) {
+  const proc = !raw;
+  const ask = (more) => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: proc, noiseSuppression: proc, autoGainControl: proc, ...more } });
   if (!wanted) return ask();
   try { return await ask({ deviceId: { exact: wanted } }); } catch (e) { if (!['OverconstrainedError', 'NotFoundError'].includes(e.name)) throw e; return ask(); }
 }
 /** Asks for the microphone. `quiet`: the player did not press anything, the game remembers that they talked last time. */
-async function startMic(quiet = false) {
+async function startMic(quiet = false, resetAuto = true) {
   if (asking) { if (!quiet) showPanel('waiting'); return; }
   if (!navigator.mediaDevices?.getUserMedia) { if (!quiet) showPanel('insecure'); return; }
+  if (resetAuto) autoTriedRaw = false;
   asking = true; answerLater = false; draw(); const began = performance.now();
   const waiting = setTimeout(() => showPanel('waiting'), panel ? 250 : 600); // no answer yet, so there is a question on the screen
   try {
     const got = await openMic(store.get('micId'));
     clearTimeout(waiting); const track = got.getAudioTracks()[0]; closePanel(); if (!inVoice()) { track.stop(); return; } // left while the question was open
-    const first = !mic; stopMic(); mic = track; track.enabled = false; heard = false; silentFor = 0; noSignal = true; if (!quiet) warned = false; store.set('mic', '1');
+    const first = !mic; stopMic(); mic = track; track.enabled = false; heard = false; silentFor = 0; noSignal = true; peakLevel = 0; lastLevel = 0; lastMicError = ''; if (!quiet) warned = false; store.set('mic', '1');
     track.onended = () => { if (mic === track) { stopMic(); swapMic(); announce(); startMic(true); } }; // unplugged: go on with another one
     listenToSelf(track); swapMic(); announce(); fillMics(); if (first && !quiet) hooks.toast(muted ? 'Your microphone is ready. You are muted: press M to talk.' : 'Your microphone is on. Press M to mute.', 5000);
   } catch (e) {
-    clearTimeout(waiting); const kind = whyNot(e, await permission(), performance.now() - began < 300, where); if (e.name === 'NotAllowedError') store.set('mic', '');
+    clearTimeout(waiting); lastPerm = await permission(); lastMicError = `${e.name}${e.message ? `: ${e.message}` : ''}`; const kind = whyNot(e, lastPerm, performance.now() - began < 300, where); if (e.name === 'NotAllowedError') store.set('mic', '');
     if (!inVoice() || answerLater) closePanel(); else if (!quiet || panel || inLobby()) { if (panel === kind) hooks.toast('Still not working. Please check the steps.', 3500); showPanel(kind); } else hooks.toast(`${micHelp(kind, where).title}. Press M for help.`, 7000);
   } finally { asking = false; apply(); }
 }
@@ -122,10 +132,16 @@ function ownLevel() { if (!mic || !meter?.source) return 0; meter.node.getFloatT
 /** The level bar and the line next to it, so that a player sees a silent or wrong microphone before the others miss them. */
 function showLevel(level) {
   const now = performance.now(), passed = Math.min(1, (now - levelAt) / 1000); levelAt = now;
+  lastLevel = level; if (level > peakLevel) peakLevel = level;
   if (level > NOTHING) noSignal = false;
   if (level > LOUD) { heard = true; if (panel === 'silent') { closePanel(); hooks.toast('Your microphone works.'); } }
   else if (mic && meter?.source && meter.ac.state === 'running') silentFor += passed;
   for (const bar of document.querySelectorAll('.mic-level i')) bar.style.transform = `scaleX(${Math.min(1, Math.sqrt(level) * 1.8).toFixed(2)})`;
+  if (panel && !$('micDiagWrap').classList.contains('hidden')) $('micDiag').textContent = diagText();
+  // Some Windows headset/Realtek drivers feed pure zeros when Chromium echoCancellation/noiseSuppression is on: try raw mode automatically once.
+  if (noSignal && !heard && !isRaw() && !autoTriedRaw && silentFor >= 4 && mic && !mic.muted && meter?.ac.state === 'running') {
+    autoTriedRaw = true; store.set('micRaw', '1'); syncRawToggles(); startMic(true, false); return;
+  }
   const on = inVoice() && Boolean(mic) && inLobby(); $('micCheck').classList.toggle('hidden', !on); if (!on) return;
   if ((noSignal || mic.muted) && !heard && silentFor >= 8 && !warned && !panel) { warned = true; showPanel('silent'); } // not even room noise, so this is not just a quiet player
   const note = micNote({ muted, cut: mic.muted, heard, seconds: silentFor }, where); put($('micNote'), note.text); $('micCheck').classList.toggle('silent', Boolean(note.silent)); $('micFix').classList.toggle('hidden', !note.silent);
@@ -224,6 +240,7 @@ export function setSound(on) { soundOn = on; apply(); }
 
 async function fillMics() {
   const list = (await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) || []).filter((d) => d.kind === 'audioinput' && d.label && d.deviceId);
+  knownMics = list.map((d) => d.label);
   const now = mic?.getSettings?.().deviceId || store.get('micId');
   for (const pick of document.querySelectorAll('.mic-select')) {
     pick.closest('label').classList.toggle('hidden', !list.length); pick.replaceChildren(...list.map((d) => new Option(d.label, d.deviceId)));
@@ -244,6 +261,9 @@ export function initVoice(h, socket) {
   $('micLater').addEventListener('click', () => { if (panel === 'ask') store.set('mic', 'no'); closePanel(); }); // the green button stays
   $('micFix').addEventListener('click', () => showPanel('silent'));
   $('micSystem').addEventListener('click', () => globalThis.__TAURI_INTERNALS__.invoke('open_mic_settings').catch(() => $('micSystem').classList.add('hidden'))); // apps up to 0.20 cannot
+  $('micCopyDiag').addEventListener('click', () => navigator.clipboard?.writeText(diagText()).then(() => hooks.toast('Mic info copied. Paste it in chat to troubleshoot.', 3500), () => hooks.toast('Could not copy automatically. Select the text above.', 3500)));
+  syncRawToggles();
+  for (const rawToggle of document.querySelectorAll('.mic-raw-toggle')) rawToggle.addEventListener('change', () => { store.set('micRaw', rawToggle.checked ? '1' : ''); syncRawToggles(); if (mic) startMic(false, false); });
   addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName)) toggle(); });
   document.querySelectorAll('.open-settings').forEach((b) => b.addEventListener('click', fillMics));
   for (const pick of document.querySelectorAll('.mic-select')) pick.addEventListener('change', () => { store.set('micId', pick.value); if (mic) startMic(); });

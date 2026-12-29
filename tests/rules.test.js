@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { adjacentHouses, assignRoles, buildRoles, soundSide, mafiaCount, nightChoiceError, resolveMafiaTarget, resolveNight, scoreBets, tallyVotes, visibleTo, winnerOf } from '../server/rules.js';
+import { adjacentHouses, assignRoles, buildRoles, pushRoleHistory, ROLE_HISTORY_MAX, roleWeight, sanitizeRoleHistory, soundSide, mafiaCount, nightChoiceError, resolveMafiaTarget, resolveNight, scoreBets, tallyVotes, visibleTo, winnerOf } from '../server/rules.js';
 import { canWalk, standHeight, standInfo, seatCountFor, seatSpot, villageProps, TABLE_TOP, CHAIR_TOP, WELL_TOP, PORCH_STEP, houseAt, houseOrigin, toLocal, toWorld, wellSpot, FURNITURE, HOUSE } from '../shared/world.js';
 import { chooseNight, chooseVote, newBrain, sawOpenDoor, sawPlayerAtHouse } from '../server/botbrain.js';
 
@@ -99,6 +99,50 @@ test('Civilian streak increases chance of getting a special role without making 
   }
   assert.ok(p0Special > p1Special + 200, `expected p0 (${p0Special}) >> p1 (${p1Special})`);
   assert.ok(p0Special < 980, `should stay probabilistic, got ${p0Special}/1000`);
+});
+test('Role history sanitizes invalid values and stays bounded', () => {
+  assert.deepEqual(sanitizeRoleHistory(['MAFIA', 'HACKER', null, 'DETECTIVE', 123]), ['MAFIA', 'DETECTIVE']);
+  assert.deepEqual(sanitizeRoleHistory('not-an-array'), []);
+  let h = [];
+  for (let i = 0; i < ROLE_HISTORY_MAX + 4; i++) h = pushRoleHistory(h, i % 2 ? 'MAFIA' : 'CIVILIAN');
+  assert.equal(h.length, ROLE_HISTORY_MAX);
+  assert.ok(roleWeight(['MAFIA'], 'MAFIA') >= 0.12 && roleWeight(['MAFIA'], 'MAFIA') < roleWeight(['DOCTOR'], 'MAFIA'));
+  assert.ok(roleWeight(['MAFIA', 'MAFIA'], 'MAFIA') < roleWeight(['MAFIA'], 'MAFIA'));
+  assert.ok(roleWeight(['CIVILIAN', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN'], 'MAFIA') <= 5.0);
+});
+test('6-player role history curbs 3x+ Mafia/Detective streaks while keeping 2x repeats plausible', () => {
+  const ids = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5'];
+  for (const deal of [
+    ['MAFIA', 'DOCTOR', 'DETECTIVE', 'JESTER', 'CIVILIAN', 'CIVILIAN'],
+    ['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN'],
+  ]) {
+    let mafiaRepeat = 0, detRepeat = 0, mafiaTriple = 0, detTriple = 0, zeroMafia = 0;
+    const SESSIONS = 500, MATCHES = 6;
+    for (let s = 0; s < SESSIONS; s++) {
+      const hist = new Map(ids.map((id) => [id, []]));
+      const maf = new Map(ids.map((id) => [id, 0]));
+      for (let m = 0; m < MATCHES; m++) {
+        const res = assignRoles(ids, deal, hist);
+        assert.deepEqual([...res.values()].sort(), [...deal].sort());
+        for (const id of ids) {
+          const r = res.get(id), h = hist.get(id);
+          if (r === 'MAFIA') maf.set(id, maf.get(id) + 1);
+          if (m >= 1 && r === 'MAFIA' && h.at(-1) === 'MAFIA') mafiaRepeat++;
+          if (m >= 1 && r === 'DETECTIVE' && h.at(-1) === 'DETECTIVE') detRepeat++;
+          if (m >= 2 && r === 'MAFIA' && h.at(-1) === 'MAFIA' && h.at(-2) === 'MAFIA') mafiaTriple++;
+          if (m >= 2 && r === 'DETECTIVE' && h.at(-1) === 'DETECTIVE' && h.at(-2) === 'DETECTIVE') detTriple++;
+          hist.set(id, pushRoleHistory(h, r));
+        }
+      }
+      for (const c of maf.values()) if (c === 0) zeroMafia++;
+    }
+    const pairs = SESSIONS * (MATCHES - 1), triples = SESSIONS * (MATCHES - 2);
+    assert.ok(mafiaRepeat / pairs >= 0.03 && mafiaRepeat / pairs <= 0.12, `Mafia 2x rate out of range: ${mafiaRepeat}/${pairs}`);
+    assert.ok(detRepeat / pairs >= 0.04 && detRepeat / pairs <= 0.13, `Detective 2x rate out of range: ${detRepeat}/${pairs}`);
+    assert.ok(mafiaTriple / triples < 0.005, `Mafia 3x rate too high: ${mafiaTriple}/${triples}`);
+    assert.ok(detTriple / triples < 0.008, `Detective 3x rate too high: ${detTriple}/${triples}`);
+    assert.ok(zeroMafia / (SESSIONS * 6) < 0.28, `Too many players with 0 Mafia in 6 games: ${zeroMafia}/${SESSIONS * 6}`);
+  }
 });
 test('Night turn length tells nothing about dead roles or how far the Mafia walked', async () => {
   const { turnFloor } = await import('../server/rules.js'); const many = (...a) => Array.from({ length: 4000 }, () => turnFloor(...a)); const alive = many('DOCTOR', true, 45), dead = many('DOCTOR', false, 45), walk = many('MAFIA', true, 45);

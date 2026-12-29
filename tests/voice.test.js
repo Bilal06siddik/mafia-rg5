@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createGame } from '../server/game.js';
 import { silentReason } from '../shared/voice.js';
 import { voiceFromAbove } from '../shared/ghosts.js';
-import { micHelp, micNote, whereAmI, whyNot } from '../src/mic-help.js';
+import { formatMicDiag, micHelp, micNote, whereAmI, whyNot } from '../src/mic-help.js';
 
 test('voice chat: sleepers are silent, at night all the living are, and only ghosts hear ghosts', () => {
   const player = (id, more) => ({ id, alive: true, sleeping: false, connected: true, ...more });
@@ -63,6 +63,14 @@ test('microphone check: warns about a silent microphone, but not before the play
   assert.equal(note({ seconds: 3 }).silent, undefined); assert.equal(note({ seconds: 8 }).silent, true); assert.match(note({ seconds: 8 }).text, /hears nothing/);
   assert.equal(note({ heard: true, seconds: 60 }).silent, undefined); assert.match(note({ heard: true, cut: true }).text, /mute switch/);
   assert.match(note({ muted: true, heard: true }).text, /press M to talk/); assert.equal(note({ muted: true, seconds: 8 }).silent, true, 'a muted player is warned too');
+});
+test('microphone diagnostics: classifies pure digital silence, system mute, low gain, and working signal', () => {
+  const zero = formatMicDiag({ label: 'Headset Mic', readyState: 'live', trackMuted: false, raw: true, sampleRate: 48000, channels: 1, acState: 'running', level: 0, peak: 0, permission: 'granted', devices: ['Headset Mic', 'Webcam'] });
+  assert.match(zero, /pure digital silence/); assert.match(zero, /raw \/ no filters/); assert.match(zero, /48000 Hz/); assert.match(zero, /Input devices \(2\)/);
+  assert.match(formatMicDiag({ label: 'Mic', trackMuted: true, peak: 0 }), /muted by Windows or headset/);
+  assert.match(formatMicDiag({ label: 'Mic', peak: 0.004 }), /very faint signal/);
+  assert.match(formatMicDiag({ label: 'Mic', peak: 0.05 }), /signal detected/);
+  assert.match(formatMicDiag({ error: 'NotReadableError: Device in use' }), /NotReadableError/);
 });
 
 test('a ghost hears the living normally close by, and quieter and more muffled the farther it flies', () => {

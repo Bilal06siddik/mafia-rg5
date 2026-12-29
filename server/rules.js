@@ -114,23 +114,81 @@ export function adjacentHouses(house, count) {
   return { left, right };
 }
 
+export const VALID_ROLES = ['MAFIA', 'DOCTOR', 'DETECTIVE', 'BODYGUARD', 'JESTER', 'CIVILIAN'];
+export const ROLE_HISTORY_MAX = 8;
+
+/** Keeps only known role names, up to the most recent `ROLE_HISTORY_MAX` entries (oldest -> newest). */
+export function sanitizeRoleHistory(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter((r) => VALID_ROLES.includes(r)).slice(-ROLE_HISTORY_MAX);
+}
+
+/** Appends a newly dealt role to a player's history, returning a new bounded array. */
+export function pushRoleHistory(list, role) {
+  const next = sanitizeRoleHistory(list);
+  if (VALID_ROLES.includes(role)) next.push(role);
+  return next.slice(-ROLE_HISTORY_MAX);
+}
+
+function historyOf(history, id) {
+  const raw = history?.get?.(id);
+  if (Array.isArray(raw)) return sanitizeRoleHistory(raw);
+  if (Number.isInteger(raw) && raw > 0) return Array(Math.min(raw, ROLE_HISTORY_MAX)).fill('CIVILIAN');
+  return [];
+}
+
 /**
- * Assigns dealt roles to player ids, giving players with a recent Civilian streak a higher
- * (but never guaranteed) chance of receiving any non-Civilian role.
+ * Relative weight for a player receiving a specific non-Civilian `role`, given their recent role history.
+ * - Two-stage cooldown: gentle nudge on 2x in a row (~8-10% so players cannot soft-clear last game's Mafia),
+ *   strong suppression on 3x+ in a row (<0.5%) to stop boring Mafia/Detective streaks.
+ * - Drought boost for roles the player has not received recently, plus Civilian streak protection.
+ * - Clamped to [0.12, 5.0] so no role is ever 0% or 100%.
  */
-export function assignRoles(ids, roleList, civStreak = new Map(), rng = Math.random) {
-  const specials = shuffle(roleList.filter((r) => r !== 'CIVILIAN'), rng);
+export function roleWeight(hist, role) {
+  const n = hist.length;
+  let civStreak = 0;
+  for (let i = n - 1; i >= 0 && hist[i] === 'CIVILIAN'; i--) civStreak++;
+  const civFactor = 1 + Math.min(civStreak, 4) * 1.1;
+
+  let sameStreak = 0;
+  for (let i = n - 1; i >= 0 && hist[i] === role; i--) sameStreak++;
+
+  const lastIdx = hist.lastIndexOf(role);
+  const since = lastIdx === -1 ? n : n - 1 - lastIdx;
+  let countSame = 0;
+  for (const r of hist) if (r === role) countSame++;
+
+  let roleFactor;
+  if (sameStreak >= 2) roleFactor = 0.12;
+  else if (sameStreak === 1) roleFactor = 0.62;
+  else if (lastIdx !== -1 && since === 1) roleFactor = 0.82;
+  else roleFactor = 1 + Math.max(0, Math.min(since, 6) - 2) * 0.25;
+
+  roleFactor *= Math.pow(0.82, Math.max(0, countSame - (sameStreak === 1 ? 1 : 0)));
+
+  return Math.max(0.12, Math.min(5.0, roleFactor * civFactor));
+}
+
+/**
+ * Assigns dealt roles to player ids using each player's recent role history (Map<id, string[]>).
+ * Deals Mafia first so the full table competes fairly for Mafia, then the remaining special roles
+ * in random order, leaving everyone else as Civilian.
+ */
+export function assignRoles(ids, roleList, history = new Map(), rng = Math.random) {
+  const mafias = roleList.filter((r) => r === 'MAFIA');
+  const otherSpecials = shuffle(roleList.filter((r) => r !== 'CIVILIAN' && r !== 'MAFIA'), rng);
+  const specials = [...mafias, ...otherSpecials];
   const pool = [...ids];
-  const chosen = [];
-  while (chosen.length < specials.length && pool.length) {
-    const weights = pool.map((id) => 1 + (civStreak.get(id) || 0) * 2);
+  const map = new Map();
+
+  for (const role of specials) {
+    if (!pool.length) break;
+    const weights = pool.map((id) => roleWeight(historyOf(history, id), role));
     let r = rng() * weights.reduce((a, b) => a + b, 0);
     let pick = pool.length - 1;
     for (let i = 0; i < pool.length; i++) { r -= weights[i]; if (r <= 0) { pick = i; break; } }
-    chosen.push(pool.splice(pick, 1)[0]);
+    map.set(pool.splice(pick, 1)[0], role);
   }
-  const map = new Map();
-  chosen.forEach((id, i) => map.set(id, specials[i]));
   for (const id of pool) map.set(id, 'CIVILIAN');
   return map;
 }

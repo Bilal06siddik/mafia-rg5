@@ -5,7 +5,41 @@ import { pictureOf } from './avatar.js';
 import { points } from './dreamboard.js';
 
 const $ = (id) => document.getElementById(id), el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const BOOK_ID_KEY = 'rg5.bookId', BOOKS_KEY = 'rg5.recordBooks', MAX_SAVED_BOOKS = 24;
+const bookVolume = (raw) => Array.isArray(raw?.players) ? raw.players.reduce((s, p) => s + (p?.played || 0) + (p?.goals || 0) + Object.keys(p?.dreams || {}).length + (p?.look ? 1 : 0), 0) : 0;
+export function getBookId() {
+  const make = () => globalThis.crypto?.randomUUID?.() || `bk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  try { let id = localStorage.getItem(BOOK_ID_KEY); if (!id) { id = make(); localStorage.setItem(BOOK_ID_KEY, id); } return id; } catch { return make(); }
+}
+export function readSavedBooks() {
+  try { const parsed = JSON.parse(localStorage.getItem(BOOKS_KEY) || '{}'); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch { return {}; }
+}
+export function saveRecordBook(bookId, data) {
+  if (typeof bookId !== 'string' || !Array.isArray(data?.players) || !data.players.length) return false;
+  try {
+    const all = readSavedBooks(), cur = all[bookId];
+    const nextVol = bookVolume(data), curVol = cur ? bookVolume(cur) : -1;
+    const nextAt = Number.isSafeInteger(data.updatedAt) ? data.updatedAt : 0, curAt = Number.isSafeInteger(cur?.updatedAt) ? cur.updatedAt : 0;
+    if (cur && nextVol < curVol) return false;
+    if (cur && nextVol === curVol && nextAt <= curAt) return false;
+    all[bookId] = { updatedAt: nextAt || Date.now(), players: data.players };
+    const entries = Object.entries(all);
+    if (entries.length > MAX_SAVED_BOOKS) {
+      entries.sort((a, b) => (b[1]?.updatedAt || 0) - (a[1]?.updatedAt || 0));
+      for (const [oldId] of entries.slice(MAX_SAVED_BOOKS)) delete all[oldId];
+    }
+    localStorage.setItem(BOOKS_KEY, JSON.stringify(all));
+    return true;
+  } catch { return false; }
+}
+function mergeSavedBooks(books) {
+  if (!books || typeof books !== 'object') return false;
+  let changed = false;
+  for (const [bookId, data] of Object.entries(books).slice(0, MAX_SAVED_BOOKS)) if (saveRecordBook(bookId, data)) changed = true;
+  return changed;
+}
 let socket = null, h = null, list = [], askedAt = 0; // hooks: { name(), pick(name, look), resume(), changed() }
+export function syncRecords() { if (!socket?.connected) return; socket.emit('syncRecords', { books: readSavedBooks() }); }
 const find = (name) => list.find((p) => p.name.toLowerCase() === String(name).trim().toLowerCase());
 export const recordOf = (name) => find(name) || null;
 export const badges = (name) => badgesOf(find(name), list);
@@ -46,4 +80,4 @@ export function openCard(name, look = null) {
   };
   show(); loadRecords((failed) => { if (!failed && recordsOpen() && $('recordsTitle').textContent === name) show(); });
 }
-export function initRecords(s, hooks) { socket = s; h = hooks; document.querySelectorAll('.group-records').forEach((b) => b.addEventListener('click', openTable)); $('recordsClose').onclick = closeRecords; }
+export function initRecords(s, hooks) { socket = s; h = hooks; socket.on('recordBooks', (books) => { mergeSavedBooks(books); loadRecords(); }); document.querySelectorAll('.group-records').forEach((b) => b.addEventListener('click', openTable)); $('recordsClose').onclick = closeRecords; }

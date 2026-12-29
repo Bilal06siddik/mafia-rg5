@@ -33,19 +33,40 @@ export function micHelp(kind, where) {
     return { title: 'Now press Allow', text: `${app ? mac ? 'Your Mac' : 'Windows' : browser} is asking if the game may use your microphone. ${corner ? 'Look at the top left of this window.' : 'Look for a small window on top of the game.'}${app || browser === 'Safari' ? '' : ' If nothing is there, click the microphone or settings sign next to the address.'}`, corner, later: 'Not now' };
   }
   if (kind === 'unanswered') return { title: 'Your microphone is still off', text: 'The question was closed before you pressed Allow. Try again, then press Allow.', ...retry };
-  if (kind === 'silent') return { title: 'The game hears nothing', text: 'Your microphone is connected, but no voice arrives. Say something and watch the bar. If it stays empty:', system: true, pick: true, go: 'Try again', later: 'Close', steps: [
-    'Pick another microphone above.', 'Look for a mute switch on your headset or its cable.',
-    ...(windows ? ['In Windows Settings > System > Sound, choose your microphone under Input and turn its volume up.', 'In Windows Settings > Privacy & security > Microphone, turn on "Microphone access" and "Let desktop apps access your microphone".']
+  if (kind === 'silent') return { title: 'The game hears nothing', text: 'Your microphone is connected, but no voice arrives. Say something and watch the bar. If it stays empty:', system: true, pick: true, diag: true, go: 'Try again', later: 'Close', steps: [
+    'Pick another microphone above, or turn on "Raw mic (no filters)".', 'Look for a mute switch on your headset or its cable.',
+    ...(windows ? ['In Windows Settings > System > Sound > Input, pick your mic, turn off "Audio enhancements", and turn its volume up.', 'If Discord is open, press Win+R, run mmsys.cpl > Recording > Properties > Advanced, and uncheck "Allow applications to take exclusive control".']
       : mac ? ['In System Settings > Sound > Input, choose your microphone and turn its volume up.', `In System Settings > Privacy & Security > Microphone, turn on ${program}.`] : ['In the sound settings of your computer, choose your microphone and turn its volume up.'])] };
-  if (kind === 'missing') return { title: 'No microphone found', text: 'Plug in a microphone or headset, then try again.', ...retry };
-  if (kind === 'busy') return { title: 'The microphone did not start', text: 'Another program may be using it. Close that program, or pick another microphone in Settings, then try again.', ...retry };
+  if (kind === 'missing') return { title: 'No microphone found', text: 'Plug in a microphone or headset, then try again.', diag: true, ...retry };
+  if (kind === 'busy') return { title: 'The microphone did not start', text: 'Another program may be using it. Close that program, or pick another microphone in Settings, then try again.', diag: true, ...retry };
   if (kind === 'insecure') return { title: 'You can only listen here', text: 'Browsers allow the microphone only on https or localhost addresses. To talk, play in the desktop app.', later: 'OK' };
-  if (kind === 'system') return { title: `${mac ? 'Your Mac' : windows ? 'Windows' : 'Your computer'} blocks the microphone`, text: 'You can change that in a moment:', system: true, ...retry, steps: mac
+  if (kind === 'system') return { title: `${mac ? 'Your Mac' : windows ? 'Windows' : 'Your computer'} blocks the microphone`, text: 'You can change that in a moment:', system: true, diag: true, ...retry, steps: mac
     ? ['Open System Settings > Privacy & Security > Microphone.', `Turn on ${program}. If it is already on, turn it off and on again.`, `If your Mac asks to quit ${program}, agree and open it again.`]
     : windows ? ['Open Windows Settings > Privacy & security > Microphone.', 'Turn on "Microphone access" and "Let desktop apps access your microphone".', 'Come back here and press Try again.'] : [`Allow the microphone for ${program} in the settings of your computer.`, 'Come back here and press Try again.'] };
   const steps = app ? ['Close the game and open it again. If it offers an update of the app, accept it.', 'Turn on the microphone again.']
     : browser === 'Safari' ? ['In the menu bar, open Safari > Settings > Websites > Microphone.', 'Set this website to Allow.', 'Come back here and press Try again.']
     : browser === 'Firefox' ? ['Click the crossed-out microphone next to the address, at the top.', 'Remove the block with the × next to "Blocked".', 'Come back here and press Try again.']
     : ['Click the sign to the left of the address, at the top.', 'Switch Microphone on, or set it to Allow.', 'Come back here and press Try again.'];
-  return { title: 'The microphone is blocked', text: 'Someone pressed Block, so you are not asked again. To undo that:', steps, ...retry };
+  return { title: 'The microphone is blocked', text: 'Someone pressed Block, so you are not asked again. To undo that:', diag: true, steps, ...retry };
+}
+
+/** Formats a short, copyable microphone diagnostic report so friends can pinpoint driver / Exclusive Mode / mute issues. */
+export function formatMicDiag(info) {
+  const { label, readyState, trackMuted, raw, sampleRate, channels, acState, level = 0, peak = 0, permission, error, devices = [] } = info || {};
+  const verdict = error ? `error (${error})`
+    : !label ? 'no microphone open'
+    : trackMuted ? 'muted by Windows or headset hardware switch'
+    : peak <= 0.00003 ? 'pure digital silence (0.00000) — likely Exclusive Mode (Discord), Windows Audio Enhancements, antivirus mic block, or hardware mute'
+    : peak < 0.012 ? 'very faint signal — mic is active, turn up Windows Input volume'
+    : 'signal detected';
+  const lines = [
+    `Status: ${verdict}`,
+    `Active mic: ${label || 'none'} (${raw ? 'raw / no filters' : 'filtered'})`,
+    `Track: ${readyState || 'none'} · systemMuted=${Boolean(trackMuted)} · audioCtx=${acState || 'none'}`,
+    `Format: ${sampleRate ? `${sampleRate} Hz` : '?'} · ${channels ? `${channels} ch` : '?'} · permission=${permission || 'unknown'}`,
+    `Level: now=${level.toFixed(5)} · peak=${peak.toFixed(5)}`,
+    ...(error ? [`Last error: ${error}`] : []),
+    `Input devices (${devices.length}): ${devices.length ? devices.join(' | ') : 'none listed'}`,
+  ];
+  return lines.join('\n');
 }
