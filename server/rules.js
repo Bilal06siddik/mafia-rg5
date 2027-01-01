@@ -90,14 +90,15 @@ export function nightChoiceError({ role, turnRole, actorId, targetId, alive, rol
 }
 
 /** Reason a Mafia frame choice is not allowed, or null. */
-export function frameChoiceError({ role, turnRole, actorId, targetId, alive, roles, framesLeft = 0, alreadyFramed = false, killTarget = null }) {
+export function frameChoiceError({ role, turnRole, actorId, targetId, alive, roles, framesLeft = 0, alreadyFramed = false, killTarget = null, killTargets = [] }) {
   if (!alive.has(actorId)) return 'You are out of the game.';
   if (role !== 'MAFIA' || turnRole !== 'MAFIA') return 'You can only frame someone on the Mafia turn.';
   if (framesLeft <= 0) return 'You have no frames left this match.';
   if (alreadyFramed) return 'You already framed someone tonight.';
   if (typeof targetId !== 'string' || !alive.has(targetId)) return 'That target is no longer available.';
   if (targetId === actorId || roles.get(targetId) === 'MAFIA') return 'You cannot frame yourself or a teammate.';
-  if (killTarget && targetId === killTarget) return 'You cannot frame the player you are attacking tonight.';
+  const picked = killTargets instanceof Set ? killTargets : new Set([...(killTargets || []), ...(killTarget ? [killTarget] : [])]);
+  if (picked.has(targetId)) return 'You cannot frame a player the Mafia is attacking tonight.';
   return null;
 }
 

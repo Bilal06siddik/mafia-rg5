@@ -239,7 +239,7 @@ body[data-phase=ROLE_CONFIRMATION] .game-panel-head { display: none; }
 .confirm-choice:disabled { --edge: #1a2032; background: #4a5268 !important; color: #ccd3e6; }
 .game-target.used { opacity: .48; cursor: not-allowed; text-decoration: line-through; }
 .mafia-frame-box { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.12); }
-.mafia-frame-box .mf-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; }
+.mafia-frame-box .mf-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 8px; font-size: 14px; }
 .mafia-frame-box .mf-head small { color: var(--muted); font-size: 12px; }
 .mafia-frame-box .game-target-list { margin-top: 7px; }
 .confirm-frame { width: 100%; margin-top: 8px; min-height: 40px; }

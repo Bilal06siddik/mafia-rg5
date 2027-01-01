@@ -149,12 +149,28 @@ test('J. Late joiner is a spectator and plays the next match; names are unique; 
   assert.equal(late.me().spectator, false); m.close(); late.s.close();
 });
 
-test('J2. Five players can start; the Mafia sleeps through night one only, and only with five', async () => {
-  const m = await match(['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN'], {}, { MIN_PLAYERS: '', TEST_QUIET: '1' }), turns = [];
-  assert.equal(m.cs[0].room.minPlayers, 5); await m.night({ MAFIA: 3, DOCTOR: 4, DETECTIVE: 0 }, (r) => { turns.push(r); assert.equal(m.cs[3].st.quietNight, true); });
-  assert.ok(!turns.includes('MAFIA') && turns.includes('DOCTOR') && turns.includes('DETECTIVE')); assert.equal(m.alive().length, 5); assert.equal(m.cs[2].got('privateInvestigation')[0].result, 'MAFIA');
-  await m.vote({ 0: null }); turns.length = 0; await m.night({ MAFIA: 3, DOCTOR: 1 }, (r) => { turns.push(r); assert.equal(m.cs[4].st.quietNight, false); });
-  assert.ok(turns.includes('MAFIA')); assert.equal(isAlive(m, 3), false); assert.ok(isAlive(m, 4)); m.close();
+test('J2. Five players can start; Mafia and Detective sleep through night one only, and Doctor self-save on night one is free', async () => {
+  const m = await match(['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN'], { doctorRepeat: true }, { MIN_PLAYERS: '', TEST_QUIET: '1' }), turns = [];
+  assert.equal(m.cs[0].room.minPlayers, 5);
+  await m.night({ DOCTOR: 1, DETECTIVE: 0 }, (r) => { turns.push(r); assert.equal(m.cs[3].st.quietNight, true); });
+  assert.ok(!turns.includes('MAFIA') && !turns.includes('DETECTIVE') && turns.includes('DOCTOR'), 'Mafia and Detective sleep on quiet night 1');
+  assert.equal(m.alive().length, 5);
+  assert.equal(m.cs[2].got('privateInvestigation').length, 0, 'Detective got no check on quiet night 1');
+  await m.vote({ 0: null }); turns.length = 0;
+  // Night 2: Doctor self-protect must STILL work (quiet night 1 didn't spend it)
+  await m.night({ MAFIA: 1, DOCTOR: 1, DETECTIVE: 0 }, (r) => { turns.push(r); assert.equal(m.cs[4].st.quietNight, false); });
+  assert.ok(turns.includes('MAFIA') && turns.includes('DETECTIVE'));
+  assert.equal(m.cs[1].got('actionRejected').some((r) => /once per match/i.test(r.message)), false, 'Doctor self-protect still available on night 2');
+  assert.equal(isAlive(m, 1), true, 'Doctor saved themselves on night 2');
+  assert.equal(m.cs[2].got('privateInvestigation')[0].result, 'MAFIA');
+  // Night 3: Doctor self-protect IS now spent
+  await m.vote({ 0: null });
+  await m.night({ MAFIA: 3, DOCTOR: 1 }, async (role) => {
+    if (role !== 'DOCTOR') return;
+    m.cs[1].s.emit('submitNightAction', { targetId: m.cs[1].id }); await wait(50);
+    assert.ok(m.cs[1].got('actionRejected').some((r) => /once per match/i.test(r.message)), 'Doctor self-protect spent after night 2');
+  });
+  m.close();
 });
 
 test('J4. With six or more players the Mafia can kill on the first night', async () => {
@@ -287,6 +303,38 @@ test('U. Hidden night turns, Doctor & Detective porch visits, Detective-last 3D 
   assert.ok(det.got('detectiveTrails').length === 1 && det.got('detectiveTrails')[0].footprints.length > 0, 'Detective received 3D night trails');
   for (const c of m.cs) if (c !== det) assert.equal(c.got('detectiveTrails').length, 0, `${c.name} must not receive detectiveTrails`);
   for (const c of m.cs) for (const e of c.journal.values()) assert.notEqual(e.source, 'heard', 'heard sounds must not be written to the journal');
+  m.close();
+});
+test('U3. Killing the framed player refunds the frame; 2 Mafia checks all teammates kill picks; mafiaFrameCount supports 1 or 2', async () => {
+  // Default mafiaFrameCount is 2; test setting mafiaFrameCount: 1 and refunding when framed player is killed
+  const m = await match(['MAFIA', 'MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN'], { mafiaFrame: true, mafiaFrameCount: 1 });
+  const [m1, m2, , det, civA, civB] = m.cs;
+  // Night 1: m1 frames civA (framesLeft -> 0). Both m1 and m2 kill civA -> strike refunds frame (framesLeft -> 1)!
+  await m.night({}, async (role) => {
+    if (role === 'MAFIA') {
+      m1.s.emit('submitMafiaFrame', { targetId: civA.id }); await wait(50);
+      assert.equal(m1.got('mafiaFrameSet').at(-1).framesLeft, 0);
+      m1.s.emit('submitNightAction', { targetId: civA.id });
+      m2.s.emit('submitNightAction', { targetId: civA.id }); await wait(60);
+      assert.equal(m1.got('mafiaFrameRefunded').at(-1).framesLeft, 1, 'framer refunded when framed target killed');
+      assert.equal(m2.got('mafiaFrameRefunded').at(-1).framesLeft, 1, 'teammate notified of refund');
+    }
+  });
+  await m.vote({ 0: null, 1: null, 2: null, 3: null, 5: null, 6: null });
+  // Night 2: m2 picks to kill civB first -> m1 CANNOT frame civB (teammate's kill pick!). Then m1 frames m.cs[6] instead.
+  await m.night({}, async (role) => {
+    if (role === 'MAFIA') {
+      m2.s.emit('submitNightAction', { targetId: civB.id }); await wait(50);
+      m1.s.emit('submitMafiaFrame', { targetId: civB.id }); await wait(50);
+      assert.ok(m1.got('actionRejected').some((r) => /attacking tonight/i.test(r.message)), 'cannot frame teammate kill target');
+      m1.s.emit('submitMafiaFrame', { targetId: m.cs[6].id }); await wait(50);
+      assert.equal(m1.got('mafiaFrameSet').at(-1).framesLeft, 0, 'frame used on non-kill target');
+      m1.s.emit('submitNightAction', { targetId: civB.id }); await wait(50);
+    } else if (role === 'DETECTIVE') {
+      det.s.emit('submitNightAction', { targetId: m.cs[6].id }); await wait(50);
+    }
+  });
+  assert.equal(det.got('privateInvestigation').at(-1).result, 'MAFIA', 're-used refunded frame flipped Detective check');
   m.close();
 });
 test('U2. Doctor self-protect works only once per match; optional Mafia frame flips Detective result for that night', async () => {

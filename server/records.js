@@ -46,7 +46,7 @@ export function createRecords(store) {
   const entry = (name) => { const key = keyOf(name); if (!mine.has(key)) mine.set(key, blank(name)); const e = mine.get(key); e.name = name; e.seen = Date.now(); return e; };
   const all = () => { if (store?.others && Date.now() - looked > 5000) { looked = Date.now(); const now = store.others(); if (now) others = now.map(readBook); } return sumBooks([...others, ...[...remote.values()].map((r) => r.book), mine]); }; // files pulled while the game runs count at once
   function write() { clearTimeout(timer); timer = null; mineAt = Date.now(); if (mine.size > MOST) for (const e of [...mine.values()].sort((a, b) => b.seen - a.seen).slice(MOST)) mine.delete(keyOf(e.name)); store?.save({ updatedAt: mineAt, players: listBook(mine) }); }
-  const soon = () => { if (store && !timer) { timer = setTimeout(write, 3000); timer.unref?.(); } };
+  const soon = () => { if (store) write(); };
   return {
     list: () => listBook(all()), find: (name) => all().get(keyOf(name)) || null,
     exportBooks() {

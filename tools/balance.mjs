@@ -6,8 +6,8 @@ const N = Number(process.argv[2]) || 500, MAX_TICKS = 200000;
 
 let now = Date.now(), nextId = 0; const timers = new Map();
 Date.now = () => now;
-globalThis.setTimeout = (run, ms = 0) => { timers.set(++nextId, { at: now + ms, run }); return nextId; };
-globalThis.clearTimeout = (id) => { timers.delete(id); };
+globalThis.setTimeout = (run, ms = 0) => { const id = ++nextId; timers.set(id, { at: now + ms, run }); return { id, unref() { return this; }, ref() { return this; } }; };
+globalThis.clearTimeout = (handle) => { timers.delete(handle?.id ?? handle); };
 
 const nothing = () => {}, channel = { emit: nothing, except: () => channel, to: () => channel }; channel.volatile = channel;
 let connect; const io = { to: () => channel, on: (event, run) => { if (event === 'connection') connect = run; }, sockets: { sockets: new Map() } };

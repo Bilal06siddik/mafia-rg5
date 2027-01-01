@@ -41,6 +41,8 @@ test('Mafia frame choices validate turn, charges, teammates and kill target', ()
   assert.ok(f({ targetId: 'm1' }));
   assert.ok(f({ targetId: 'm2' }));
   assert.ok(f({ killTarget: 'c1' }));
+  assert.ok(f({ killTargets: ['c2', 'c1'] }));
+  assert.equal(f({ killTargets: ['c2'] }), null);
   assert.ok(f({ targetId: 'nobody' }));
 });
 test('Victory: village, Mafia parity, and nothing in between', () => {

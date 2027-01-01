@@ -57,7 +57,8 @@
           <label class="rule"><span><b>Bodyguard</b><small>Joins when there are 8 or more players.</small></span><input id="settingBodyguard" type="checkbox" checked></label>
           <label class="rule"><span><b>Jester</b><small>Wins alone by getting voted out. Replaces a Civilian.</small></span><input id="settingJester" type="checkbox"></label>
           <label class="rule"><span><b>Doctor can repeat</b><small>May protect the same player two nights in a row. Self-protect is once per match.</small></span><input id="settingDoctorRepeat" type="checkbox"></label>
-          <label class="rule"><span><b>Mafia can frame</b><small>Twice per match, Mafia frames someone to read as Mafia to the Detective that night.</small></span><input id="settingMafiaFrame" type="checkbox"></label>
+          <label class="rule"><span><b>Mafia can frame</b><small>1 or 2 times per match, Mafia frames someone to read as Mafia to the Detective that night.</small></span><input id="settingMafiaFrame" type="checkbox"></label>
+          <label class="rule" id="mafiaFrameCountRow"><span><b>Frames per match</b><small>How many times the Mafia can frame someone.</small></span><select id="settingMafiaFrameCount"><option value="1">1</option><option value="2" selected>2</option></select></label>
         </div>
         <div id="rules-night" class="rules-page hidden" role="tabpanel" aria-labelledby="rulesTab-night">
           <label class="rule"><span><b>Night walks</b><small>Mafia, Doctor, Detective and Bodyguard walk to houses at night. Off: pick from a list.</small></span><input id="settingInfiltration" type="checkbox" checked></label>

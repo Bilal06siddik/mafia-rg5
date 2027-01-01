@@ -27,8 +27,7 @@ const SPAWNS = [
   { x: -4.2, z: 11.5 }, { x: 0, z: 6.5 }, { x: 0, z: 13.5 }
 ] ;
 
-const DEFAULT_SETTINGS = { gatherSeconds:40, roleReveal: true, doctorRepeat: false, mafiaFrame: false, infiltration: true, footprints: false, weather: true, nightSeconds: 45, returnSeconds: 50, discussionSeconds: 90, votingSeconds: 30, rolePreset: 'expanded', mafiaCount: 0, jester: false, voice: true, callRoles: true, lastWords: true, letters: false, tomatoes: true, secretVotes: false };
-const MAFIA_FRAME_CHARGES = 2;
+const DEFAULT_SETTINGS = { gatherSeconds:40, roleReveal: true, doctorRepeat: false, mafiaFrame: false, mafiaFrameCount: 2, infiltration: true, footprints: false, weather: true, nightSeconds: 45, returnSeconds: 50, discussionSeconds: 90, votingSeconds: 30, rolePreset: 'expanded', mafiaCount: 0, jester: false, voice: true, callRoles: true, lastWords: true, letters: false, tomatoes: true, secretVotes: false };
 const CLOSE_SOUND_RADIUS = 7.5;
 const WEATHER_TYPES = ['CLEAR','RAIN','FOG','WIND','STORM','BLACKOUT','SNOW'];
 const HOUSE_RING = HOUSE.ring, HOUSE_DEPTH = HOUSE.D;
@@ -461,7 +460,7 @@ function beginNightActions(room,forceSleep=false) {
   // Dead roles still get a short fake turn so nobody can tell who is gone.
   const dealt=new Set(g.roster.map(r=>r.role)); g.nightWindows={...room.windows}; g.nightLamps={...room.lamps}; for(const p of room.players.values())p.heard={};
   const total=g.roster.length,mafias=g.roster.filter(r=>r.role==='MAFIA').length,quiet=QUIET_FIRST_NIGHT&&g.round===1&&(total<6||mafias*2>=total-1),guards=NIGHT_ROLES.filter(r=>dealt.has(r)&&!['MAFIA','DETECTIVE'].includes(r)); g.quiet=quiet;
-  g.nightOrder=[...shuffle(guards),...(dealt.has('MAFIA')&&!quiet?['MAFIA']:[]),...(dealt.has('DETECTIVE')?['DETECTIVE']:[])];
+  g.nightOrder=[...shuffle(guards),...(dealt.has('MAFIA')&&!quiet?['MAFIA']:[]),...(dealt.has('DETECTIVE')&&!quiet?['DETECTIVE']:[])];
   g.turnIndex=-1; g.turnRole=null; newDreams(room);
   io.to(room.code).emit('hostAnnouncement',{phase:'NIGHT_ACTIONS',message:g.quiet?'The village is asleep. The Mafia rests tonight.':'The village is asleep. The night has begun.'}); io.to(room.code).emit('weatherChanged',{weather:g.weather,round:g.round});
   if(g.settings.weather&&g.weather==='BLACKOUT'){g.blackoutUntil=Date.now()+18000;io.to(room.code).emit('environmentEvent',{type:'BLACKOUT',message:'A village-wide power failure cuts the lamps.'});}
@@ -503,12 +502,12 @@ function submitNight(room,actor,targetId){
     if(!g.sleeping.has(targetId))return reject('That player has not gone to sleep yet.');
     if(g.settings.infiltration&&(!victim?.house||houseAt(hc,actor.position.x,actor.position.z)!==victim.house||!nearHouseInterior(room,actor,victim.house,2.6)))return reject('Get inside their house and stand next to the bed first.');
     pushEvent(room,{type:'INFILTRATION',actorId:id,targetId,x:actor.position.x,z:actor.position.z});
-    g.actions.mafia.set(id,targetId); g.framedTonight?.delete(targetId); trackShadow(room,id,actor.position,true);
+    g.actions.mafia.set(id,targetId); trackShadow(room,id,actor.position,true);
     for(const mate of roleIds(room,'MAFIA'))if(mate!==id)io.to(mate).emit('mafiaPick',{from:actor.name,targetId,targetName:victim.name});
     walkBack=Boolean(g.settings.infiltration);
   } else if(role==='DOCTOR'){
     if(g.settings.infiltration&&targetId!==id){const target=room.players.get(targetId);if(!target?.house||!nearHousePorch(room,actor,target.house))return reject('Walk to their front porch first.');walkBack=true;}
-    if(targetId===id)(g.doctorSelfUsed||=new Set()).add(id);
+    if(targetId===id&&!g.quiet)(g.doctorSelfUsed||=new Set()).add(id);
     g.actions.doctor={playerId:id,targetId};
   } else if(role==='BODYGUARD'){
     if(g.settings.infiltration){const target=room.players.get(targetId);if(!target?.house||!nearHousePorch(room,actor,target.house))return reject('Walk to their front porch first.');walkBack=true;}
@@ -529,7 +528,13 @@ function submitNight(room,actor,targetId){
 // The Mafia has chosen and everyone who protects went before, so tonight's result is final (server/rules.js). The victim becomes a ghost now.
 // Nothing here may reach the living: not even an extra message, and a saved player is told nothing either.
 function strike(room){
-  const g=room.game; if(g.verdict)return; g.verdict=resolveNightActions({actions:g.actions,alive:g.alive,roles:g.roles}); const id=g.verdict.killed,victim=room.players.get(id); if(g.verdict.target)tapeMark(room,id?{k:'KILL',to:id}:{k:'SAVED',to:g.verdict.target,by:g.verdict.savedBy}); if(!id)return;
+  const g=room.game; if(g.verdict)return; g.verdict=resolveNightActions({actions:g.actions,alive:g.alive,roles:g.roles});
+  if(g.verdict.target&&g.framedTonight?.delete(g.verdict.target)){
+    g.mafiaFramesLeft=(g.mafiaFramesLeft||0)+1;
+    const targetName=room.players.get(g.verdict.target)?.name||'Player';
+    for(const mate of roleIds(room,'MAFIA'))io.to(mate).emit('mafiaFrameRefunded',{targetId:g.verdict.target,targetName,framesLeft:g.mafiaFramesLeft});
+  }
+  const id=g.verdict.killed,victim=room.players.get(id); if(g.verdict.target)tapeMark(room,id?{k:'KILL',to:id}:{k:'SAVED',to:g.verdict.target,by:g.verdict.savedBy}); if(!id)return;
   g.pendingVictim=id; g.struckAt=Date.now(); g.victimMic=victim?.voice?.mic||'none'; if(victim)stopDreaming(victim); io.to(id).emit('youWereKilled',{});
   for(const p of room.players.values())if(p.connected&&!p.isBot&&isGhost(room,p.id)){io.to(p.id).emit('gameState',gameStateFor(room,p.id));io.to(p.id).emit('roomUpdated',publicRoom(room,p.id));}
   sendGhost(room,id);
@@ -615,7 +620,7 @@ function resolveVotes(room){
   g.timer=setTimeout(()=>afterVote(room),pause(hold));
 }
 function afterVote(room){const g=room.game;if(g.phase!=='ROUND_COMPLETE')return;g.lastWords=null;const w=g.pendingWinner;g.pendingWinner=null;if(w)finishGame(room,w);else beginNight(room);}
-function finishGame(room,winner){const g=room.game;g.pendingVictim=null;g.lastWords=null;stopGameTimer(g);const hc=houseCountOf(room);g.turnRole=null;for(const pl of room.players.values()){pl.awake=false;if(pl.sleeping){pl.sleeping=false;if(pl.house){const ex=houseBedExit(hc,pl.house);pl.position={x:ex.x,y:0,z:ex.z};}io.to(room.code).emit('playerSleep',{id:pl.id,sleeping:false,position:pl.position,yaw:pl.yaw,eliminated:!g.alive.has(pl.id)});}}for(const id of [...room.players.keys()])releaseSeat(room,id);g.phase='RESULTS';g.winner=winner;g.pendingWinner=null;g.deadline=null;io.to(room.code).emit('hostAnnouncement',{phase:'RESULTS',message:`The match is over. ${winner} wins.`});g.endedAt=Date.now();g.results={...buildResults(room,winner),dreams:publishDreams(room)};room.mvpIds=new Set(g.results.best||[]);book.addMatch(g.results);const syncedBooks=book.exportBooks();if(Object.keys(syncedBooks).length)io.to(room.code).emit('recordBooks',syncedBooks);emitGame(room);io.to(room.code).emit('matchResults',g.results);for(const p of room.players.values())if(!p.isBot)fun.greet(room,p.id);const ended=g.endedAt;setTimeout(()=>{if(rooms.get(room.code)===room&&g.phase==='RESULTS'&&g.endedAt===ended)raiseDead(room);},RISE_MS).unref();}
+function finishGame(room,winner){const g=room.game;g.pendingVictim=null;g.lastWords=null;stopGameTimer(g);const hc=houseCountOf(room);g.turnRole=null;for(const pl of room.players.values()){pl.awake=false;if(pl.sleeping){pl.sleeping=false;if(pl.house){const ex=houseBedExit(hc,pl.house);pl.position={x:ex.x,y:0,z:ex.z};}io.to(room.code).emit('playerSleep',{id:pl.id,sleeping:false,position:pl.position,yaw:pl.yaw,eliminated:!g.alive.has(pl.id)});}}for(const id of [...room.players.keys()])releaseSeat(room,id);g.phase='RESULTS';g.winner=winner;g.pendingWinner=null;g.deadline=null;io.to(room.code).emit('hostAnnouncement',{phase:'RESULTS',message:`The match is over. ${winner} wins.`});g.endedAt=Date.now();g.results={...buildResults(room,winner),dreams:publishDreams(room)};room.mvpIds=new Set(g.results.best||[]);book.addMatch(g.results);emitGame(room);io.to(room.code).emit('matchResults',g.results);const syncedBooks=book.exportBooks();if(Object.keys(syncedBooks).length)io.to(room.code).emit('recordBooks',{phase:'RESULTS',books:syncedBooks});for(const p of room.players.values())if(!p.isBot)fun.greet(room,p.id);const ended=g.endedAt;setTimeout(()=>{if(rooms.get(room.code)===room&&g.phase==='RESULTS'&&g.endedAt===ended)raiseDead(room);},RISE_MS).unref();}
 const RISE_MS=4000; // the winner is on the screen first
 function raiseDead(room){const g=room.game,all=[...room.players.values()],dead=all.filter(p=>!p.spectator&&!g.alive.has(p.id));if(!dead.length)return;g.bodyInBed=null;g.risen=new Set(dead.map(p=>p.id));for(const p of dead){const a=(all.indexOf(p)+.5)*Math.PI*2/all.length;Object.assign(p,{position:{x:Math.sin(a)*6.3,y:0,z:Math.cos(a)*6.3},yaw:a,sleeping:false,awake:false,lastPositionAt:Date.now()});}emitGame(room);emitRoom(room);tellPlaces(room,dead);}
 function tellPlaces(room,list){io.to(room.code).emit('playersPlaced',list.map(p=>({id:p.id,position:p.position,yaw:p.yaw})));}
@@ -827,7 +832,7 @@ io.on('connection', socket => {
     if(!(TEST&&env.TEST_ROLES)){for(const id of ids){const key=historyKey(room.players.get(id));room.roleHistory.set(key,pushRoleHistory(room.roleHistory.get(key),g.roles.get(id)));}}
     g.alive=new Set(ids);g.confirmations.clear();g.sleeping=new Set();g.events=[];g.phase='ROLE_CONFIRMATION';g.round=0;g.winner=null;g.turnRole=null;g.actions={mafia:new Map(),doctor:null,detective:null,bodyguard:null};g.votes.clear();
     g.houseCount=ids.length;
-    g.startedAt=Date.now();g.matchId=`${room.code}:${g.startedAt}`;g.dreamt=new Map();g.history=[];g.plays=[];g.tape=[];g.log=[];g.left=[];g.traces=[];g.results=null;g.pendingWinner=null;g.lastWords=null;g.lastProtected=null;g.doctorSelfUsed=new Set();g.mafiaFramesLeft=g.settings.mafiaFrame?MAFIA_FRAME_CHARGES:0;g.framedTonight=new Set();g.mafiaFramed=new Set();g.bets=new Map();room.ghostChat=[];for(const p of room.players.values())p.ghost=null;g.lastLetters=null;g.risen=null;g.stats={kills:[],doctorSaves:0,guardSaves:0,investigations:[],votes:0,skips:0};
+    g.startedAt=Date.now();g.matchId=`${room.code}:${g.startedAt}`;g.dreamt=new Map();g.history=[];g.plays=[];g.tape=[];g.log=[];g.left=[];g.traces=[];g.results=null;g.pendingWinner=null;g.lastWords=null;g.lastProtected=null;g.doctorSelfUsed=new Set();g.mafiaFramesLeft=g.settings.mafiaFrame?(g.settings.mafiaFrameCount===1?1:2):0;g.framedTonight=new Set();g.mafiaFramed=new Set();g.bets=new Map();room.ghostChat=[];for(const p of room.players.values())p.ghost=null;g.lastLetters=null;g.risen=null;g.stats={kills:[],doctorSaves:0,guardSaves:0,investigations:[],votes:0,skips:0};
     g.roster=ids.map(id=>{const p=room.players.get(id);p.spectator=false;if(p.isBot)p.brain=newBrain();return {id,name:p.name,role:g.roles.get(id),isBot:Boolean(p.isBot),character:p.character||null};});
     logEvent(room,'MATCH_START','PUBLIC',{players:ids.length});for(const r of g.roster)logEvent(room,'ROLE','PLAYER',{role:r.role},{to:r.id});
     // Players who are not connected at start are not part of this match.
@@ -869,7 +874,7 @@ io.on('connection', socket => {
   });
   socket.on('updateSettings',(payload={})=>{
     const code=socketRoom.get(socket.data.pid),room=rooms.get(code),g=room?.game; if(!room||!g||room.hostId!==socket.data.pid||g.phase!=='LOBBY')return;
-    const s=g.settings; if([0,1,2,3,4,5].includes(payload.mafiaCount))s.mafiaCount=payload.mafiaCount; if(typeof payload.jester==='boolean')s.jester=payload.jester; if(typeof payload.callRoles==='boolean')s.callRoles=payload.callRoles; if(typeof payload.lastWords==='boolean')s.lastWords=payload.lastWords; if(typeof payload.letters==='boolean')s.letters=payload.letters; if(typeof payload.tomatoes==='boolean')s.tomatoes=payload.tomatoes; if(typeof payload.secretVotes==='boolean')s.secretVotes=payload.secretVotes; if(typeof payload.doctorRepeat==='boolean')s.doctorRepeat=payload.doctorRepeat; if(typeof payload.mafiaFrame==='boolean')s.mafiaFrame=payload.mafiaFrame; if(typeof payload.roleReveal==='boolean')s.roleReveal=payload.roleReveal; if(typeof payload.infiltration==='boolean')s.infiltration=payload.infiltration; if(typeof payload.footprints==='boolean')s.footprints=payload.footprints; if(typeof payload.weather==='boolean')s.weather=payload.weather; if(typeof payload.voice==='boolean'){s.voice=payload.voice;if(!s.voice)for(const p of room.players.values())p.voice=null;} if(['classic','expanded'].includes(payload.rolePreset))s.rolePreset=payload.rolePreset;
+    const s=g.settings; if([0,1,2,3,4,5].includes(payload.mafiaCount))s.mafiaCount=payload.mafiaCount; if(typeof payload.jester==='boolean')s.jester=payload.jester; if(typeof payload.callRoles==='boolean')s.callRoles=payload.callRoles; if(typeof payload.lastWords==='boolean')s.lastWords=payload.lastWords; if(typeof payload.letters==='boolean')s.letters=payload.letters; if(typeof payload.tomatoes==='boolean')s.tomatoes=payload.tomatoes; if(typeof payload.secretVotes==='boolean')s.secretVotes=payload.secretVotes; if(typeof payload.doctorRepeat==='boolean')s.doctorRepeat=payload.doctorRepeat; if(typeof payload.mafiaFrame==='boolean')s.mafiaFrame=payload.mafiaFrame; if([1,2].includes(payload.mafiaFrameCount))s.mafiaFrameCount=payload.mafiaFrameCount; if(typeof payload.roleReveal==='boolean')s.roleReveal=payload.roleReveal; if(typeof payload.infiltration==='boolean')s.infiltration=payload.infiltration; if(typeof payload.footprints==='boolean')s.footprints=payload.footprints; if(typeof payload.weather==='boolean')s.weather=payload.weather; if(typeof payload.voice==='boolean'){s.voice=payload.voice;if(!s.voice)for(const p of room.players.values())p.voice=null;} if(['classic','expanded'].includes(payload.rolePreset))s.rolePreset=payload.rolePreset;
     for(const k of ['gatherSeconds','nightSeconds','returnSeconds','discussionSeconds','votingSeconds'])if(Number.isInteger(payload[k]))s[k]=Math.max(TEST?1:k==='nightSeconds'?30:15,Math.min(120,payload[k]));
     emitGame(room); socket.emit('settingsUpdated',s);
   });
@@ -933,7 +938,7 @@ io.on('connection', socket => {
     const reject=m=>{if(!me.isBot)io.to(me.id).emit('actionRejected',{message:m,submitted:hasActed(g,me.id)});};
     if(!g.settings.mafiaFrame)return reject('Framing is turned off in this room.');
     if(!me.awake)return reject('Stay asleep.');
-    const targetId=payload.targetId,err=frameChoiceError({role:g.roles.get(me.id),turnRole:g.turnRole,actorId:me.id,targetId,alive:g.alive,roles:g.roles,framesLeft:g.mafiaFramesLeft||0,alreadyFramed:Boolean(g.framedTonight?.size),killTarget:g.actions.mafia.get(me.id)||null});
+    const targetId=payload.targetId,err=frameChoiceError({role:g.roles.get(me.id),turnRole:g.turnRole,actorId:me.id,targetId,alive:g.alive,roles:g.roles,framesLeft:g.mafiaFramesLeft||0,alreadyFramed:Boolean(g.framedTonight?.size),killTargets:[...g.actions.mafia.values()]});
     if(err)return reject(err);
     const targetName=room.players.get(targetId)?.name||'Player';
     (g.framedTonight||=new Set()).add(targetId); (g.mafiaFramed||=new Set()).add(me.id); g.mafiaFramesLeft=Math.max(0,(g.mafiaFramesLeft||0)-1);

@@ -80,4 +80,4 @@ export function openCard(name, look = null) {
   };
   show(); loadRecords((failed) => { if (!failed && recordsOpen() && $('recordsTitle').textContent === name) show(); });
 }
-export function initRecords(s, hooks) { socket = s; h = hooks; socket.on('recordBooks', (books) => { mergeSavedBooks(books); loadRecords(); }); document.querySelectorAll('.group-records').forEach((b) => b.addEventListener('click', openTable)); $('recordsClose').onclick = closeRecords; }
+export function initRecords(s, hooks) { socket = s; h = hooks; socket.on('recordBooks', (payload) => { const books = payload?.books && typeof payload.books === 'object' ? payload.books : payload; mergeSavedBooks(books); loadRecords(); }); document.querySelectorAll('.group-records').forEach((b) => b.addEventListener('click', openTable)); $('recordsClose').onclick = closeRecords; }
