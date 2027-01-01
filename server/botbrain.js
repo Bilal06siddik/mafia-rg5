@@ -23,11 +23,11 @@ export function chooseVote(b, { me, role, alive, mates = [], rng = Math.random }
   if (scored[0][1] < 1.5 && rng() < (role === 'MAFIA' ? .15 : .35)) return null;   // nothing solid: often skips
   return scored[0][0];
 }
-export function chooseNight(b, { me, role, alive, mates = [], matePick = null, lastProtected = null, doctorRepeat = true, rng = Math.random }) {
+export function chooseNight(b, { me, role, alive, mates = [], matePick = null, lastProtected = null, doctorRepeat = true, doctorSelfUsed = false, rng = Math.random }) {
   digest(b, me, alive);
   if (role === 'MAFIA' && matePick && alive.has(matePick)) return matePick;
   let pool = [...alive].filter((id) => id !== me && !mates.includes(id));
-  if (role === 'DOCTOR') { if (rng() < .25) pool = [me]; if (!doctorRepeat) pool = pool.filter((id) => id !== lastProtected); if (!pool.length) pool = [...alive].filter((id) => id !== lastProtected); }
+  if (role === 'DOCTOR') { if (!doctorSelfUsed && rng() < .25) pool = [me]; if (!doctorRepeat) pool = pool.filter((id) => id !== lastProtected); if (!pool.length) pool = [...alive].filter((id) => id !== lastProtected && !(doctorSelfUsed && id === me)); }
   if (role === 'DETECTIVE') { const fresh = pool.filter((id) => !b.known.has(id)); if (fresh.length) pool = fresh; }
   // Mafia: prefer players who voted against us. Detective: check suspects. Protectors: guard people we trust.
   const w = pool.map((id) => { const s = b.sus.get(id) || 0; return Math.max(.2, role === 'MAFIA' || role === 'DETECTIVE' ? 1 + Math.max(0, s) : 1.5 - s * .4); });

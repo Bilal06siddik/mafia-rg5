@@ -137,13 +137,10 @@ longTest('I. Night privacy: nobody else learns who woke up, which door moved or 
     assert.equal(at.filter((x) => x.e === 'playerMoved' && x.d.id === maf.id).length, 0, 'movement leak'); assert.equal(at.filter((x) => x.e === 'playerSleep' && x.d.id !== c.id).length, 0, 'sleep leak');
     for (const r of at.filter((x) => x.e === 'roomUpdated')) { const p = r.d.players.find((q) => q.id === maf.id), home = toWorld(maf.home.house, n, -2, -1.5); assert.ok(!p.position || Math.hypot(p.position.x - home.x, p.position.z - home.z) < .8, 'position leak'); assert.ok(Object.values(r.d.doors).every((o) => !o), 'door snapshot leak'); assert.equal(p.awake, undefined); }
     assert.ok(c.log.every((x) => x.e === 'privateRole' ? x.d.role !== 'MAFIA' : x.e !== 'roomUpdated' || x.d.players.every((p) => p.role === undefined)), 'role leak'); }
-  assert.ok(m.cs.slice(1).some((c) => [...c.journal.values()].some((e) => e.source === 'heard')), 'sounds are written in the journal');
-  // Morning: the door left open can be inspected and shared
+  assert.ok(m.cs.slice(1).every((c) => ![...c.journal.values()].some((e) => e.source === 'heard')), 'sounds are a gimmick and never written to the journal');
+  // Morning: the open door is still physically visible, though there are no evidence clues or R inspect.
   const det = m.cs[2], vh = victim.home.house; await det.until((c) => c.st.phase === 'MORNING'); await wait(80); assert.equal(det.room.doors[vh], true, 'the open door is visible in the morning');
-  det.pos = { ...det.me().position }; const step = async (p) => { for (;;) { const dx = p.x - det.pos.x, dz = p.z - det.pos.z, d = Math.hypot(dx, dz); if (d < .02) return; const k = Math.min(1, .34 / d); det.pos = { x: det.pos.x + dx * k, z: det.pos.z + dz * k }; det.s.emit('playerMove', { position: { ...det.pos, y: 0 }, yaw: Math.atan2(-dx, -dz), moving: true, sprinting: true }); await wait(50); } }, W = (h, x, z) => toWorld(h, n, x, z), own = det.home.house;
-  await step(W(own, 0, 1.4)); det.s.emit('doorState', { house: own, open: true }); await wait(60); await step(W(own, 0, 5)); await step(W(vh, 0, 6)); await step(W(vh, 0, 4.4));
-  det.s.emit('inspectNearbyEvidence'); await wait(80); const clue = [...det.journal.values()].find((e) => e.kind === 'DOOR' && e.source === 'inspected'); assert.ok(clue, 'inspecting the open door gives a clue'); assert.doesNotMatch(JSON.stringify(clue), /P\d/, 'no names');
-  det.s.emit('shareEvidence', { id: clue.id }); await wait(80); assert.equal([...other.journal.values()].find((e) => e.source === 'shared').sharedBy, 'P2'); m.close();
+  m.close();
 });
 test('J. Late joiner is a spectator and plays the next match; names are unique; second match starts clean', async () => {
   const m = await match(six); const late = new Client(m.srv.port, 'P3'); await late.ready; const r = await late.ask('joinRoom', { name: 'P3', code: m.code, resumeToken: late.token }); late.id = r.selfId; assert.ok(r.ok && r.spectator);
@@ -243,11 +240,11 @@ test('R. Host drops for a moment: nobody else becomes host or gets the seat alon
   assert.equal(spy.got('seatGranted').length, 0); assert.equal(m.cs[1].room.hostId, m.cs[0].id, 'still the host'); assert.equal(m.cs[2].got('playerReconnected').length, 0);
   const me = new Client(m.srv.port, 'P0'); await me.ready; const r = await me.ask('resumeSession', { resumeToken: m.cs[0].token }); assert.ok(r.ok); assert.equal(r.room.hostId, m.cs[0].id); me.s.close(); spy.s.close(); m.close();
 });
-test('S. Doctor, Detective and Bodyguard walk freely at night, leave doors open and make noise; holding E keeps a door silent', async () => {
+test('S. Doctor, Detective and Bodyguard walk freely at night, leave doors open and make noise right outside a sleeper; holding E keeps a door silent', async () => {
   const roles = ['MAFIA', 'DOCTOR', 'DETECTIVE', 'BODYGUARD', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN'], m = await match(roles, { infiltration: true, nightSeconds: 4, rolePreset: 'expanded' }, { QA_NO_SPEEDCHECK: '1' }), n = 8, walkers = { DOCTOR: 1, DETECTIVE: 2, BODYGUARD: 3 }, spot = {};
-  await m.night({}, async (r) => { const c = m.cs[walkers[r]]; if (!c) return; const h = c.home.house, go = async (x, z) => { c.s.emit('playerMove', { position: { ...toWorld(h, n, x, z), y: 0 }, moving: true, sprinting: true }); await wait(120); };
-    const doors = () => m.cs.flatMap((x) => x.got('nightSound').filter((s) => s.kind === 'DOOR')).length, before = doors(); await go(0, 1.5); c.s.emit('doorState', { house: h, open: true, quiet: true }); await wait(60); assert.equal(doors(), before, `${r}: holding E is silent`);
-    c.s.emit('doorState', { house: h, open: false }); await wait(60); assert.ok(doors() > before, `${r}: a normal door is heard`); c.s.emit('doorState', { house: h, open: true }); for (const z of [3, 4.5, 6, 7.5]) await go(0, z); assert.equal(c.got('positionCorrection').length, 0, `${r} was held back`); spot[r] = h; });
+  await m.night({}, async (r) => { const c = m.cs[walkers[r]]; if (!c) return; const h = c.home.house, target = m.cs[4], th = target.home.house, go = async (house, x, z) => { c.s.emit('playerMove', { position: { ...toWorld(house, n, x, z), y: 0 }, moving: true, sprinting: true }); await wait(120); };
+    const doors = () => target.got('nightSound').filter((s) => s.kind === 'DOOR').length, before = doors(); await go(th, 0, HOUSE.D / 2 + 1.2); c.s.emit('doorState', { house: th, open: true, quiet: true }); await wait(60); assert.equal(doors(), before, `${r}: holding E is silent`);
+    c.s.emit('doorState', { house: th, open: false }); await wait(60); assert.ok(doors() > before, `${r}: a normal door right outside is heard`); await go(h, 0, 1.5); c.s.emit('doorState', { house: h, open: true }); for (const z of [3, 4.5, 6, 7.5]) await go(h, 0, z); assert.equal(c.got('positionCorrection').length, 0, `${r} was held back`); spot[r] = h; });
   assert.equal(Object.keys(spot).length, 3); const view = m.cs[5]; await view.until((c) => c.room.game.phase === 'MORNING'); for (const h of Object.values(spot)) assert.equal(view.room.doors[h], true, 'the door is still open at dawn');
   assert.ok(m.cs.every((c) => c.st.players.find((p) => p.id === c.id).alive)); m.close();
 });
@@ -256,7 +253,7 @@ test('T. When a suspect leaves during the vote, their voters may choose again', 
   const m = await match(six, { votingSeconds: 2 }); await m.night({}); await m.cs[1].until((c) => c.st.phase === 'VOTING'); for (const i of [0, 1, 2]) m.cs[i].s.emit('submitVote', { targetId: m.cs[5].id }); m.cs[3].s.emit('submitVote', { targetId: m.cs[4].id }); await wait(80);
   m.cs[5].s.emit('leaveRoom'); await m.cs[0].until((c) => c.got('actionState').some((a) => !a.submitted)); for (const i of [0, 1, 2]) m.cs[i].s.emit('submitVote', { targetId: m.cs[3].id }); await m.cs[1].until((c) => c.st.phase !== 'VOTING'); await wait(60); assert.ok(!isAlive(m, 3)); assert.ok(isAlive(m, 4)); m.close();
 });
-test('U. Hidden night turns, Doctor porch visit, Detective-last 3D trails, and adjacent-house clues', async () => {
+test('U. Hidden night turns, Doctor & Detective porch visits, Detective-last 3D trails, and no heard journal clues', async () => {
   const m = await match(['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN'], { infiltration: true, footprints: true, nightSeconds: 6, returnSeconds: 1, gatherSeconds: 1 }, { QA_NO_SPEEDCHECK: '1' });
   const [maf, doc, det] = m.cs, victim = m.cs[3], n = 6, order = [];
   const moveTo = (c, h, x, z) => c.s.emit('playerMove', { position: { ...toWorld(h, n, x, z), y: 0 }, moving: true, sprinting: true });
@@ -275,6 +272,9 @@ test('U. Hidden night turns, Doctor porch visit, Detective-last 3D trails, and a
       doc.s.emit('submitNightAction', { targetId: victim.id }); await wait(60);
       moveTo(doc, doc.home.house, -1, -1); await wait(50);
     } else if (role === 'DETECTIVE') {
+      det.s.emit('submitNightAction', { targetId: maf.id }); await wait(60);
+      assert.ok(det.got('actionRejected').some((r) => /porch|door/i.test(r.message)), 'Detective must walk to porch');
+      moveTo(det, maf.home.house, 0, HOUSE.D / 2 + 1.2); await wait(50);
       det.s.emit('submitNightAction', { targetId: maf.id }); await wait(60); det.s.emit('submitNightAction', { targetId: victim.id }); await wait(60);
       assert.equal(det.me().sleeping, false, 'the Detective may still follow the trails after checking a player');
     }
@@ -286,16 +286,50 @@ test('U. Hidden night turns, Doctor porch visit, Detective-last 3D trails, and a
   const notes = (c) => c.got('privateEvidence').filter((e) => e.kind === 'INVESTIGATION').map((e) => [e.targetId, e.result, e.round]); assert.deepEqual(notes(det), [[maf.id, 'MAFIA', 1]], 'the journal keeps the check for the list'); for (const c of m.cs) if (c !== det) assert.deepEqual(notes(c), []);
   assert.ok(det.got('detectiveTrails').length === 1 && det.got('detectiveTrails')[0].footprints.length > 0, 'Detective received 3D night trails');
   for (const c of m.cs) if (c !== det) assert.equal(c.got('detectiveTrails').length, 0, `${c.name} must not receive detectiveTrails`);
-  for (const c of m.cs) for (const e of c.journal.values()) if (e.source === 'heard') assert.doesNotMatch(e.clue, /mafia|doctor|detective|bodyguard/i, 'heard clues must not reveal roles');
+  for (const c of m.cs) for (const e of c.journal.values()) assert.notEqual(e.source, 'heard', 'heard sounds must not be written to the journal');
   m.close();
 });
-test('V. Sleepers hear which side a sound comes from; the vote opens early when everyone is ready', async () => {
+test('U2. Doctor self-protect works only once per match; optional Mafia frame flips Detective result for that night', async () => {
+  const m = await match(['MAFIA', 'DOCTOR', 'DETECTIVE', 'CIVILIAN', 'CIVILIAN', 'CIVILIAN'], { mafiaFrame: true, doctorRepeat: true });
+  const [maf, doc, det, civ] = m.cs;
+  // Night 1: Doctor self-protects (ok), Mafia frames civ & kills P4, Detective checks civ -> reads MAFIA
+  await m.night({}, async (role) => {
+    if (role === 'DOCTOR') { doc.s.emit('submitNightAction', { targetId: doc.id }); await wait(50); }
+    else if (role === 'MAFIA') {
+      maf.s.emit('submitMafiaFrame', { targetId: civ.id }); await wait(50);
+      assert.equal(maf.got('mafiaFrameSet').at(-1).framesLeft, 1);
+      maf.s.emit('submitNightAction', { targetId: m.cs[4].id }); await wait(50);
+    } else if (role === 'DETECTIVE') {
+      det.s.emit('submitNightAction', { targetId: civ.id }); await wait(50);
+    }
+  });
+  assert.equal(det.got('privateInvestigation').at(-1).result, 'MAFIA', 'framed villager reads as Mafia');
+  assert.equal(isAlive(m, 4), false);
+  await m.vote({ 0: null, 1: null, 2: null, 3: null, 5: null });
+  // Night 2: Doctor self-protect is refused (even with doctorRepeat: true). Frame expired so Detective re-check reads NOT_MAFIA.
+  await m.night({}, async (role) => {
+    if (role === 'DOCTOR') {
+      doc.s.emit('submitNightAction', { targetId: doc.id }); await wait(50);
+      assert.ok(doc.got('actionRejected').some((r) => /once per match/i.test(r.message)), 'second self-protect refused');
+      doc.s.emit('submitNightAction', { targetId: civ.id }); await wait(50);
+    } else if (role === 'DETECTIVE') {
+      det.s.emit('submitNightAction', { targetId: civ.id }); await wait(50);
+    }
+  });
+  assert.equal(det.got('privateInvestigation').at(-1).result, 'NOT_MAFIA', 'frame only lasted that night');
+  m.close();
+});
+test('V. Sleepers hear close-range sounds with direction; far sounds stay silent; the vote opens early when everyone is ready', async () => {
   const m = await match(six, { infiltration: true, nightSeconds: 3, discussionSeconds: 8 }, { QA_NO_SPEEDCHECK: '1' }), c = m.cs[3];
   await m.night({}, async (r) => {
-    if (r !== 'MAFIA') return; const w = m.cs[0], h = w.home.house, p = toWorld(h, 6, 0, HOUSE.D / 2 - .9);
-    w.s.emit('playerMove', { position: { x: p.x, y: 0, z: p.z }, yaw: 0, facing: 0, moving: true }); await wait(80); w.s.emit('doorState', { house: h, open: true }); await wait(80);
+    if (r !== 'MAFIA') return; const w = m.cs[0], h = w.home.house, th = c.home.house;
+    const pFar = toWorld(h, 6, 0, HOUSE.D / 2 - .9);
+    w.s.emit('playerMove', { position: { x: pFar.x, y: 0, z: pFar.z }, yaw: 0, facing: 0, moving: true }); await wait(80); w.s.emit('doorState', { house: h, open: true }); await wait(80);
+    assert.equal(m.cs.slice(1).flatMap((x) => x.got('nightSound')).length, 0, 'far doors are not heard across the village');
+    const pNear = toWorld(th, 6, 0, HOUSE.D / 2 + .8);
+    w.s.emit('playerMove', { position: { x: pNear.x, y: 0, z: pNear.z }, yaw: 0, facing: 0, moving: true }); await wait(80); w.s.emit('doorState', { house: th, open: true }); await wait(80);
   });
-  const doors = [1, 2, 3, 4, 5].flatMap((i) => m.cs[i].got('nightSound')); assert.ok(doors.length); assert.ok(doors.every((s) => ['left', 'right', 'ahead', 'behind'].includes(s.side) && Object.keys(s).length === 3));
+  const heard = c.got('nightSound'); assert.ok(heard.length); assert.ok(heard.every((s) => ['left', 'right', 'ahead', 'behind'].includes(s.side) && Object.keys(s).length === 3));
   await c.until((x) => x.st.phase === 'DISCUSSION'); const t = Date.now(); m.cs.slice(0, 5).forEach((x) => x.s.emit('readyToVote', true)); m.cs[1].s.emit('readyToVote', false); await wait(300);
   assert.equal(c.st.phase, 'DISCUSSION', 'one person can keep talking'); assert.equal(c.st.readyToVote.length, 4);
   m.cs[1].s.emit('readyToVote', true); m.cs[5].s.close(); await c.until((x) => x.st.phase === 'VOTING'); assert.ok(Date.now() - t < 4000, 'someone who lost connection does not hold it up');
@@ -400,16 +434,16 @@ test('Agent finds: far doors stay private, late spectators may watch, one tab pe
 
 test('Footprints: none by default, and the option gives only the Detective trails of whoever ran', async () => {
   const play = async (settings, sprinting) => {
-    const m = await match(six, { infiltration: true, nightSeconds: 4, ...settings }, { QA_NO_SPEEDCHECK: '1' }), maf = m.cs[six.indexOf('MAFIA')], det = m.cs[six.indexOf('DETECTIVE')];
-    await m.night({}, async (role) => { if (role !== 'MAFIA') return; const h = maf.home.house; for (const z of [4, 5]) { const p = toWorld(h, 6, 0, HOUSE.D / 2 + z); maf.s.emit('playerMove', { position: { x: p.x, y: 0, z: p.z }, yaw: 0, facing: 0, moving: true, sprinting }); } await wait(80); });
+    const m = await match(six, { infiltration: true, nightSeconds: 4, ...settings }, { QA_NO_SPEEDCHECK: '1' }), maf = m.cs[six.indexOf('MAFIA')], det = m.cs[six.indexOf('DETECTIVE')], sleeper = m.cs[3];
+    await m.night({}, async (role) => { if (role !== 'MAFIA') return; const h = sleeper.home.house; for (const z of [1.2, 0.8]) { const p = toWorld(h, 6, 0, HOUSE.D / 2 + z); maf.s.emit('playerMove', { position: { x: p.x, y: 0, z: p.z }, yaw: 0, facing: 0, moving: true, sprinting }); } await wait(80); });
     await det.until((c) => c.st.phase === 'MORNING'); await wait(60);
-    const others = m.cs.filter((c) => c !== det), out = { told: det.got('detectiveTrails').length, trail: det.got('detectiveTrails')[0]?.footprints.length || 0, leaked: others.flatMap((c) => c.got('detectiveTrails')).length, dawn: m.cs.flatMap((c) => c.got('dawnClues')).length, notes: m.cs.flatMap((c) => [...c.journal.values()]).filter((e) => /steps|footprint/i.test(e.clue)).length, heard: m.cs.flatMap((c) => c.got('nightSound')).length };
+    const others = m.cs.filter((c) => c !== det), out = { told: det.got('detectiveTrails').length, trail: det.got('detectiveTrails')[0]?.footprints.length || 0, leaked: others.flatMap((c) => c.got('detectiveTrails')).length, dawn: m.cs.flatMap((c) => c.got('dawnClues')).length, notes: m.cs.flatMap((c) => [...c.journal.values()]).filter((e) => /steps|footprint/i.test(e.clue)).length, heard: sleeper.got('nightSound').length };
     m.close(); return out;
   };
-  const [byDefault, walked, ran, noClues] = await Promise.all([play({}, true), play({ footprints: true }, false), play({ footprints: true }, true), play({ footprints: true, evidence: false }, true)]);
-  assert.equal(byDefault.told, 0, 'no trails by default, not even for the Detective'); assert.ok(byDefault.heard > 0, 'sleepers still hear steps');
-  assert.equal(walked.told, 1); assert.equal(walked.trail, 0, 'walking leaves no trail'); assert.ok(ran.trail > 0, 'running leaves a trail'); assert.ok(noClues.trail > 0, 'the option does not depend on clues');
-  for (const x of [byDefault, walked, ran, noClues]) { assert.equal(x.leaked, 0, 'only the Detective sees trails'); assert.equal(x.dawn, 0, 'the village sees no prints'); assert.equal(x.notes, 0, 'no footstep notes'); }
+  const [byDefault, walked, ran] = await Promise.all([play({}, true), play({ footprints: true }, false), play({ footprints: true }, true)]);
+  assert.equal(byDefault.told, 0, 'no trails by default, not even for the Detective'); assert.ok(byDefault.heard > 0, 'sleeper hears steps right outside');
+  assert.equal(walked.told, 1); assert.equal(walked.trail, 0, 'walking leaves no trail'); assert.ok(ran.trail > 0, 'running leaves a trail');
+  for (const x of [byDefault, walked, ran]) { assert.equal(x.leaked, 0, 'only the Detective sees trails'); assert.equal(x.dawn, 0, 'the village sees no prints'); assert.equal(x.notes, 0, 'no footstep notes'); }
 });
 
 test('Agent finds: in the lobby a new house never lands on somebody', async () => {

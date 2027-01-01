@@ -76,15 +76,28 @@ export function tallyVotes(votes, alive) {
 }
 
 /** Reason a night choice is not allowed, or null. Position checks happen in the server. */
-export function nightChoiceError({ role, turnRole, actorId, targetId, alive, roles, already, doctorRepeat = true, lastProtected = null }) {
+export function nightChoiceError({ role, turnRole, actorId, targetId, alive, roles, already, doctorRepeat = true, lastProtected = null, doctorSelfUsed = false }) {
   if (!alive.has(actorId)) return 'You are out of the game.';
   if (role !== turnRole) return 'It is not your turn. Stay asleep.';
   if (already) return 'You have already chosen.';
   if (typeof targetId !== 'string' || !alive.has(targetId)) return 'That target is no longer available.';
   if (targetId === actorId && role !== 'DOCTOR') return 'You cannot choose yourself.';
+  if (role === 'DOCTOR' && targetId === actorId && doctorSelfUsed) return 'You can only protect yourself once per match.';
   if (role === 'MAFIA' && roles.get(targetId) === 'MAFIA') return 'You cannot target your own teammate.';
   if (role === 'DOCTOR' && !doctorRepeat && targetId === lastProtected) return 'You cannot protect the same player two nights in a row.';
   if (!['MAFIA', 'DOCTOR', 'DETECTIVE', 'BODYGUARD'].includes(role)) return 'Your role has no night ability.';
+  return null;
+}
+
+/** Reason a Mafia frame choice is not allowed, or null. */
+export function frameChoiceError({ role, turnRole, actorId, targetId, alive, roles, framesLeft = 0, alreadyFramed = false, killTarget = null }) {
+  if (!alive.has(actorId)) return 'You are out of the game.';
+  if (role !== 'MAFIA' || turnRole !== 'MAFIA') return 'You can only frame someone on the Mafia turn.';
+  if (framesLeft <= 0) return 'You have no frames left this match.';
+  if (alreadyFramed) return 'You already framed someone tonight.';
+  if (typeof targetId !== 'string' || !alive.has(targetId)) return 'That target is no longer available.';
+  if (targetId === actorId || roles.get(targetId) === 'MAFIA') return 'You cannot frame yourself or a teammate.';
+  if (killTarget && targetId === killTarget) return 'You cannot frame the player you are attacking tonight.';
   return null;
 }
 

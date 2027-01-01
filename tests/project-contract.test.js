@@ -35,11 +35,11 @@ test('night resolution protects targets atomically and a Mafia split still kills
 });
 
 test('phases 4–8 systems have server/client event paths', () => {
-  for (const event of ['sleepAtHome', 'worldInteraction', 'playerGesture', 'updateSettings', 'inspectNearbyEvidence']) {
+  for (const event of ['sleepAtHome', 'worldInteraction', 'playerGesture', 'updateSettings', 'submitMafiaFrame']) {
     assert.ok(server.includes(`socket.on('${event}'`), `server handler missing: ${event}`);
     assert.ok(client.includes(`emit('${event}'`), `client emitter missing: ${event}`);
   }
-  for (const event of ['privateEvidence', 'weatherChanged', 'playerSleep', 'worldObjectState', 'hostAnnouncement']) {
+  for (const event of ['privateEvidence', 'weatherChanged', 'playerSleep', 'worldObjectState', 'hostAnnouncement', 'mafiaFrameSet']) {
     assert.ok(server.includes(`'${event}'`), `server event missing: ${event}`);
     assert.ok(client.includes(`'${event}'`), `client listener missing: ${event}`);
   }
@@ -75,7 +75,7 @@ test('house owners are public; only walking night roles receive the target list'
   const publicRoom = server.match(/function publicRoom\(room, viewerId=null\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
   assert.ok(publicRoom.length > 0);
   assert.match(publicRoom, /house\s*:\s*p\.house/);
-  assert.match(server, /targetHomes=\['MAFIA','DOCTOR','BODYGUARD'\]\.includes\(role\)/);
+  assert.match(server, /targetHomes=\['MAFIA','DOCTOR','DETECTIVE','BODYGUARD'\]\.includes\(role\)/);
   assert.match(server, /io\.to\(playerId\)\.emit\('privateRole'/);
 });
 

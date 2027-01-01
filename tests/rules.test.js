@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { adjacentHouses, assignRoles, buildRoles, pushRoleHistory, ROLE_HISTORY_MAX, roleWeight, sanitizeRoleHistory, soundSide, mafiaCount, nightChoiceError, resolveMafiaTarget, resolveNight, scoreBets, tallyVotes, visibleTo, winnerOf } from '../server/rules.js';
+import { adjacentHouses, assignRoles, buildRoles, frameChoiceError, pushRoleHistory, ROLE_HISTORY_MAX, roleWeight, sanitizeRoleHistory, soundSide, mafiaCount, nightChoiceError, resolveMafiaTarget, resolveNight, scoreBets, tallyVotes, visibleTo, winnerOf } from '../server/rules.js';
 import { canWalk, standHeight, standInfo, seatCountFor, seatSpot, villageProps, TABLE_TOP, CHAIR_TOP, WELL_TOP, PORCH_STEP, houseAt, houseOrigin, toLocal, toWorld, wellSpot, FURNITURE, HOUSE } from '../shared/world.js';
 import { chooseNight, chooseVote, newBrain, sawOpenDoor, sawPlayerAtHouse } from '../server/botbrain.js';
 
@@ -28,8 +28,20 @@ test('Illegal night choices are refused', () => {
   const e = (o) => nightChoiceError({ role: 'MAFIA', turnRole: 'MAFIA', actorId: 'm1', targetId: 'c1', alive: all(), roles, already: false, ...o });
   assert.equal(e({}), null); assert.ok(e({ targetId: 'm2' })); assert.ok(e({ targetId: 'm1' })); assert.ok(e({ already: true })); assert.ok(e({ turnRole: 'DOCTOR' })); assert.ok(e({ targetId: 'nobody' })); assert.ok(e({ targetId: {} }));
   const d = { role: 'DOCTOR', turnRole: 'DOCTOR', actorId: 'doc', lastProtected: 'c1' };
-  assert.equal(e(d), null); assert.equal(e({ ...d, targetId: 'doc' }), null); assert.ok(e({ ...d, doctorRepeat: false })); assert.equal(e({ ...d, doctorRepeat: false, targetId: 'c2' }), null);
+  assert.equal(e(d), null); assert.equal(e({ ...d, targetId: 'doc' }), null); assert.ok(e({ ...d, targetId: 'doc', doctorSelfUsed: true })); assert.ok(e({ ...d, doctorRepeat: false })); assert.equal(e({ ...d, doctorRepeat: false, targetId: 'c2' }), null);
   assert.ok(e({ role: 'CIVILIAN', turnRole: 'CIVILIAN', actorId: 'c1', targetId: 'c2' }));
+});
+test('Mafia frame choices validate turn, charges, teammates and kill target', () => {
+  const f = (o) => frameChoiceError({ role: 'MAFIA', turnRole: 'MAFIA', actorId: 'm1', targetId: 'c1', alive: all(), roles, framesLeft: 2, alreadyFramed: false, killTarget: null, ...o });
+  assert.equal(f({}), null);
+  assert.ok(f({ role: 'DOCTOR', turnRole: 'DOCTOR', actorId: 'doc' }));
+  assert.ok(f({ turnRole: 'DETECTIVE' }));
+  assert.ok(f({ framesLeft: 0 }));
+  assert.ok(f({ alreadyFramed: true }));
+  assert.ok(f({ targetId: 'm1' }));
+  assert.ok(f({ targetId: 'm2' }));
+  assert.ok(f({ killTarget: 'c1' }));
+  assert.ok(f({ targetId: 'nobody' }));
 });
 test('Victory: village, Mafia parity, and nothing in between', () => {
   assert.equal(winnerOf(roles, new Set(['doc', 'c1', 'jes'])), 'TOWN'); assert.equal(winnerOf(roles, new Set(['m1', 'c1'])), 'MAFIA');
@@ -72,10 +84,11 @@ test('Only a jump gets you onto the table or a bed, and nothing else', () => {
   }
 });
 test('The well never stands on a path to a house', () => { for (let n = 4; n <= 12; n++) { const w = wellSpot(n); for (let i = 1; i <= n; i++) { const h = houseOrigin(i, n), t = (w.x * h.x + w.z * h.z) / HOUSE.ring ** 2; if (t < 0) continue; assert.ok(Math.hypot(w.x - h.x * t, w.z - h.z * t) > 2.8, `n=${n} house ${i}`); } } });
-test('Bots: Mafia never vote for or attack a teammate, Doctor respects the no-repeat rule, clues raise suspicion', () => {
+test('Bots: Mafia never vote for or attack a teammate, Doctor respects the no-repeat and 1x self-save rules, clues raise suspicion', () => {
   for (let i = 0; i < 300; i++) {
     const b = newBrain(); assert.ok(!['m1', 'm2'].includes(chooseVote(b, { me: 'm1', role: 'MAFIA', alive: all(), mates: ['m2'] }))); assert.ok(!['m1', 'm2'].includes(chooseNight(b, { me: 'm1', role: 'MAFIA', alive: all(), mates: ['m2'] })));
     assert.notEqual(chooseNight(b, { me: 'doc', role: 'DOCTOR', alive: all(), lastProtected: 'doc', doctorRepeat: false }), 'doc');
+    assert.notEqual(chooseNight(b, { me: 'doc', role: 'DOCTOR', alive: all(), doctorSelfUsed: true }), 'doc');
   }
   let hits = 0; for (let i = 0; i < 300; i++) { const b = newBrain(); sawPlayerAtHouse(b, 4, 'm1'); sawOpenDoor(b, 4, 1); if (chooseVote(b, { me: 'c1', role: 'CIVILIAN', alive: all() }) === 'm1') hits++; } assert.ok(hits > 150, String(hits));
 });
